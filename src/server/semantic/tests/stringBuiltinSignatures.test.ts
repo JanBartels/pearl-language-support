@@ -91,8 +91,8 @@ test('string signatures preserve the order and precise types of all slice parame
             ['character', 'fixed', 'fixed', 'character', 'fixed', 'fixed']);
         assert.ok(matchBuiltinSignature(definition,
             [char(10), fixed(15), fixed(15), char(4), fixed(15), fixed(15)]));
-        assert.equal(matchBuiltinSignature(definition,
-            [char(10), fixed(31), fixed(15), char(4), fixed(15), fixed(15)]), undefined);
+        assert.ok(matchBuiltinSignature(definition,
+            [char(10), fixed(31), fixed(15), char(4), fixed(15), fixed(15)]));
     }
 });
 
@@ -125,10 +125,10 @@ test('string builtins allow literal strings and FIXED(15) value expressions', ()
     assert.deepEqual(result.errors, []);
 });
 
-test('string builtins still reject wrong argument types and precisions', () => {
+test('string builtins still reject wrong argument types', () => {
     const result = analyze(`R: PROC;
         DCL C CHAR(10);
-        C = MID('abcd', 1(31), 2);
+        C = MID('abcd', 1.0, 2);
         C = MID(123, 1, 2);
     END;`);
     assert.deepEqual(result.syntax, []);
@@ -136,4 +136,47 @@ test('string builtins still reject wrong argument types and precisions', () => {
         SemanticDiagnosticCode.InvalidBuiltinArgumentType,
         SemanticDiagnosticCode.InvalidBuiltinArgumentType
     ]);
+});
+
+
+test('all string slice positions accept FIXED(15) and FIXED(31) independently', () => {
+    for (const name of ['MID', 'INSTR', 'KON', 'INSER', 'CMPW']) {
+        const definition = lookupBuiltin(name)!;
+        const positions = name === 'MID' ? [1, 2] : [1, 2, 4, 5];
+        const types = name === 'MID'
+            ? [char(10), fixed(15), fixed(15)]
+            : [char(10), fixed(15), fixed(15), char(4), fixed(15), fixed(15)];
+        for (let mask = 0; mask < 2 ** positions.length; mask++) {
+            const args = [...types];
+            positions.forEach((position, bit) => {
+                args[position] = fixed(mask & (1 << bit) ? 31 : 15);
+            });
+            assert.ok(matchBuiltinSignature(definition, args), `${name}: mask ${mask}`);
+        }
+        for (const position of positions) {
+            const args = [...types];
+            args[position] = fixed(63);
+            assert.equal(matchBuiltinSignature(definition, args), undefined);
+            args[position] = char(1);
+            assert.equal(matchBuiltinSignature(definition, args), undefined);
+        }
+        assert.match(formatBuiltinSignature(definition, definition.signatures[0]!), /FIXED\(15\|31\)/);
+    }
+});
+
+test('string builtins accept FIXED(31) variables and expressions with REF CHAR actuals', () => {
+    const result = analyze(`TYPE LCHAR CHAR(255);
+        R: PROC(ValueLen FIXED(31), EndPos FIXED(31));
+            DCL CharPtr1 REF LCHAR;
+            DCL C255PTR REF LCHAR;
+            DCL Value LCHAR;
+            DCL ParamPos FIXED;
+            Value = MID(CharPtr1, 1, ValueLen);
+            ParamPos = INSTR(C255PTR, 1, EndPos, '?', 1, 1);
+            Value = KON(CharPtr1, 1(31), ValueLen, 'abc', 1, EndPos);
+            Value = INSER(CharPtr1, ValueLen - 1, EndPos, 'abc', 1(31), 2);
+            ParamPos = CMPW(C255PTR, 1, EndPos, '?', 1, ValueLen);
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors, []);
 });

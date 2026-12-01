@@ -18,6 +18,7 @@ import { ReturnStatementNode } from '../ast/problem/statements/returnStatementNo
 import { AssignmentNode } from '../ast/problem/statements/assignmentNode';
 import { IfStatementNode } from '../ast/problem/statements/ifStatementNode';
 import { CaseStatementNode } from '../ast/problem/statements/caseStatementNode';
+import type { CaseAlternativeNode } from '../ast/problem/statements/caseAlternativeNode';
 import { LiteralExpressionNode } from '../ast/problem/expressions/literalExpressionNode';
 import { NameExpressionNode } from '../ast/problem/expressions/nameExpressionNode';
 import { ParenthesizedExpressionNode } from '../ast/problem/expressions/parenthesizedExpressionNode';
@@ -493,6 +494,7 @@ export class SemanticAnalyzer {
         // even FIXED(31) ranges can cover many millions of integers.
         // This collection belongs to this CASE statement only (not its nested CASEs).
         const occupied: Array<{
+            alternative: CaseAlternativeNode;
             lower: bigint | string;
             upper: bigint | string;
             source: SourceValue<string>;
@@ -517,21 +519,30 @@ export class SemanticAnalyzer {
                 }
                 if (!range.lower) continue;
                 const source = this.caseBoundSource(range.lower);
-                const previous = occupied.find(other =>
+                const overlaps = (other: (typeof occupied)[number]): boolean =>
                     typeof lower === typeof other.lower
-                    && lower <= other.upper && other.lower <= upper);
+                    && lower <= other.upper && other.lower <= upper;
+                // A competing branch is more serious than redundant coverage
+                // in the current branch. Report at most one diagnostic per bound.
+                const previous = occupied.find(other =>
+                    other.alternative !== alternative && overlaps(other))
+                    ?? occupied.find(overlaps);
                 if (previous) {
                     const display = (value: bigint | string): string =>
                         typeof value === 'string' ? `'${value.replace(/'/g, "''")}'` : value.toString();
                     const label = range.colon
                         ? `ALT-Bereich ${display(lower)}:${display(upper)}`
                         : `ALT-Auswahlwert ${display(lower)}`;
+                    const sameAlternative = previous.alternative === alternative;
                     state.reportOverlappingCaseAlternative(source, previous.source,
-                        `${label} überschneidet sich mit einer vorherigen ALT-Angabe.`);
+                        sameAlternative
+                            ? `${label} überschneidet sich mit einer bereits abgedeckten Angabe innerhalb dieser ALT-Alternative.`
+                            : `${label} überschneidet sich mit einer anderen ALT-Alternative.`,
+                        sameAlternative);
                 }
                 // Keep overlapping intervals too, for future diagnostics: the next
                 // interval must be compared against every earlier declaration.
-                occupied.push({ lower, upper, source });
+                occupied.push({ alternative, lower, upper, source });
             }
         }
     }

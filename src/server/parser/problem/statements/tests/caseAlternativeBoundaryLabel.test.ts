@@ -5,6 +5,9 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 
 import type { AstNode } from '../../../../ast/astNode';
+import { BlockNode } from '../../../../ast/problem/statements/blockNode';
+import { RepetitionNode } from '../../../../ast/problem/statements/repetitionNode';
+import { ProcedureDeclarationNode } from '../../../../ast/problem/declarations/procedureDeclarationNode';
 import { CaseStatementNode } from '../../../../ast/problem/statements/caseStatementNode';
 import { LabeledStatementNode } from '../../../../ast/problem/statements/labeledStatementNode';
 import { ProblemCollection } from '../../../../core/problemCollection';
@@ -112,4 +115,78 @@ test('a label before OUT preserves the OUT branch', () => {
     const last = r.cases[0].alternatives[0].body.at(-1);
     assert.ok(last instanceof LabeledStatementNode);
     assert.equal(last.statement, undefined);
+});
+
+
+function descendants(node: AstNode): AstNode[] {
+    return [node, ...node.getChildren().flatMap(descendants)];
+}
+
+function checkEndLabel(r: ReturnType<typeof analyze>,
+    owner: BlockNode | RepetitionNode | ProcedureDeclarationNode,
+    names: readonly string[]): void {
+    assert.equal(owner.endKeyword?.value, 'END');
+    const last = owner.body.at(-1);
+    assert.ok(last instanceof LabeledStatementNode);
+    assert.equal(last.statement, undefined);
+    assert.equal(last.parent, owner);
+    assert.deepEqual(last.labels.map(l => l.value), names);
+    for (const label of last.labels) {
+        assert.equal(r.semantic.bindings.get(label)?.kind, SymbolKind.Label);
+        const offset = r.source.text.indexOf(label.value + ':');
+        assert.equal(r.ast.lookupSourceValue({ uri: r.source.uri, offset })?.element, label);
+        const jump = r.resolutions.all.find(ref => ref.reference.kind === SymbolReferenceKind.JumpTarget
+            && ref.reference.identifier.value === label.value);
+        assert.equal(jump?.kind, 'bound');
+        if (jump?.kind === 'bound') assert.equal(jump.declaration, label);
+    }
+    assert.deepEqual(r.semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
+}
+
+test('labels before repetition END preserve the delimiter, multiple labels and the following statement', () => {
+    const r = analyze(`REPEAT
+        IF FixedVar > 0 THEN GOTO NextRound; ELSE GOTO OtherMark; FIN;
+        NextRound: OtherMark: /* comment */ END LoopName;
+        FixedVar = 1;`);
+    assert.deepEqual(r.problems, []);
+    const all = descendants(r.ast);
+    const loop = all.find((n): n is RepetitionNode => n instanceof RepetitionNode);
+    assert.ok(loop);
+    checkEndLabel(r, loop, ['NextRound', 'OtherMark']);
+    assert.equal(loop.endIdentifier?.value, 'LoopName');
+    const proc = all.find((n): n is ProcedureDeclarationNode => n instanceof ProcedureDeclarationNode);
+    assert.ok(proc);
+    assert.equal(proc.body.at(-2), loop);
+    assert.equal(proc.body.at(-1)?.dumpLabel(), 'Assignment(=)');
+});
+
+test('a forward GOTO to a label before block END resolves without consuming the block name', () => {
+    const r = analyze(`BEGIN
+        GOTO BlockDone;
+        BlockDone: END NamedBlock;
+        RETURN;`);
+    assert.deepEqual(r.problems, []);
+    const block = descendants(r.ast).find((n): n is BlockNode => n instanceof BlockNode);
+    assert.ok(block);
+    checkEndLabel(r, block, ['BlockDone']);
+    assert.equal(block.endIdentifier?.value, 'NamedBlock');
+});
+
+test('a label immediately before procedure END is retained and resolves as a jump target', () => {
+    const r = analyze('GOTO ProcDone; ProcDone:');
+    assert.deepEqual(r.problems, []);
+    const proc = descendants(r.ast).find((n): n is ProcedureDeclarationNode => n instanceof ProcedureDeclarationNode);
+    assert.ok(proc);
+    checkEndLabel(r, proc, ['ProcDone']);
+});
+
+test('labels before FIN, ELSE and MODEND still require a statement', () => {
+    for (const body of [
+        'IF FixedVar > 0 THEN Mark: FIN;',
+        'IF FixedVar > 0 THEN Mark: ELSE RETURN; FIN;',
+        'Mark: MODEND;'
+    ]) {
+        const r = analyze(body);
+        assert.ok(r.problems.includes('Expected statement after label.'), body);
+    }
 });

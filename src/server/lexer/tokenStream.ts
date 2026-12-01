@@ -3,17 +3,23 @@
 
 import { Token, TokenKind } from './token';
 
-/** A compiler lookahead cannot inspect tokens beyond either boundary.
- * A directive is a real token, not EOF; consuming it releases the barrier.
- */
+/** Compiler controls are real tokens, not EOF. Only committed consumption
+ * releases their barrier. */
+export function isCompilerControlBoundary(token: Token): boolean {
+    return token.kind === TokenKind.CompilerDirective || token.kind === TokenKind.SwitchedCommentPrefix;
+}
+
 export function isLookaheadBoundary(token: Token): boolean {
-    return token.kind === TokenKind.EOF || token.kind === TokenKind.CompilerDirective
-        || token.kind === TokenKind.CompilerIncludeLine;
+    return token.kind === TokenKind.EOF || token.kind === TokenKind.CompilerIncludeLine
+        || isCompilerControlBoundary(token);
 }
 import { Span } from '../core/span';
 
 /** Forward-only token access. Lookahead belongs to a separate buffering layer. */
 export interface ForwardTokenStream {
+
+    /** Enable the current switched-comment tail before consuming its prefix. */
+    enableSwitchedComment?(): void;
 
     /**
      * Liefert das aktuelle Token.

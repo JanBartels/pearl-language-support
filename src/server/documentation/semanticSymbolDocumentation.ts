@@ -6,6 +6,11 @@ import type { SemanticSymbol } from '../semantic/symbol';
 import { SymbolKind } from '../semantic/symbolKind';
 import { ScopeKind } from '../semantic/scope';
 import { formatSemanticType } from './semanticTypeDocumentation';
+import {
+    appendSemanticConstantValue,
+    appendSemanticInitialValue,
+    appendSemanticPresetValues
+} from './semanticConstantValueDocumentation';
 
 export function appendSemanticSymbolDocumentation(
     documentation: string,
@@ -15,7 +20,7 @@ export function appendSemanticSymbolDocumentation(
 ): string {
     switch (symbol.kind) {
         case SymbolKind.DataObject:
-            return appendDataObjectDocumentation(documentation, symbol, displaySignature);
+            return appendDataObjectDocumentation(documentation, symbol, semanticContext, displaySignature);
 
         case SymbolKind.Type: {
             const type = semanticContext.typeDefinitions.get(symbol);
@@ -66,6 +71,7 @@ export function appendSemanticSymbolDocumentation(
 function appendDataObjectDocumentation(
     documentation: string,
     symbol: Extract<SemanticSymbol, { kind: SymbolKind.DataObject }>,
+    semanticContext: SemanticContext,
     displaySignature?: string
 ): string {
     const scopeLabel = symbol.declarationScope === undefined ? undefined
@@ -90,5 +96,12 @@ function appendDataObjectDocumentation(
         result += '\n\n**Global object**';
     }
 
-    return result;
+    // Values describe the bound declaration, not the current runtime value
+    // or the value of an individual selected array element.
+    const constantValue = semanticContext.namedConstantValues.get(symbol);
+    result = constantValue
+        ? appendSemanticConstantValue(result, constantValue)
+        : appendSemanticInitialValue(result, semanticContext.initialValues.get(symbol));
+
+    return appendSemanticPresetValues(result, semanticContext.semaPresetValues.get(symbol));
 }

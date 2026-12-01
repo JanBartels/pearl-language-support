@@ -37,7 +37,8 @@ export interface ProcedureActualParameterValidationContext {
 }
 
 /** Identical argument rules for expression calls and CALL statements.
- * IDENT requires an object of the exact type; REF IDENT additionally
+ * IDENT requires an object of the exact type (except UH-PEARL NIL for
+ * DATION IDENT); REF IDENT additionally
  * requires an actual reference variable. The writable VOID REF formal
  * (REF STRUCT[] IDENT) accepts compatible typed reference variables. REF by value accepts a compatible
  * reference or the address of a suitable object (RTOS-UH 5.6.2.6).
@@ -55,12 +56,18 @@ export function validateProcedureActualParameters(
         const formal = signature.parameters[index];
         const expression = expressions[index];
         const actual = types[index];
-        if (!expression || !formal.type) {
+        if (!expression || !formal?.type) {
             valid = false;
             continue;
         }
-        // A literal or a computed value cannot satisfy IDENT even if it has
-        // no standalone type (NIL). Avoid duplicating type errors for names
+        const expected = resolveReferenceTransferType(formal.type, type => context.resolveUnderlyingType(type));
+        // UH-PEARL accepts NIL as an absent DATION IDENT argument (confirmed
+        // by the HTTP server listing). This is a parameter-specific exception,
+        // not an object, reference variable or DATION value type for NIL.
+        if (formal.byIdentification && expected?.kind === SemanticTypeKind.Dation
+            && isNilExpression(expression)) continue;
+        // Other literals or computed values cannot satisfy IDENT even if they
+        // have no standalone type (NIL). Avoid duplicating type errors for names
         // that have not yet been resolved.
         if (formal.byIdentification && classifyObjectExpression(expression, environment,
             type => context.resolveUnderlyingType(type)) === 'value') {
@@ -69,7 +76,6 @@ export function validateProcedureActualParameters(
             valid = false;
             continue;
         }
-        const expected = resolveReferenceTransferType(formal.type, type => context.resolveUnderlyingType(type));
         if (!expected) {
             valid = false;
             continue;

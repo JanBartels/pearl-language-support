@@ -67,6 +67,7 @@ export enum SemanticDiagnosticCode {
     NonConstantCaseAlternative = 'semantic.nonconstant-case-alternative',
     InvalidCaseRange = 'semantic.invalid-case-range',
     OverlappingCaseAlternative = 'semantic.overlapping-case-alternative',
+    RedundantCaseSelection = 'semantic.redundant-case-selection',
     UnknownLabel = 'semantic.unknown-label',
     InvalidGotoIntoBlock = 'semantic.invalid-goto-into-block',
     UnknownType = 'semantic.unknown-type',

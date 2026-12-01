@@ -197,7 +197,7 @@ export class StatementParser extends ParserBase {
         while (!this.eof()) {
             this.skipTrivia();
 
-            if (this.eof() || this.isCompilerDirective() || this.isKeyword([
+            if (this.eof() || this.isCompilerControlBoundary() || this.isKeyword([
                 "END", "MODEND", "THEN", "ELSE", "ALT", "OUT", "FIN"
             ])) {
                 return;

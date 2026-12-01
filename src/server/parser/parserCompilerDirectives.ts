@@ -3,6 +3,7 @@
 
 import type { SourceValue } from '../core/sourceValue';
 import type { Token } from '../lexer/token';
+import type { Location } from '../core/location';
 import type { CompilerIncludeSyntax } from './preproc/compilerIncludeParser';
 import type { DefineDeclarationNode } from '../ast/preproc/defineDeclarationNode';
 
@@ -28,6 +29,13 @@ export interface CompilerDirectiveSyntax {
     readonly termination: 'semicolon' | 'newline' | 'next-directive' | 'eof' | 'include-line';
 }
 
+/** The prefix and its opaque physical line tail, separate from the PEARL AST. */
+export interface SwitchedCommentSyntax {
+    readonly prefix: SourceValue<string>;
+    readonly identifier: SourceValue<string>;
+    readonly payload: Location;
+}
+
 /** Synchronous dispatch at an explicit grammar boundary, after collecting just
  * this directive's syntax and before fetching any token after its terminator.
  * No access to the main parser or its lookahead is provided here. Future
@@ -36,6 +44,8 @@ export interface CompilerDirectiveSyntax {
  * in the AST; malformed DEFINE frames have no definition.
  */
 export interface ParserCompilerDirectives {
+    /** Resolve at the same committed grammar boundaries as other compiler controls. */
+    processSwitchedComment?(syntax: SwitchedCommentSyntax, position: CompilerDirectivePosition): boolean;
     processDirective(
         directive: CompilerDirectiveSyntax,
         position: CompilerDirectivePosition,

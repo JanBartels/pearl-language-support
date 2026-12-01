@@ -74,25 +74,28 @@ export const RTOS_UH_BUILTINS: readonly BuiltinDefinition[] = [
     // a special calling convention (RTOS-UH 5.7.17, cf. 8.4 and 8.6).
     // The IDENT annotations in the handbook's informational PEARL80 signatures
     // do not describe the actual PEARL90 argument acceptance.
+    // The successful RTOS-UH HTTP server listing confirms FIXED(31) indices
+    // for MID, INSTR and KON. Apply the same index pattern provisionally to
+    // INSER and CMPW; their FIXED(31) acceptance still needs compiler probes.
     stringFunction('BEG', 'Erste Nicht-Leerstelle im String.', [p('string', charAny)], fixed15),
     stringFunction('INSTR', 'Teilstringsuche.', [
-        p('string1', charAny), p('anf1', fixed15), p('end1', fixed15),
-        p('string2', charAny), p('anf2', fixed15), p('end2', fixed15)
+        p('string1', charAny), p('anf1', fixedEither), p('end1', fixedEither),
+        p('string2', charAny), p('anf2', fixedEither), p('end2', fixedEither)
     ], fixed15),
     stringFunction('LEN', 'Letzte Nicht-Leerstelle im String.', [p('string', charAny)], fixed15),
     stringFunction('MID', 'Teilstring extrahieren.',
-        [p('string', charAny), p('anf', fixed15), p('end', fixed15)], charAny),
+        [p('string', charAny), p('anf', fixedEither), p('end', fixedEither)], charAny),
     stringFunction('KON', 'Teilstrings verbinden.', [
-        p('string1', charAny), p('anf1', fixed15), p('end1', fixed15),
-        p('string2', charAny), p('anf2', fixed15), p('end2', fixed15)
+        p('string1', charAny), p('anf1', fixedEither), p('end1', fixedEither),
+        p('string2', charAny), p('anf2', fixedEither), p('end2', fixedEither)
     ], charAny),
     stringFunction('INSER', 'Teilstring einfügen.', [
-        p('string1', charAny), p('anf1', fixed15), p('end1', fixed15),
-        p('string2', charAny), p('anf2', fixed15), p('end2', fixed15)
+        p('string1', charAny), p('anf1', fixedEither), p('end1', fixedEither),
+        p('string2', charAny), p('anf2', fixedEither), p('end2', fixedEither)
     ], charAny),
     stringFunction('CMPW', 'Strings mit Wildcards vergleichen.', [
-        p('string1', charAny), p('anf1', fixed15), p('end1', fixed15),
-        p('string2', charAny), p('anf2', fixed15), p('end2', fixed15)
+        p('string1', charAny), p('anf1', fixedEither), p('end1', fixedEither),
+        p('string2', charAny), p('anf2', fixedEither), p('end2', fixedEither)
     ], fixed15),
 ];
 

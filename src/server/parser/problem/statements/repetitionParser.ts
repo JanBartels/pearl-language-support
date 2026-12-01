@@ -157,7 +157,7 @@ export class RepetitionParser extends ParserBase {
     }
 
     private isHeaderBoundary(): boolean {
-        return this.isCompilerDirective() || this.isKeyword([
+        return this.isCompilerControlBoundary() || this.isKeyword([
             "END", "MODEND", "BEGIN", "FIN", "DCL", "DECLARE", "TYPE", "SPC", "SPECIFY"
         ]) || this.isOperator(";");
     }

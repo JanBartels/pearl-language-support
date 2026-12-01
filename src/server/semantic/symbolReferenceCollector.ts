@@ -15,9 +15,11 @@ import type { CallStatementNode } from '../ast/problem/statements/callStatementN
 import type { GotoStatementNode } from '../ast/problem/statements/gotoStatementNode';
 import type { BlockNode } from '../ast/problem/statements/blockNode';
 import type { RepetitionNode } from '../ast/problem/statements/repetitionNode';
-import type { SymbolReference } from './symbolReference';
+import type { SymbolReference, CompilerControlReferenceKind } from './symbolReference';
+import type { SwitchedComment } from '../preproc/switchedComment';
 import { SymbolReferenceKind } from './symbolReference';
 import { SymbolReferenceIndex } from './symbolReferenceIndex';
+import type { CompilerConditionSyntax } from '../parser/preproc/compilerConditionParser';
 
 /**
  * Extracts symbol usages from the AST without consulting scope or bindings.
@@ -31,14 +33,15 @@ import { SymbolReferenceIndex } from './symbolReferenceIndex';
  * not references merely because they are SourceValue<string> objects.
  */
 export class SymbolReferenceCollector {
-    collect(root: AstNode): SymbolReferenceIndex {
+    collect(root: AstNode, conditions: readonly CompilerConditionSyntax[] = [],
+        switches: readonly SwitchedComment[] = []): SymbolReferenceIndex {
         const references: SymbolReference[] = [];
         const seen = new Set<SourceValue<string>>();
 
         const add = (
             node: AstNode,
             identifier: SourceValue<string> | undefined,
-            kind: SymbolReferenceKind
+            kind: Exclude<SymbolReferenceKind, CompilerControlReferenceKind>
         ): void => {
             // Parser recovery may create artificial identifiers without a source
             // position. They are not editable symbol occurrences.
@@ -111,6 +114,24 @@ export class SymbolReferenceCollector {
         };
 
         visit(root);
+        // Conditions belong to the directive syntax, not the effective AST.
+        // The first pass supplies only parsed conditions (never skipped ones).
+        for (const condition of conditions) {
+            if (condition.kind === 'if') {
+                visit(condition.expression);
+            } else if (condition.identifier.location && !seen.has(condition.identifier)) {
+                seen.add(condition.identifier);
+                references.push({ identifier: condition.identifier,
+                    kind: SymbolReferenceKind.CompilerConstantExistence });
+            }
+        }
+        for (const comment of switches) {
+            const identifier = comment.syntax.identifier;
+            if (identifier.location && !seen.has(identifier)) {
+                seen.add(identifier);
+                references.push({ identifier, kind: SymbolReferenceKind.CompilerCommentSwitch });
+            }
+        }
         return new SymbolReferenceIndex(references);
     }
 }

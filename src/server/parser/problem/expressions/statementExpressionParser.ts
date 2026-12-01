@@ -96,7 +96,7 @@ export class StatementExpressionParser extends ParserBase {
     }
 
     private isStop(terminators: readonly string[]): boolean {
-        return this.isCompilerDirective() || terminators.some(term => this.isKeyword(term) || this.isOperator(term))
+        return this.isCompilerControlBoundary() || terminators.some(term => this.isKeyword(term) || this.isOperator(term))
             || this.isKeyword(['END', 'MODEND', 'FIN', 'ELSE', 'OUT', 'ALT',
                 'BEGIN', 'DCL', 'DECLARE', 'TYPE', 'SPC', 'SPECIFY'])
             || this.isOperator(';');
@@ -117,7 +117,7 @@ export class StatementExpressionParser extends ParserBase {
             this.skipTrivia();
             // Never consume a controlling statement boundary, even if the
             // malformed expression contains an unclosed parenthesis.
-            if (this.isCompilerDirective() || this.isKeyword(['END', 'MODEND', 'FIN', 'ELSE', 'OUT', 'ALT',
+            if (this.isCompilerControlBoundary() || this.isKeyword(['END', 'MODEND', 'FIN', 'ELSE', 'OUT', 'ALT',
                 'BEGIN', 'REPEAT', 'THEN']) || this.isOperator(';')) break;
             if (brackets.length === 0 && this.isStop(terminators)) break;
             const token = this.current();

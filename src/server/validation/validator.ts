@@ -123,7 +123,7 @@ export class Validator {
         // Syntaktische Symbolreferenzen (unabhaengig von der Semantik)
         // ----------------------------
 
-        const symbolReferences = new SymbolReferenceCollector().collect(ast);
+        const symbolReferences = new SymbolReferenceCollector().collect(ast, first.compilerConditions, first.switchedComments);
 
         // ----------------------------
         // Semantik
@@ -245,11 +245,15 @@ export class Validator {
                     mapToOriginalLocation(diagnostic.location).source.uri,
                     lexical.span
                 ) : undefined);
+            const caseOverlap = diagnostic.code === SemanticDiagnosticCode.OverlappingCaseAlternative
+                || diagnostic.code === SemanticDiagnosticCode.RedundantCaseSelection;
             const options = {
+                ...(caseOverlap && diagnostic.relatedLocations !== undefined
+                    && { relatedLocations: diagnostic.relatedLocations }),
                 ...(diagnostic.tags !== undefined && { tags: diagnostic.tags }),
                 // The LSP publisher may consolidate only this precise category.
                 // Do not infer unused declarations from localized message text.
-                ...(diagnostic.code === SemanticDiagnosticCode.UnusedSymbol && { code: diagnostic.code }),
+                ...((diagnostic.code === SemanticDiagnosticCode.UnusedSymbol || caseOverlap) && { code: diagnostic.code }),
                 ...(occurrenceId !== undefined && { includeOccurrenceId: occurrenceId })
             };
 

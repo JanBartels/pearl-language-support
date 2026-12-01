@@ -55,6 +55,9 @@ export class SymbolAccessClassifier {
                 return symbol.kind === SymbolKind.DataObject
                     && this.semantic.namedConstantValues.has(symbol)
                     ? SymbolAccessKind.Read : SymbolAccessKind.Unknown;
+            case SymbolReferenceKind.CompilerCommentSwitch:
+            case SymbolReferenceKind.CompilerConstantExistence:
+                return SymbolAccessKind.Read;
             case SymbolReferenceKind.Call:
                 return SymbolAccessKind.Read; // A callable REF reads the pointer value.
             case SymbolReferenceKind.Type:

@@ -4,13 +4,23 @@
 import { DocumentationProvider } from '../documentationProvider';
 import type { DefineDeclarationNode } from '../../ast/preproc/defineDeclarationNode';
 import type { AstLookupResult } from '../../ast/astLookupResult';
+import type { SemanticContext } from '../../semantic/semanticContext';
+import { lookupBoundSymbol } from '../../semantic/bindingIndex';
+import { appendSemanticSymbolDocumentation } from '../semanticSymbolDocumentation';
 
 export class DefineDeclarationDocumentationProvider extends DocumentationProvider<DefineDeclarationNode> {
-    override getDocumentation(node: DefineDeclarationNode, lookup: AstLookupResult): string | undefined {
+    override getDocumentation(node: DefineDeclarationNode, lookup: AstLookupResult,
+        semanticContext?: SemanticContext): string | undefined {
         if (lookup.element === node.keyword) {
             return '# #DEFINE\n\nDefines a named compiler constant.\n\n```pearl\n#DEFINE Limit = 100;\n```';
         }
-        if (lookup.element === node.name) return `Named constant \`${node.name.value}\`.`;
+        if (lookup.element === node.name) {
+            const documentation = `Named constant \`${node.name.value}\`.`;
+            const symbol = semanticContext && lookupBoundSymbol(semanticContext.bindings, node.name);
+            return symbol && semanticContext
+                ? appendSemanticSymbolDocumentation(documentation, symbol, semanticContext)
+                : documentation;
+        }
         return undefined;
     }
 }

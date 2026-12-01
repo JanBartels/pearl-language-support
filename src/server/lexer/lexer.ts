@@ -84,6 +84,7 @@ export class Lexer {
   private inIncludeDirective = false;
   private inactiveDirectiveArguments = false;
   private inCompilerIncludeDirective = false;
+  private pendingSwitchedComment = false;
 
   constructor(
     source: Source,
@@ -174,6 +175,15 @@ export class Lexer {
   /** Read one lexical element; no lookahead or semantic processing. */
   nextToken(): Token {
 
+    // Without an explicit activation, consume the rest of this physical line
+    // as opaque comment text. This also supplies safe grammar recovery.
+    if (this.pendingSwitchedComment) {
+      this.pendingSwitchedComment = false;
+      while (!this.stream.eof() && this.stream.peek() !== 10 && this.stream.peek() !== 13) {
+        this.stream.next();
+      }
+    }
+
     // A compiler INCLUDE owns the entire remaining physical line. Reading
     // this non-empty token (including CRLF) must not publish the following EOF.
     if (this.phase === 'compiler' && this.inCompilerIncludeDirective) {
@@ -220,6 +230,14 @@ export class Lexer {
 
     // Comment starting with !
     if (ch === 33 /* ! */) {
+      if (this.phase === 'compiler' && this.stream.peek(1) === 58 /* : */
+          && isIdentifierStart(this.stream.peek(2))) {
+        const start = this.stream.mark();
+        this.stream.advance(2);
+        while (isIdentifierPart(this.stream.peek())) this.stream.next();
+        this.pendingSwitchedComment = true;
+        return this.createTokenFromSpan(TokenKind.SwitchedCommentPrefix, start);
+      }
       return this.lexLineComment();
     }
 
@@ -280,6 +298,12 @@ export class Lexer {
     return this.lexOperator();
   }
 
+  /** Release only the current prefix, without reading any following token. */
+  enableSwitchedComment(): void {
+    if (!this.pendingSwitchedComment) throw new Error('No pending switched comment.');
+    this.pendingSwitchedComment = false;
+  }
+
   /** Scan the inactive compiler source without lexing ordinary PEARL.
    * Structural directives start on a physical line (optional indentation).
    * Their arguments are opaque; only a same-line terminator is significant.
@@ -287,6 +311,7 @@ export class Lexer {
    */
   nextInactiveToken(): Token {
     if (this.inactiveDirectiveArguments) return this.lexInactiveDirectiveArgument();
+    this.pendingSwitchedComment = false;
 
     // No external lexical mode may survive an inactive compiler region.
     this.inDefineDirective = false;

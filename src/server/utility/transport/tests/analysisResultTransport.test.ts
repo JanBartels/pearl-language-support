@@ -209,7 +209,7 @@ test('two Analyses share a single decoded Source and SourceValue identity graph'
 test('version, broken IDs and missing semantic graphs fail explicitly',async()=>{
     const original=await analyze('MODULE One; PROBLEM; MODEND;');
     const wire=encodeAnalysisResult(original);
-    assert.throws(()=>decodeAnalysisResult({...wire,version:2} as unknown as AnalysisResultWire),/version/);
+    assert.throws(()=>decodeAnalysisResult({...wire,version:1} as unknown as AnalysisResultWire),/version/);
     assert.throws(()=>decodeAnalysisResult({...wire,rootIndex:25}),/root analysis/);
     assert.throws(()=>decodeAnalysisResult({...wire,files:[[wire.files[0]![0],25]]}),/file analysis/);
     assert.throws(()=>decodeAnalysisResult({...wire,analyses:[{...wire.analyses[0]!,sourceId:88888}]}),/SourceGraph/);
@@ -239,4 +239,25 @@ test('new fields in compiler output must be handled before enabling worker trans
     delete (original.rootAnalysis as unknown as {newCompilerFeature?: number}).newCompilerFeature;
     Object.assign(original, {newResultFeature: 'unsupported'});
     assert.throws(()=>encodeAnalysisResult(original),/Unsupported AnalysisResult field.*newResultFeature/);
+});
+
+
+test('CASE overlap severity, code and related location survive Validator and transport', async () => {
+    const uri = 'file:///project/main.P';
+    const inc = 'file:///project/first.h';
+    const text = 'P=MPC603; SC=2000; MODULE M; PROBLEM; R: PROC(I FIXED); CASE I\n#include "first.h"\nALT (3:5, 4, 2:4) RETURN; FIN; END; MODEND;';
+    const original = await analyze(text, uri, {[inc]: 'ALT (1:2) RETURN;\n'});
+    const {result} = roundtrip(original);
+    for (const analysis of [original, result]) {
+        const warning = [...analysis.problems].find(p => p.code === 'semantic.redundant-case-selection');
+        const error = [...analysis.problems].find(p => p.code === 'semantic.overlapping-case-alternative');
+        assert.equal(warning?.severity, 'warning');
+        assert.equal(error?.severity, 'error');
+        const related = error?.relatedLocations?.[0]?.location;
+        assert.ok(related);
+        const at = mapToOriginalLocation(related);
+        assert.equal(at.source.uri, inc);
+        assert.equal(at.span.start, 5);
+        assert.equal(mapToOriginalLocation(warning!.relatedLocations![0]!.location).source.uri, uri);
+    }
 });

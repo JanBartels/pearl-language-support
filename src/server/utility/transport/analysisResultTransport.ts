@@ -26,7 +26,7 @@ import {
 import type { SourceLocationWire } from './sourceGraphTransport';
 
 /** All IDs are local to one AnalysisResultWire; do not reuse them across jobs. */
-export const ANALYSIS_RESULT_TRANSPORT_VERSION = 1 as const;
+export const ANALYSIS_RESULT_TRANSPORT_VERSION = 2 as const;
 
 interface ProblemWire {
     readonly id: number;
@@ -35,6 +35,7 @@ interface ProblemWire {
     readonly severity: string;
     readonly code?: string;
     readonly tags?: readonly ProblemTag[];
+    readonly relatedLocations?: readonly { readonly location: SourceLocationWire; readonly message: string }[];
     readonly includeOccurrenceId?: string;
 }
 interface TokenWire {
@@ -141,13 +142,16 @@ export function encodeAnalysisResult(result: AnalysisResult): AnalysisResultWire
     const encodeProblem = (p: Problem): number => {
         const previous = problemIds.get(p);
         if (previous !== undefined) return previous;
-        rejectUnknownFields(p, ['location','message','severity','code','tags','includeOccurrenceId'], 'problem');
+        rejectUnknownFields(p, ['location','message','severity','code','tags','includeOccurrenceId','relatedLocations'], 'problem');
         const id = problemRecords.length + 1;
         problemIds.set(p,id);
         problemRecords.push({
             id, location: loc(p.location), message: p.message, severity: p.severity,
             ...(p.code === undefined ? {} : {code: p.code}),
             ...(p.tags === undefined ? {} : {tags: [...p.tags]}),
+            ...(p.relatedLocations === undefined ? {} : {relatedLocations: p.relatedLocations.map(r => ({
+                location: loc(r.location), message: r.message
+            }))}),
             ...(p.includeOccurrenceId === undefined ? {} : {includeOccurrenceId: p.includeOccurrenceId})
         });
         return id;
@@ -337,6 +341,9 @@ export function decodeAnalysisResult(wire: AnalysisResultWire): AnalysisResult {
         const options = {
             ...(problem.code === undefined ? {} : {code: problem.code}),
             ...(problem.tags === undefined ? {} : {tags: [...problem.tags]}),
+            ...(problem.relatedLocations === undefined ? {} : {relatedLocations: problem.relatedLocations.map(r => ({
+                location: location(r.location), message: r.message
+            }))}),
             ...(problem.includeOccurrenceId === undefined ? {} : {includeOccurrenceId: problem.includeOccurrenceId})
         };
         const at = location(problem.location);

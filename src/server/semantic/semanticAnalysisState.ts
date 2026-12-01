@@ -675,12 +675,15 @@ export class SemanticAnalysisState implements
     }
 
     reportOverlappingCaseAlternative(
-        source: SourceValue<string>, previous: SourceValue<string>, message: string
+        source: SourceValue<string>, previous: SourceValue<string>, message: string,
+        sameAlternative: boolean
     ): void {
         if (!source.location) return;
         this.addDiagnostic({
-            code: SemanticDiagnosticCode.OverlappingCaseAlternative,
-            severity: SemanticDiagnosticSeverity.Error,
+            code: sameAlternative ? SemanticDiagnosticCode.RedundantCaseSelection
+                : SemanticDiagnosticCode.OverlappingCaseAlternative,
+            severity: sameAlternative ? SemanticDiagnosticSeverity.Warning
+                : SemanticDiagnosticSeverity.Error,
             location: source.location,
             message,
             relatedLocations: previous.location ? [{

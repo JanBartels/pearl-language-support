@@ -5,7 +5,13 @@ import { Location } from './location';
 import { Severity } from './severity';
 import { ProblemTag } from './problemTag';
 
+export interface ProblemRelatedLocation {
+  readonly location: Location;
+  readonly message: string;
+}
+
 export interface ProblemOptions {
+  readonly relatedLocations?: readonly ProblemRelatedLocation[];
   readonly code?: string;
   readonly tags?: readonly ProblemTag[];
   /** Stable execution identity for diagnostics with proven include provenance. */
@@ -14,6 +20,7 @@ export interface ProblemOptions {
 
 export class Problem {
 
+  readonly relatedLocations?: readonly ProblemRelatedLocation[] | undefined;
   readonly location: Location;
   readonly message: string;
   readonly severity: Severity;
@@ -31,6 +38,7 @@ export class Problem {
     this.message = message;
     this.severity = severity;
     this.code = options?.code;
+    this.relatedLocations = options?.relatedLocations;
     this.tags = options?.tags;
     this.includeOccurrenceId = options?.includeOccurrenceId;
   }
@@ -41,6 +49,7 @@ export class Problem {
     return new Problem(this.location, this.message, this.severity, {
       ...(this.code !== undefined && { code: this.code }),
       ...(this.tags !== undefined && { tags: this.tags }),
+      ...(this.relatedLocations !== undefined && { relatedLocations: this.relatedLocations }),
       includeOccurrenceId: id
     });
   }

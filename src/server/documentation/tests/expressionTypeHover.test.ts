@@ -5,6 +5,10 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { ProblemCollection } from '../../core/problemCollection';
 import { Lexer } from '../../lexer/lexer';
+import { LexerTokenStream } from '../../lexer/lexerTokenStream';
+import { EarlySemanticPass } from '../../semantic/earlySemanticPass';
+import { SemanticAnalysisState } from '../../semantic/semanticAnalysisState';
+import { encodeSemanticGraph, decodeSemanticGraph } from '../../utility/transport/semanticGraphTransport';
 import { Parser } from '../../parser/parser';
 import { Preprocessor } from '../../preproc/preprocessor';
 import { ConditionalStack } from '../../preproc/conditionalStack';
@@ -141,4 +145,83 @@ test('Hover distinguishes local, module and global data objects from parameters'
         /\*\*Symbol:\*\* module variable/);
     assert.match(hoverAt(source, ast, semantic, 'Exported', expression, expression.indexOf('Exported'))!,
         /\*\*Symbol:\*\* global variable/);
+});
+
+
+// The same bound declaration data must be visible at declarations and uses.
+function assertValueOnce(documentation: string | undefined, label: string, value: string) {
+    assert.ok(documentation);
+    assert.ok(documentation.includes(`**${label}:** \`${value}\``), documentation);
+    assert.equal(documentation.split(`**${label}:**`).length - 1, 1);
+}
+
+test('named INV constant hover shows its evaluated value at declaration and ordinary use', () => {
+    const { source, ast, semantic } = build(`DCL HV_10 INV FIXED INIT(2*5);
+        F: PROC RETURNS(FIXED); RETURN(HV_10); END;`);
+    assert.deepEqual(semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
+    for (const [fragment, offset] of [['HV_10 INV', 0], ['RETURN(HV_10)', 7]] as const) {
+        const doc = hoverAt(source, ast, semantic, 'HV_10', fragment, offset);
+        assertValueOnce(doc, 'Evaluated value', '10');
+        assert.doesNotMatch(doc!, /\*\*Initial value/);
+    }
+});
+
+test('mutable initial values are not runtime values and missing or invalid values are not invented', () => {
+    const { source, ast, semantic } = build(`DCL Value FIXED INIT(0);
+        DCL Plain FIXED; DCL Bad FIXED INIT('abc');
+        F: PROC RETURNS(FIXED); Value = 9; RETURN(Value + Plain + Bad); END;`);
+    for (const [fragment, offset] of [['Value FIXED', 0], ['Value = 9', 0], ['Value + Plain', 0]] as const) {
+        const doc = hoverAt(source, ast, semantic, 'Value', fragment, offset);
+        assertValueOnce(doc, 'Initial value', '0');
+        assert.doesNotMatch(doc!, /\*\*Evaluated value/);
+    }
+    for (const [fragment, offset] of [['Plain + Bad', 0], ['Plain + Bad', 8]] as const) {
+        assert.doesNotMatch(hoverAt(source, ast, semantic, fragment, fragment, offset)!,
+            /\*\*(Initial values?|Evaluated value):/);
+    }
+    assert.doesNotMatch(hoverAt(source, ast, undefined, 'Value', 'Value + Plain', 0)!, /\*\*Initial value/);
+});
+
+test('array and reference INIT hover describes the declaration, including repeated elements and NIL', () => {
+    const { source, ast, semantic } = build(`DCL Values(3) FIXED INIT(2,3);
+        DCL Target FIXED; DCL Ptr REF FIXED INIT(Target); DCL EmptyPtr REF FIXED INIT(NIL);
+        F: PROC; Values(2) = 7; Ptr = EmptyPtr; END;`);
+    assert.deepEqual(semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
+    for (const fragment of ['Values(3)', 'Values(2)']) {
+        assertValueOnce(hoverAt(source, ast, semantic, 'Values', fragment, 0), 'Initial values', '2, 3, 3');
+    }
+    for (const fragment of ['Ptr REF FIXED INIT(Target)', 'Ptr = EmptyPtr']) {
+        assertValueOnce(hoverAt(source, ast, semantic, 'Ptr', fragment, 0), 'Initial value', 'Target');
+    }
+    assertValueOnce(hoverAt(source, ast, semantic, 'EmptyPtr', 'Ptr = EmptyPtr', 6), 'Initial value', 'NIL');
+});
+
+test('SEMA PRESET hover uses the same value at declaration and REQUEST', () => {
+    const { source, ast, semantic } = build(`DCL Gate SEMA PRESET(2);
+        T: TASK; REQUEST Gate; RELEASE Gate; END;`);
+    assert.deepEqual(semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
+    for (const [fragment, offset] of [['Gate SEMA', 0], ['REQUEST Gate', 8], ['RELEASE Gate', 8]] as const) {
+        assertValueOnce(hoverAt(source, ast, semantic, 'Gate', fragment, offset), 'PRESET value', '2');
+    }
+});
+
+test('DEFINE and compiler constants share semantic value documentation after graph transport', () => {
+    const source = new FileSource('file:///define-hover.P', `MODULE M; PROBLEM;
+        #DEFINE Limit = 2*5;
+        F: PROC RETURNS(FIXED); RETURN(Limit + P_PPC); END; MODEND;`);
+    const problems = new ProblemCollection();
+    const early = new EarlySemanticPass(new SemanticAnalysisState({ compilerFamily: 'powerpc' }));
+    const ast = new Parser(new LexerTokenStream(source, problems, logger), problems, logger, early,
+        { processDirective() {} }).parse();
+    const semantic = new SemanticAnalyzer().analyzeWithState(ast, early.finish());
+    assert.deepEqual(problems.toArray().map(p => p.message), []);
+    assert.deepEqual(semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
+    const restored = decodeSemanticGraph(structuredClone(encodeSemanticGraph(ast, semantic, [source])));
+    for (const [root, context] of [[ast, semantic], [restored.ast.root, restored.context]] as const) {
+        for (const [fragment, offset, value] of [['Limit =', 0, '10'], ['Limit + P_PPC', 0, '10'],
+            ['Limit + P_PPC', 8, '1']] as const) {
+            assertValueOnce(hoverAt(source, root, context, fragment, fragment, offset), 'Evaluated value', value);
+        }
+        assert.doesNotMatch(hoverAt(source, root, context, '#DEFINE', '#DEFINE', 0)!, /\*\*Evaluated value/);
+    }
 });

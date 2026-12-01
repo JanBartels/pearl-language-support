@@ -167,3 +167,61 @@ test('REF PROC function calls use the same complex IDENT rules', () => {
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code), [mismatch]);
 });
+
+
+test('NIL is accepted for DATION IDENT in calls and expression functions', () => {
+    const result = analyze(`
+        SPC Device ENTRY(DATION ALPHIC IDENT) GLOBAL;
+        SPC Text DATION OUT ALPHIC GLOBAL;
+        Handshake: PROC(Socket FIXED IDENT, Stderr DATION OUT ALPHIC IDENT,
+            Loglink DATION OUT ALPHIC IDENT) RETURNS(FIXED);
+            RETURN(Socket);
+        END;
+        R: PROC;
+            DCL Socket FIXED;
+            DCL Status FIXED;
+            Device(NIL);
+            CALL Device((NIL));
+            Device(Text);
+            Status = Handshake(Socket, NIL, NIL);
+            Status = Handshake(Socket, Text, (NIL));
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors, []);
+});
+
+test('NIL for DATION IDENT does not relax ordinary IDENT or DATION type checks', () => {
+    const result = analyze(`
+        SPC Device ENTRY(DATION OUT ALPHIC IDENT) GLOBAL;
+        SPC Input DATION IN ALPHIC GLOBAL;
+        P: PROC(A FIXED IDENT); END;
+        Q: PROC(A REF STRUCT[] IDENT); END;
+        R: PROC;
+            DCL V FIXED;
+            Device(NIL);
+            Device(42);
+            Device(V);
+            Device(Input);
+            P((NIL));
+            Q(NIL);
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors.map(d => d.code), [
+        SemanticDiagnosticCode.InvalidIdentificationArgument,
+        mismatch, mismatch,
+        SemanticDiagnosticCode.InvalidIdentificationArgument,
+        SemanticDiagnosticCode.InvalidIdentificationArgument
+    ]);
+});
+
+test('provisional NIL exception applies to BASIC and other DATION IDENT directions', () => {
+    const result = analyze(`
+        SPC Binary ENTRY(DATION IN BASIC IDENT) GLOBAL;
+        SPC Text ENTRY(DATION INOUT ALPHIC IDENT) GLOBAL;
+        R: PROC;
+            Binary(NIL);
+            Text(NIL);
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors, []);
+});

@@ -3,7 +3,7 @@
 
 import type { ProblemCollection } from '../core/problemCollection';
 import { TokenKind } from '../lexer/token';
-import type { CompilerDirectivePosition, CompilerDirectiveSyntax, ParserCompilerDirectives } from '../parser/parserCompilerDirectives';
+import type { CompilerDirectivePosition, CompilerDirectiveSyntax, ParserCompilerDirectives, SwitchedCommentSyntax } from '../parser/parserCompilerDirectives';
 import type { DefineDeclarationNode } from '../ast/preproc/defineDeclarationNode';
 import type { CompilerIncludeSyntax } from '../parser/preproc/compilerIncludeParser';
 import { CompilerConditionParser } from '../parser/preproc/compilerConditionParser';
@@ -13,6 +13,8 @@ import { CompilerConditionEvaluator } from './compilerConditionEvaluator';
 import type { CompilerConditionalBlock } from './compilerConditionalBlock';
 import { ConditionalStack } from './conditionalStack';
 import type { CompilerIncludeManager } from './compilerIncludeManager';
+import type { SwitchedComment } from './switchedComment';
+import { SwitchedCommentEvaluator } from './switchedCommentEvaluator';
 
 type OpenBlock = Omit<CompilerConditionalBlock, 'elseDirective' | 'finDirective'> & {
     elseDirective: CompilerDirectiveSyntax | undefined;
@@ -27,10 +29,15 @@ export class InternalPreprocessor implements ParserCompilerDirectives {
     private readonly open: OpenBlock[] = [];
     private readonly completed: CompilerConditionalBlock[] = [];
     private readonly evaluator: CompilerConditionEvaluator;
+    private readonly switchEvaluator: SwitchedCommentEvaluator;
+    private readonly completedSwitches: SwitchedComment[] = [];
+
+    get switchedComments(): readonly SwitchedComment[] { return this.completedSwitches; }
 
     constructor(early: EarlySemanticPass, private readonly problems: ProblemCollection, private readonly logger: Logger,
         private readonly includes?: CompilerIncludeManager) {
         this.evaluator = new CompilerConditionEvaluator(early);
+        this.switchEvaluator = new SwitchedCommentEvaluator(early);
     }
 
     isActive(): boolean { return this.conditionals.isActive(); }
@@ -38,6 +45,13 @@ export class InternalPreprocessor implements ParserCompilerDirectives {
 
     /** Closed blocks in closing order, including EOF recovery. */
     get blocks(): readonly CompilerConditionalBlock[] { return this.completed; }
+
+    processSwitchedComment(syntax: SwitchedCommentSyntax, position: CompilerDirectivePosition): boolean {
+        if (!this.isActive()) return false;
+        const result = this.switchEvaluator.evaluate(syntax);
+        this.completedSwitches.push({ syntax, position, result });
+        return result.active;
+    }
 
     processDirective(directive: CompilerDirectiveSyntax, position: CompilerDirectivePosition,
         _definition?: DefineDeclarationNode, include?: CompilerIncludeSyntax): void {

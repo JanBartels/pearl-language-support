@@ -152,3 +152,24 @@ test('preprocessor inactive hint retains include execution provenance for publis
     assert.deepEqual(diagnostic?.tags, [DiagnosticTag.Unnecessary]);
     assert.equal(diagnostic?.severity, DiagnosticSeverity.Hint);
 });
+
+
+test('related CASE location maps through macro source into another document', () => {
+    const text = 'ALT (10, 10) RETURN;';
+    const include = 'ALT (FIRST) RETURN;';
+    const source = new FileSource(mainUri, text);
+    const included = new FileSource(includeUri, include);
+    const macro = new MacroSource({source: included, span: {start: 5, end: 10}}, '10');
+    const problems = new ProblemCollection();
+    problems.warning({source, span: {start: 9, end: 11}}, 'Redundant ALT', {
+        code: 'semantic.redundant-case-selection',
+        relatedLocations: [{location: {source: macro, span: {start: 0, end: 2}}, message: 'Previous ALT'}]
+    });
+    const mapped = mapDiagnostics(problems, documents(new Map([[mainUri, text], [includeUri, include]])));
+    const diagnostic = mapped.get(mainUri)?.[0];
+    assert.equal(diagnostic?.severity, DiagnosticSeverity.Warning);
+    assert.equal(diagnostic?.code, 'semantic.redundant-case-selection');
+    assert.deepEqual(diagnostic?.relatedInformation, [{location: {uri: includeUri, range: {
+        start: {line: 0, character: 5}, end: {line: 0, character: 10}
+    }}, message: 'Previous ALT'}]);
+});

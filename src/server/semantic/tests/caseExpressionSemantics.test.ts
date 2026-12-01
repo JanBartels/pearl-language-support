@@ -7,7 +7,7 @@ import type { AstNode } from '../../ast/astNode';
 import { CaseStatementNode } from '../../ast/problem/statements/caseStatementNode';
 import { CaseIndexRangeNode } from '../../ast/problem/statements/caseIndexRangeNode';
 import { SemanticAnalyzer } from '../semanticAnalyzer';
-import { SemanticDiagnosticCode } from '../semanticDiagnostic';
+import { SemanticDiagnosticCode, SemanticDiagnosticSeverity } from '../semanticDiagnostic';
 import { SemanticTypeKind } from '../semanticType';
 import { SymbolKind } from '../symbolKind';
 import { ProblemCollection } from '../../core/problemCollection';
@@ -201,7 +201,11 @@ test('overlaps are detected inside one ALT and for overlapping FIXED ranges', ()
       ALT (21) RETURN;
     FIN;`);
     assert.deepEqual(r.syntax, []);
-    assert.deepEqual(r.codes, Array(3).fill(SemanticDiagnosticCode.OverlappingCaseAlternative));
+    assert.deepEqual(r.codes, [SemanticDiagnosticCode.RedundantCaseSelection,
+        SemanticDiagnosticCode.RedundantCaseSelection, SemanticDiagnosticCode.OverlappingCaseAlternative]);
+    const diagnostics = r.semantic.diagnostics.filter(d => (r.codes as readonly SemanticDiagnosticCode[]).includes(d.code));
+    assert.deepEqual(diagnostics.map(d => d.severity), [SemanticDiagnosticSeverity.Warning,
+        SemanticDiagnosticSeverity.Warning, SemanticDiagnosticSeverity.Error]);
 });
 
 test('named FIXED constants and arithmetic expressions compare by evaluated values', () => {
@@ -312,4 +316,37 @@ test('CASE does not assume a scalar value type for untyped REF or non-scalar tar
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.codes, [SemanticDiagnosticCode.InvalidCaseSelector,
         SemanticDiagnosticCode.InvalidCaseSelector]);
+});
+
+
+test('named constants with equal values in one ALT warn at the later name', () => {
+    const r = analyze(`DCL HV_10 INV FIXED INIT(10), HV_10_CLOSE INV FIXED INIT(10),
+        HV_10_KEEP INV FIXED INIT(1010), HV_11 INV FIXED INIT(11);
+        CASE I ALT (HV_10, HV_10_CLOSE, HV_10_KEEP, HV_11) RETURN; FIN;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.codes, [SemanticDiagnosticCode.RedundantCaseSelection]);
+    const d = r.semantic.diagnostics.find(d => d.code === SemanticDiagnosticCode.RedundantCaseSelection)!;
+    assert.equal(d.severity, SemanticDiagnosticSeverity.Warning);
+    assert.equal(d.location.span.start, r.source.text.lastIndexOf('HV_10_CLOSE'));
+    assert.equal(d.relatedLocations?.[0]?.location.span.start, r.source.text.lastIndexOf('HV_10,'));
+});
+
+test('partially overlapping CHAR and FIXED ranges within one ALT are warnings', () => {
+    const r = analyze(`DCL C CHAR(1);
+        CASE C ALT ('A':'D', 'C':'F', 'F') RETURN; FIN;
+        CASE I ALT (1:5, 3:8) RETURN; FIN;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.codes, Array(3).fill(SemanticDiagnosticCode.RedundantCaseSelection));
+    assert.ok(r.semantic.diagnostics.filter(d => (r.codes as readonly SemanticDiagnosticCode[]).includes(d.code))
+        .every(d => d.severity === SemanticDiagnosticSeverity.Warning && d.relatedLocations?.length === 1));
+});
+
+test('competing ALT takes priority even when an earlier range in the same ALT overlaps', () => {
+    const r = analyze(`CASE I ALT (1:2) RETURN; ALT (3:5, 4, 2:4) RETURN; FIN;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.codes, [SemanticDiagnosticCode.RedundantCaseSelection,
+        SemanticDiagnosticCode.OverlappingCaseAlternative]);
+    const d = r.semantic.diagnostics.find(d => d.code === SemanticDiagnosticCode.OverlappingCaseAlternative)!;
+    assert.equal(d.severity, SemanticDiagnosticSeverity.Error);
+    assert.equal(d.relatedLocations?.[0]?.location.span.start, r.source.text.indexOf('1:2'));
 });

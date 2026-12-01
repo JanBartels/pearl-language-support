@@ -38,6 +38,11 @@ export class LexerTokenStream implements ForwardTokenStream {
         return this.token;
     }
 
+    enableSwitchedComment(): void {
+        if (this.current().kind !== TokenKind.SwitchedCommentPrefix) throw new Error('Expected switched-comment prefix.');
+        this.lexer.enableSwitchedComment();
+    }
+
     next(): void {
         // Consume only the current token. Do not fetch its successor yet.
         // Keep the EOF token stable for all subsequent accesses.

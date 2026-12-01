@@ -15,7 +15,7 @@ import { SemanticContext } from '../../semantic/semanticContext';
 import { SemanticTypeKind, type SemanticType, type StructComponentType } from '../../semantic/semanticType';
 import { SymbolKind } from '../../semantic/symbolKind';
 import type { SemanticSymbol, TypeSymbol, DataObjectSymbol, ProcedureSymbol, TaskSymbol } from '../../semantic/symbol';
-import type { SymbolReference } from '../../semantic/symbolReference';
+import { SymbolReferenceKind, type SymbolReference } from '../../semantic/symbolReference';
 import { SymbolReferenceIndex } from '../../semantic/symbolReferenceIndex';
 import type { SymbolReferenceResolution } from '../../semantic/symbolReferenceResolution';
 import { SymbolReferenceResolutionIndex } from '../../semantic/symbolReferenceResolutionIndex';
@@ -40,7 +40,7 @@ import type { SourceLocationWire } from './sourceGraphTransport';
  * produce Symbol -> Type -> Symbol cycles. Decoding allocates their plain data
  * records first, then populates them using the same identity tables.
  */
-export const SEMANTIC_GRAPH_TRANSPORT_VERSION = 1 as const;
+export const SEMANTIC_GRAPH_TRANSPORT_VERSION = 3 as const;
 
 type TypePayload =
     | { readonly kind: SemanticTypeKind.Fixed | SemanticTypeKind.Float; readonly precision?: number }
@@ -81,7 +81,7 @@ export interface SymbolReferenceNodeWire {
     readonly id: number;
     readonly identifier: number;
     readonly kind: SymbolReference['kind'];
-    readonly node: number;
+    readonly node?: number;
 }
 
 type ConstantWire =
@@ -361,7 +361,8 @@ export class SemanticGraphEncoder {
         if (old !== undefined) return old;
         const id=this.referenceRecords.length+1;
         this.referenceIds.set(reference,id);
-        this.referenceRecords.push({id,identifier:this.value(reference.identifier),kind:reference.kind,node:this.node(reference.node)});
+        this.referenceRecords.push({id,identifier:this.value(reference.identifier),kind:reference.kind,
+            ...(reference.node===undefined?{}:{node:this.node(reference.node)})});
         return id;
     }
 
@@ -591,7 +592,9 @@ export function decodeSemanticGraphBundle(
         if(existing)return existing;
         const r=refWire.get(id);
         if(!r)throw new Error(`Missing semantic reference identity: ${id}`);
-        const ref:SymbolReference={identifier:v(r.identifier),kind:r.kind,node:n(r.node)};
+        const ref:SymbolReference=(r.kind===SymbolReferenceKind.CompilerConstantExistence || r.kind===SymbolReferenceKind.CompilerCommentSwitch)
+            ? {identifier:v(r.identifier),kind:r.kind}
+            : {identifier:v(r.identifier),kind:r.kind,node:n(requireNumber(r.node,'reference node'))};
         refs.set(id,ref);
         return ref;
     }

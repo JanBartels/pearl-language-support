@@ -159,7 +159,7 @@ test('types preserve precision, dimensions, procedure signatures and exact decim
 test('invalid versions, broken type/symbol references and duplicate keys fail loudly',()=>{
     const f=fixture();
     const wire=encodeSemanticGraph(f.root,f.context,[file]);
-    assert.throws(()=>decodeSemanticGraph({...wire,version:2} as unknown as SemanticGraphWire),/version/);
+    assert.throws(()=>decodeSemanticGraph({...wire,version:1} as unknown as SemanticGraphWire),/version/);
     assert.throws(()=>decodeSemanticGraph({...wire,symbols:[...wire.symbols,wire.symbols[0]!]}),/Duplicate/);
     assert.throws(()=>decodeSemanticGraph({...wire,types:[...wire.types,wire.types[0]!]}),/Duplicate/);
     const broken={...wire,context:{...wire.context,bindings:[[999999,1]]} as SemanticContextWire};

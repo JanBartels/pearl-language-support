@@ -69,7 +69,10 @@ export enum TokenKind {
   InactiveDirectiveText,
 
   /** Complete remainder of a compiler INCLUDE line, including its line ending. */
-  CompilerIncludeLine
+  CompilerIncludeLine,
+
+  /** Compiler-only !:Name prefix. Its line tail is not lexed before dispatch. */
+  SwitchedCommentPrefix
 }
 
 export interface Token {

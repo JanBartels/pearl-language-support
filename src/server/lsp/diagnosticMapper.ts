@@ -47,7 +47,7 @@ export function mapDiagnostics(
     }
 
     diagnostics.push(
-      mapDiagnostic(problem, location, document)
+      mapDiagnostic(problem, location, document, registry)
     );
   }
 
@@ -57,7 +57,8 @@ export function mapDiagnostics(
 function mapDiagnostic(
   problem: Problem,
   location: Location,
-  document: TextDocument
+  document: TextDocument,
+  registry: DocumentRegistry
 ): MappedDiagnostic {
 
   const span = location.span;
@@ -65,8 +66,18 @@ function mapDiagnostic(
   const start = document.positionAt(span.start);
   const end = document.positionAt(span.end);
 
+  const relatedInformation = problem.relatedLocations?.flatMap(related => {
+    const at = mapToOriginalLocation(related.location);
+    const doc = registry.get(at.source.uri);
+    if (!doc) return [];
+    return [{ location: { uri: at.source.uri, range: {
+      start: doc.positionAt(at.span.start), end: doc.positionAt(at.span.end)
+    } }, message: related.message }];
+  });
+
   return {
     range: { start, end },
+    ...(relatedInformation?.length && { relatedInformation }),
     message: problem.message,
     severity: mapSeverity(problem.severity),
     source: 'pearl',

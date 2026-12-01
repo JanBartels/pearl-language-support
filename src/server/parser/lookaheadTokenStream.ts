@@ -35,6 +35,12 @@ export class LookaheadTokenStream implements TokenStream {
         return this.pending[Math.min(offset, this.pending.length - 1)]!;
     }
 
+    enableSwitchedComment(): void {
+        if (this.current().kind !== TokenKind.SwitchedCommentPrefix || this.pending.length !== 1
+            || !this.input.enableSwitchedComment) throw new Error('Cannot enable switched-comment tail.');
+        this.input.enableSwitchedComment();
+    }
+
     next(): void {
         if (this.eof()) return;
         // Only consuming the current directive releases its lookahead barrier.

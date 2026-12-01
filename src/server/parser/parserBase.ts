@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jan Bartels
 
 import { canonicalOperator, Token, TokenKind } from '../lexer/token';
+import { isCompilerControlBoundary } from '../lexer/tokenStream';
 import { isReservedPearlWord } from '../lexer/pearlIdentifier';
 import { Span } from '../core/span';
 import { Location } from '../core/location';
@@ -902,8 +903,8 @@ export abstract class ParserBase {
     ** Hilfsmethoden für Recovery
     */
 
-    protected isCompilerDirective(): boolean {
-        return this.tokenKind() === TokenKind.CompilerDirective;
+    protected isCompilerControlBoundary(): boolean {
+        return isCompilerControlBoundary(this.current());
     }
 
     /** Capture exactly one directive at an explicit production boundary.
@@ -911,7 +912,7 @@ export abstract class ParserBase {
      * Recovery inside a production may stop here, but never dispatch itself.
      */
     protected readCompilerDirective(): CompilerDirectiveSyntax | undefined {
-        if (!this.isCompilerDirective()) return undefined;
+        if (this.tokenKind() !== TokenKind.CompilerDirective) return undefined;
 
         const keyword = this.tokenValue(this.current());
         this.next();
@@ -930,7 +931,7 @@ export abstract class ParserBase {
                 this.next();
                 break;
             }
-            if (!include && terminator.kind === TokenKind.CompilerDirective) {
+            if (!include && isCompilerControlBoundary(terminator)) {
                 termination = 'next-directive';
                 break;
             }
@@ -955,7 +956,7 @@ export abstract class ParserBase {
 
         while (!this.eof()) {
 
-            if (this.isCompilerDirective() || this.isOperator(tokens) ||
+            if (this.isCompilerControlBoundary() || this.isOperator(tokens) ||
                 this.isKeyword(tokens)) {
                 return;
             }

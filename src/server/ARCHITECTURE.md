@@ -5064,8 +5064,8 @@ aufbauen kann. Der Validator schließt die internen Conditional-Blöcke ab;
 ihre Übernahme in Analysis und den Worker-Transport sowie LSP-Regionen,
 Hover, Folding und vollständige Referenz-/Verwendungsanalyse der
 Bedingungsoperanden bleiben Aufgaben der späteren LSP-Integration.
-Die produktive Einbindung interner INCLUDEs (siehe 08e) und schaltbare
-Kommentare sind weiterhin offen.
+Zu diesem Stand (08d3) waren die produktive Einbindung interner INCLUDEs
+(siehe 08e) und schaltbare Kommentare (siehe 09) noch offen.
 
 ### OPERATOR declarations (Dev_0_5, package 08e.6e)
 
@@ -5108,3 +5108,174 @@ inside an internal include followed by a shell procedure with +G. The shell
 validator and compiler-control analyzer are unchanged: they can now see the
 actual following PROC nodes rather than reporting consequences of the earlier
 unsupported PROBLEM production recovery.
+
+
+### String builtin index precision (Dev_0_5, package 08e.6f)
+
+The virtual signatures in `builtinCatalog.ts` describe actual PEARL90
+argument acceptance, not the historical PEARL80 ENTRY declarations in
+RTOS-UH 5.7.17. The successful HTTP server listing confirms FIXED(31)
+indices in MID (ValueLen), INSTR (EndPos) and KON (ValueLen - Len1) in
+SEARCHUTIL.INC. The model accepts FIXED(15) and FIXED(31) independently at
+every index position; not all combinations have been directly verified.
+The same `fixedEither` pattern is used provisionally for INSER and CMPW;
+these functions still require direct original-compiler verification with
+FIXED(31). Result types, parameter names, arities, implicit reference value
+access, and all other builtin signatures are unchanged. The change is local
+to the catalog; it does not relax ordinary procedure parameter checking.
+
+
+### NIL as DATION IDENT actual parameter (Dev_0_5, package 08e.6g)
+
+The RTOS-UH HTTP server listing (NET_TLS_HANDSHAKE declaration and call at
+HTTPSERV.P line 2960, zero compiler errors) confirms NIL as an actual
+argument for DATION OUT ALPHIC IDENT. The shared procedure actual parameter
+validator resolves the formal type before applying the general IDENT object
+requirement. A direct NIL expression (including parentheses) is accepted
+when the resolved formal type is DATION and the formal is by identification.
+This rule provisionally covers all DATION directions and classes and both
+PROC and ENTRY signatures. Only the OUT ALPHIC PROC case is directly
+confirmed here; other variants require original-compiler verification.
+NIL denotes an absent actual parameter, not a new semantic type, object,
+or implicit DATION conversion. No change is made to general reference
+compatibility, object classification, ordinary IDENT arguments, builtin
+IDENT validation or DATION I/O rules. Non-NIL DATION actual arguments still
+undergo the existing object, protection and type checks. The exception says
+nothing about runtime safety when a callee accesses an absent DATION.
+
+
+### Labels immediately before END (Dev_0_5, package 08e.6h)
+
+PEARL90 report 7.2 shows a label directly before a task END; the successful
+RTOS-UH HTTP server listing also contains NEXTROUND: END (repetition).
+`LabeledStatementParser` accepts END in the same manner as the existing
+ALT/OUT boundary labels: the label remains a `LabeledStatementNode` with
+no subordinate statement, and the enclosing parser consumes the original
+END and any structural end identifier. Multiple labels and trivia preserve
+this behavior. No synthetic empty statement or additional scope is created.
+Existing label reservation, indexing, lookup, GOTO resolution and scope
+restrictions apply unchanged. FIN, ELSE, MODEND and EOF retain their existing
+missing-statement recovery; their legality as label boundaries is not newly
+assumed. This correction is independent of the internal preprocessor.
+
+
+### Semantic data object values in hover (Dev_0_5, package 08e.6i)
+
+`appendSemanticSymbolDocumentation` owns data object value documentation,
+not the AST-specific identifier declaration provider. The common formatter
+uses the bound symbol and existing `SemanticContext` maps: a registered
+named constant takes precedence over INIT, and SEMA PRESET is appended
+independently. Existing formatting of scalars, repeated array initializers,
+reference initializers and PRESET values remains unchanged. INIT and PRESET
+are declaration metadata, not inferred runtime values or selected element
+values. Missing values are not fabricated. Constant-expression providers
+continue to document the evaluated expression separately. The DEFINE name
+provider delegates to the same symbol documentation when bound; keyword
+hover and parser-only fallback remain unchanged. No semantic computation,
+new AST fields, or transport changes are required.
+
+
+### CASE overlap severity and related locations (Dev_0_5, package 08e.6j)
+
+The RTOS-UH HTTP server listing accepts equal named FIXED constants in the
+same ALT list (HV_10 and HV_10_CLOSE). The CASE-local interval index retains
+its existing bounds and adds the identity of the CaseAlternativeNode.
+Redundant coverage inside an alternative produces RedundantCaseSelection
+(warning); competing alternatives retain OverlappingCaseAlternative (error).
+One diagnostic per later bound is emitted, preferring a competing alternative
+if both kinds of overlap exist. Earlier overlapping intervals are still stored.
+The same provisional distinction applies to partial FIXED and CHAR(1) range
+overlaps; further original-compiler probes remain desirable.
+The earlier bound is retained as a related location. Problem gains optional
+relatedLocations, preserved by include-provenance copies and AnalysisResult
+transport (version 2). The Validator forwards the two CASE diagnostic codes
+and their related locations; other diagnostic publication policies are unchanged.
+The LSP mapper resolves each related location through the Source chain and
+uses its own registered document for the range. No AST or semantic graph
+schema changes are required.
+
+### 08e.6k – Symbolreferenzen aus internen Compilerbedingungen
+
+Der wirksame PEARL-AST bleibt von den internen bedingten Direktiven getrennt.
+`runCompilerFirstPass()` reicht die tatsächlich geparsten Bedingungen der
+abgeschlossenen (auch bei EOF wiederhergestellten) Blöcke in lexikalischer
+Reihenfolge an den `SymbolReferenceCollector` weiter. Nicht ausgewertete
+Bedingungen in inaktiven äußeren Zweigen besitzen keine Bedingungssyntax und
+werden nicht gesammelt. Der Collector bleibt syntaktisch und bindungsfrei:
+IF-Ausdrücke benutzen dieselbe Traversierung der Konstantenausdrucksknoten
+wie INIT/DEFINE; IFDEF/IFUDEF liefern eine `CompilerConstantExistence`-Referenz
+auf den ursprünglichen SourceValue, ausdrücklich ohne künstlichen AST-Knoten.
+Der Resolver verwendet ausschließlich die schon während der frühen Semantik
+entstandene Bindung. Ein negativer Existenztest bindet insbesondere weder eine
+Nichtkonstante noch eine später deklarierte Konstante; eine ungebundene
+Referenz allein ist keine Diagnose. Erfolgreich gebundene Existenztests
+zählen wie IF-Operanden als Lesezugriffe.
+
+Die gewöhnlichen Referenz-, Occurrence- und Usage-Indizes übernehmen diese
+Verwendungen, einschließlich der semantischen Hervorhebungen und der
+kontextübergreifenden Unused-Nachweise. Es gibt keine Sonderunterdrückung für
+DEFINE und keine erneute Namensauflösung. Die tatsächliche Syntax- und
+Bindungsidentität bleibt auch bei wiederholt eingebundenen Dateien erhalten.
+Der semantische Graphtransport (Version 2) erlaubt eine fehlende Knoten-ID
+nur für Existenztest-Referenzen; IF-Ausdrucksknoten werden als separate
+Graphknoten transportiert, nicht als Kinder des wirksamen AST. Der vollständige
+Direktivenblocktransport, Hover und die Positionssuche ausgehend von einer
+Direktive bleiben Teil der späteren LSP-Integration.
+
+### 09 – Schaltbare Kommentare (RTOS-UH 5.2.4)
+
+Die externe Phase behandelt `!:Name` weiterhin als normalen opaken
+Zeilenkommentar. Sie ändert weder den Namen noch den nachfolgenden Text
+und führt darin keine externe Makroexpansion durch. Erst der Compilerlexer
+liefert ein `SwitchedCommentPrefix`-Token für `!:` unmittelbar gefolgt von
+einem Bezeichner. Der Rest der physischen Zeile bleibt ungelesen. Die
+Lookahead-Barriere umfasst jetzt auch dieses Präfixtoken. Ohne explizite
+Freigabe überspringt der Lexer den Zeilenrest opak, auch bei EOF-Recovery;
+mit Freigabe wird derselbe unveränderte Quelltext ab Präfixende regulär
+lexikalisiert. Normale Kommentare, Literale und die inaktiven Compilerzweige
+bleiben davon unberührt. Es gibt keine Textumschreibung oder erneute externe
+Präprozessorphase.
+
+Die erste Integration dispatcht das Präfix an den vorhandenen expliziten
+Grammatikgrenzen der internen Compilersteuerung, nach dem semantischen
+Commit der vorhergehenden Produktion und vor dem Lexen des Zeilenrests.
+Der Parser entscheidet nicht über Konstantenwerte. Der InternalPreprocessor
+benutzt den SwitchedCommentEvaluator mit EarlySemanticPass.lookupConstant.
+Die Aktivierung ist keine IF-Stack-Operation und erzeugt keinen Scope.
+Der Parser besitzt kein Recht, den Schalter spekulativ aufzulösen. Für
+Schalter innerhalb noch nicht abgeschlossener Grammatikproduktionen (z.B.
+innerhalb eines Ausdrucks oder einer Parameterliste) ist die Unterstützung
+noch nicht vollständig; die vorhandene Direktiven-Recovery bleibt wirksam.
+Ob solche Fortsetzungsformen vom Originalcompiler akzeptiert werden, ist
+noch zu prüfen. Das gilt auch für das Verhalten von `!+Name` und `!-Name`
+als Eingabe (derzeit normale Kommentare; im Listing markieren sie Ergebnisse).
+
+Das Handbuch sucht nur benannte 16-Bit-Konstanten und aktiviert bei positivem
+Wert. E06 und F09 (PowerPC-16.7-M) bestätigen FIXED(15) > 0, deaktivierte
+Null/Negativwerte, unbekannte Namen und FIXED(31), sowie CHAR(1) 'A' aktiv
+und BIT(1) '1'B1 inaktiv. Die Auswertung des 16-Bit-Speicherwortes ist
+isoliert: vorläufig werden BIT(1..16) linksbündig und CHAR(1) als oberes
+Byte (Zeichenwerte 0..255) interpretiert, jeweils signed. Andere Typen
+werden nicht als Schalter ausgewertet. Das ist keine allgemeine Änderung
+an Konstantenwerten, Typen oder #IF-Semantik; weitere BIT-/CHAR-Grenzfälle
+müssen am Originalcompiler geprüft werden. Unbekannte bzw. ungeeignete
+Namen bleiben ohne Fehler inaktiv; bei nicht früh auflösbaren potentiellen
+Konstanten wird die vorhandene Deferred-Diagnose verwendet (Recovery inaktiv).
+
+SwitchedCommentSyntax bewahrt Präfix, exakten Namens-SourceValue und
+lexikalischen Zeilenrest; SwitchedComment verknüpft damit Position und
+Auswertungsergebnis. Nur erreichte Schalter werden erfasst. Der effektive
+AST enthält ausschließlich den aktiven Nutztext; die Metadaten bleiben
+vorerst im ersten Compilerpass (vollständige Übernahme in Analysis und
+LSP-Darstellung in Paket 10). Eine geeignete benannte Konstante wird auch
+bei negativem Ergebnis gebunden und als CompilerCommentSwitch-Referenz
+ohne künstlichen AST-Knoten gesammelt. Die bestehende Referenz-/Usage-
+Infrastruktur behandelt sie als Lesezugriff. Der semantische Graphtransport
+(Version 3) unterstützt diese zusätzliche knotenlose Referenzart. Die
+Snapshot-Analyse benutzt denselben ersten Pass, einschließlich bedingter
+interner INCLUDEs. Keine nachträgliche Auswertung in der zweiten Semantik.
+Ein ausgelassener FIXED-Präzisionsparameter entspricht wie in der übrigen
+Semantik FIXED(15). Die Aktivierung eines Kommentars ändert keine
+Positionsanforderungen anderer Direktiven: insbesondere wird ein `#INCLUDE`
+hinter dem Schaltpräfix weiterhin nicht als Direktive am Zeilenanfang
+akzeptiert. Diese spezielle Kombination ist nicht am Originalcompiler geprüft.

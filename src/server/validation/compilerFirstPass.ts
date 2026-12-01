@@ -70,6 +70,11 @@ export function runCompilerFirstPass(input: ReturnType<typeof preprocessCompiler
         includeOccurrences: context.includeOccurrences,
         watchedIncludeUris: [...context.watchedIncludeUris]
     };
-    return { ast, state, source, metadata, lexicalProblems, parserProblems,
+    const compilerConditions = internal.blocks.flatMap(block => block.condition ? [block.condition] : []);
+    // Closing order differs from opening order for nested conditions. Preserve
+    // compiler-source order (including the identity of repeated includes).
+    compilerConditions.sort((a, b) => a.keyword.lexicalLocation!.span.start - b.keyword.lexicalLocation!.span.start);
+    return { ast, state, source, metadata, lexicalProblems, parserProblems, compilerConditions,
+        switchedComments: internal.switchedComments,
         compilerBlockComments: collectBlockComments(stream.comments) };
 }

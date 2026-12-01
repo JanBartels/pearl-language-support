@@ -16,6 +16,8 @@ import type { SourceValue } from '../core/sourceValue';
  */
 export enum SymbolReferenceKind {
     Read = 'read',
+    CompilerConstantExistence = 'compilerConstantExistence',
+    CompilerCommentSwitch = 'compilerCommentSwitch',
     Write = 'write',
     Call = 'call',
     Type = 'type',
@@ -36,8 +38,13 @@ export enum SymbolReferenceKind {
  * No resolved symbol is stored here. 7.2 may associate a binding (or a
  * resolution failure) with this occurrence without changing its identity.
  */
-export interface SymbolReference {
+export type CompilerControlReferenceKind = SymbolReferenceKind.CompilerConstantExistence | SymbolReferenceKind.CompilerCommentSwitch;
+
+export type SymbolReference = {
     readonly identifier: SourceValue<string>;
-    readonly kind: SymbolReferenceKind;
-    readonly node: AstNode;
-}
+} & (
+    | { readonly kind: Exclude<SymbolReferenceKind, CompilerControlReferenceKind>;
+        readonly node: AstNode }
+    // Existence checks and switched comments have control syntax, not an AST node.
+    | { readonly kind: CompilerControlReferenceKind; readonly node?: never }
+);
