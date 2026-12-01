@@ -200,3 +200,61 @@ test('reference assignment accepts a function returning compatible REF', () => {
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.errors, []);
 });
+
+test('CHAR literal storage can be assigned to read-only generic and exact typed references', () => {
+    const r = analyze(`DCL Generic REF INV STRUCT[], Typed REF INV CHAR(3);
+        R: PROC;
+            Generic = 'abc';
+            Generic := (('abc'));
+            Typed := 'abc';
+            Typed := ('a''b');
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.errors, []);
+});
+
+test('CHAR literal address assignment rejects writable and mismatched reference targets', () => {
+    const r = analyze(`DCL Generic REF STRUCT[], Typed REF CHAR(3);
+        DCL LongRef REF INV CHAR(4), ShortRef REF INV CHAR(2), NumberRef REF INV FIXED;
+        R: PROC;
+            Generic := 'abc';
+            Typed := 'abc';
+            LongRef := 'abc';
+            ShortRef := 'abc';
+            NumberRef := 'abc';
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.errors.map(d => d.code), Array(5).fill(mismatch));
+    assert.ok(r.errors.every(d => d.location.source.text.slice(d.location.span.start,
+        d.location.span.end) === "'abc'"));
+});
+
+test('computed CHAR values and other literals do not gain reference addresses', () => {
+    const r = analyze(`DCL Generic REF INV STRUCT[], Typed REF INV CHAR(2), NumberRef REF INV FIXED;
+        DCL Text CHAR(2);
+        R: PROC;
+            Text := 'a' CAT 'b';
+            Generic := 'a' CAT 'b';
+            Typed := ('a' CAT 'b');
+            Generic := 42;
+            NumberRef := 42;
+            Generic := '1'B1;
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.errors.map(d => d.code), Array(5).fill(mismatch));
+});
+
+test('CHAR literal transfer respects aliases, pointer protection and CONT destinations', () => {
+    const r = analyze(`TYPE TextType CHAR(3); TYPE TextRef REF INV TextType;
+        DCL ReadOnly TextRef;
+        DCL FixedPointer INV REF INV CHAR(3) INIT(NIL);
+        DCL Mutable REF CHAR(3);
+        R: PROC;
+            ReadOnly := 'abc';
+            FixedPointer := 'abc';
+            CONT ReadOnly := 'abc';
+            CONT Mutable := 'abc';
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.errors.map(d => d.code), [invariant, invariant]);
+});

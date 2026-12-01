@@ -6,6 +6,8 @@ import { ParserContext } from '../parserContext';
 import { SystemPartNode } from '../../ast/system/systemPartNode';
 import { SystemDeclarationParser } from './declarations/systemDeclarationParser';
 
+import { CompilerDirectiveParser } from "../preproc/compilerDirectiveParser";
+
 export class SystemPartParser extends ParserBase {
 
     private readonly declarationParser: SystemDeclarationParser;
@@ -35,7 +37,12 @@ export class SystemPartParser extends ParserBase {
             ]);
         }
 
+        const directives = new CompilerDirectiveParser(this.context);
         while (!this.eof()) {
+
+            this.skipTrivia();
+            if (this.eof()) break;
+            if (directives.process('system', definition => node.addChild(definition))) continue;
 
             if (this.isKeyword([
                 'PROBLEM',
@@ -47,9 +54,11 @@ export class SystemPartParser extends ParserBase {
             const declaration = this.declarationParser.parse();
             if (declaration) {
                 node.addChild(declaration);
+                this.context.semanticEvents?.processNode(declaration);
                 continue;
             }
 
+            if (directives.process('system', definition => node.addChild(definition))) continue;
             this.next();
         }
 

@@ -41,6 +41,6 @@ export class SemanticTokenService {
         const highlights = repeated
             ? result.rootAnalysis.sourceHighlights.filter(item => item.kind !== SourceHighlightKind.Macro)
             : result.rootAnalysis.sourceHighlights;
-        return this.mapper.map(document, highlights, selected?.occurrence?.expandedSpan);
+        return this.mapper.map(document, highlights, selected?.occurrence?.expandedSpan, selected?.occurrence?.source);
     }
 }

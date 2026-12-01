@@ -3,6 +3,7 @@
 
 import type { TextDocument } from 'vscode-languageserver-textdocument';
 import type { Span } from '../core/span';
+import type { Source } from '../source/source';
 import { mapToOriginalLocation } from '../core/sourceOffset';
 import {
     SourceHighlightAttribute,
@@ -36,7 +37,7 @@ interface PositionedToken {
 export class SourceHighlightMapper {
     constructor(private readonly legend: TokenLegend) {}
 
-    map(document: TextDocument, highlights: readonly SourceHighlight[], occurrenceSpan?: Readonly<Span>): EncodedSemanticTokens {
+    map(document: TextDocument, highlights: readonly SourceHighlight[], occurrenceSpan?: Readonly<Span>, occurrenceSource?: Source): EncodedSemanticTokens {
         const text = document.getText();
         const raw: PositionedToken[] = [];
 
@@ -50,7 +51,7 @@ export class SourceHighlightMapper {
             }
 
             const location = mapToOriginalLocation(element.location);
-            if (location.source.uri !== document.uri) continue;
+            if (location.source.uri !== document.uri || (occurrenceSource && location.source !== occurrenceSource)) continue;
             const { start, end } = location.span;
             if (!Number.isInteger(start) || !Number.isInteger(end)
                 || start < 0 || end > text.length || start >= end) continue;

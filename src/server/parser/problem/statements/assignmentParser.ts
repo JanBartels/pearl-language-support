@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { isLookaheadBoundary } from '../../../lexer/tokenStream';
 import { AssignmentNode } from '../../../ast/problem/statements/assignmentNode';
 import { Token, TokenKind } from '../../../lexer/token';
 import { ParserBase } from '../../parserBase';
@@ -75,7 +76,7 @@ export class AssignmentParser extends ParserBase {
     private looksLikeAssignment(): boolean {
         let offset = 0;
         const peek = (): Token => this.context.stream.peek(offset);
-        const text = (token: Token): string => this.context.stream.tokenText(token);
+        const text = (token: Token): string => this.syntaxText(token);
         const skipTrivia = (): void => {
             while (peek().kind === TokenKind.Newline || peek().kind === TokenKind.Comment) offset++;
         };
@@ -87,7 +88,7 @@ export class AssignmentParser extends ParserBase {
                 offset++;
                 while (brackets.length) {
                     const token = peek();
-                    if (token.kind === TokenKind.EOF || text(token) === ';') return false;
+                    if (isLookaheadBoundary(token) || text(token) === ';') return false;
                     const value = text(token);
                     if (value === '(' || value === '[') brackets.push(value);
                     if (value === ')' || value === ']') {

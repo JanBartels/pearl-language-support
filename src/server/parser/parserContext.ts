@@ -4,13 +4,17 @@
 import { ProblemCollection } from '../core/problemCollection';
 import { TokenStream } from '../lexer/tokenStream';
 import { Logger } from '../utility/logging/logger';
+import type { ParserSemanticEvents } from './parserSemanticEvents';
+import type { ParserCompilerDirectives } from './parserCompilerDirectives';
 
 export class ParserContext {
 
     constructor(
         readonly stream: TokenStream,
         readonly problems: ProblemCollection,
-        readonly logger: Logger
+        readonly logger: Logger,
+        readonly semanticEvents?: ParserSemanticEvents,
+        readonly compilerDirectives?: ParserCompilerDirectives
     ) {}
 
 }

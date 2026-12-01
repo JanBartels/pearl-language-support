@@ -8,7 +8,7 @@ import { LiteralExpressionNode } from '../ast/problem/expressions/literalExpress
 import { ParenthesizedExpressionNode } from '../ast/problem/expressions/parenthesizedExpressionNode';
 import type { Environment } from './environment';
 import { procedureAddressType } from './procedureAddressType';
-import { classifyObjectExpression, classifyObjectExpressionInfo, expressionSource } from './expressionObject';
+import { classifyObjectExpression, classifyObjectExpressionInfo, expressionSource, isCharacterLiteralExpression } from './expressionObject';
 import type { BuiltinSignature } from './builtins/builtinSignature';
 import type { ProcedureType, ReferenceType, VoidReferenceType, SemanticType } from './semanticType';
 import { SemanticTypeKind } from './semanticType';
@@ -240,15 +240,6 @@ export function validateBuiltinIdentificationParameters(
 
 function isReferenceType(type: SemanticType): type is ReferenceType | VoidReferenceType {
     return type.kind === SemanticTypeKind.Reference || type.kind === SemanticTypeKind.VoidReference;
-}
-
-function isCharacterLiteralExpression(expression: ExpressionNode): boolean {
-    let value: ExpressionNode | undefined = expression;
-    while (value?.kind === AstKind.ParenthesizedExpression) {
-        value = (value as ParenthesizedExpressionNode).expression;
-    }
-    return value instanceof LiteralExpressionNode
-        && /^'(?:[^']|'')*'$/.test(value.literal.value);
 }
 
 function isNilExpression(expression: ExpressionNode): boolean {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { isLookaheadBoundary } from '../../../lexer/tokenStream';
 import { CallStatementNode } from '../../../ast/problem/statements/callStatementNode';
 import { TokenKind, type Token } from '../../../lexer/token';
 import { ParserBase } from '../../parserBase';
@@ -51,7 +52,7 @@ export class CallStatementParser extends ParserBase {
         let offset = 0;
         const next = (): Token => this.context.stream.peek(offset++);
         const peek = (): Token => this.context.stream.peek(offset);
-        const text = (token: Token): string => this.context.stream.tokenText(token);
+        const text = (token: Token): string => this.syntaxText(token);
         const trivia = (token: Token): boolean => token.kind === TokenKind.Comment
             || token.kind === TokenKind.Newline;
         while (trivia(peek())) next();
@@ -62,7 +63,7 @@ export class CallStatementParser extends ParserBase {
         const brackets: string[] = ['('];
         while (true) {
             const token = peek();
-            if (token.kind === TokenKind.EOF) return true;
+            if (isLookaheadBoundary(token)) return true;
             if (trivia(token)) { next(); continue; }
             const value = text(token);
             if (this.isCallRecoveryBoundary(token) || value === ';') return true;
@@ -85,7 +86,7 @@ export class CallStatementParser extends ParserBase {
     }
 
     private isCallRecoveryBoundary(token: Token): boolean {
-        return token.kind === TokenKind.EOF ||
+        return isLookaheadBoundary(token) ||
             (token.kind === TokenKind.Identifier && [
                 'END', 'MODEND', 'FIN', 'ELSE', 'ALT', 'OUT', 'BEGIN',
                 'FOR', 'WHILE', 'REPEAT', 'IF', 'CASE', 'CALL', 'RETURN', 'GOTO'

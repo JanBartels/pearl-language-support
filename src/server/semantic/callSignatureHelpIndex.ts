@@ -9,6 +9,7 @@ import { NameArgumentListNode } from '../ast/problem/expressions/nameArgumentLis
 import { ActualParameterListNode } from '../ast/problem/statements/actualParameterListNode';
 import type { SourceOffset } from '../core/sourceOffset';
 import type { Span } from '../core/span';
+import type { Source } from '../source/source';
 import { mapToOriginalLocation } from '../core/sourceOffset';
 import type { SourceValue } from '../core/sourceValue';
 import { CallSignatureIndex } from './callSignatureIndex';
@@ -26,6 +27,7 @@ interface CallSite {
     readonly call: CallStatementNode | NameSegmentNode;
     readonly signatures: readonly CallSignatureInformation[];
     readonly uri: string;
+    readonly source: Source;
     readonly start: number;
     readonly end: number;
     readonly endInclusive: boolean;
@@ -78,7 +80,8 @@ export class CallSignatureHelpIndex {
             if (position.occurrenceSpan && (!site.lexicalSpan
                 || site.lexicalSpan.start < position.occurrenceSpan.start
                 || site.lexicalSpan.end > position.occurrenceSpan.end)) continue;
-            if (position.uri !== site.uri || position.offset < site.start ||
+            if (position.uri !== site.uri || (position.occurrenceSource && site.source !== position.occurrenceSource)
+                || position.offset < site.start ||
                 (site.endInclusive ? position.offset > site.end : position.offset >= site.end)) {
                 continue;
             }
@@ -138,14 +141,14 @@ function siteFromDelimiters(
     const closing = physical(list.closeParenthesis ?? recovery);
     // NameArgumentList has no recovery boundary: an unfinished expression
     // must not create an unbounded editor interval.
-    if (!opening || !closing || opening.uri !== closing.uri ||
+    if (!opening || !closing || opening.source !== closing.source ||
         opening.end > closing.start) return undefined;
 
     const commaEnds: number[] = [];
     let previousEnd = opening.end;
     for (const comma of list.commas) {
         const location = physical(comma);
-        if (!location || location.uri !== opening.uri ||
+        if (!location || location.source !== opening.source ||
             location.start < previousEnd || location.end > closing.start ||
             location.start === location.end) return undefined;
         commaEnds.push(location.end);
@@ -155,7 +158,7 @@ function siteFromDelimiters(
         for (const argument of list.parameters) {
             for (const token of argument.tokens) {
                 const location = physical(token);
-                if (!location || location.uri !== opening.uri ||
+                if (!location || location.source !== opening.source ||
                     location.start < opening.end || location.end > closing.start) return undefined;
             }
         }
@@ -167,18 +170,19 @@ function siteFromDelimiters(
         ? {start: lexicalOpening.span.start, end: lexicalClosing.span.end}
         : undefined;
     return {
-        call, signatures, uri: opening.uri, start: opening.end,
+        call, signatures, uri: opening.uri, source: opening.source, start: opening.end,
         end: closing.start, endInclusive: !!list.closeParenthesis ||
             recovery?.value === '', commas: commaEnds, lexicalSpan
     };
 }
 
 function physical(value: SourceValue<string> | undefined):
-    { uri: string; start: number; end: number } | undefined {
+    { uri: string; source: Source; start: number; end: number } | undefined {
     if (!value?.location) return undefined;
     const location = mapToOriginalLocation(value.location);
     return {
         uri: location.source.uri,
+        source: location.source,
         start: location.span.start,
         end: location.span.end
     };

@@ -21,7 +21,7 @@ import { ProblemDataAttributeNode } from '../../../ast/problem/declarations/prob
 import { SimpleTypeNode } from '../../../ast/problem/types/simpleTypeNode';
 import { AstNode } from '../../../ast/astNode';
 import { AstKind } from '../../../ast/astKind';
-import { AstGraphEncoder, decodeAstGraph, encodeAstGraph, type AstGraphWire } from '../astGraphTransport';
+import { AstGraphEncoder, decodeAstGraph, encodeAstGraph, AST_GRAPH_TRANSPORT_VERSION, type AstGraphWire } from '../astGraphTransport';
 
 const settings: PearlSettings = {
     traceServer: 'off', maxNumberOfProblems: 100, warnOnCharTruncation: true, macros: {}
@@ -105,7 +105,7 @@ test('shared SourceValue identities and AST ID references are preserved', () => 
 test('malformed AST version, identities and dangling node references are rejected', () => {
     const root = new TranslationUnitNode();
     const wire = encodeAstGraph(root);
-    assert.throws(() => decodeAstGraph({...wire,version:2} as unknown as AstGraphWire), /version/);
+    assert.throws(() => decodeAstGraph({...wire,version:AST_GRAPH_TRANSPORT_VERSION + 1} as unknown as AstGraphWire), /version/);
     assert.throws(() => decodeAstGraph({...wire,rootId:123}), /Missing AST/);
     assert.throws(() => decodeAstGraph({...wire,nodes:[...wire.nodes,wire.nodes[0]!]}), /duplicate/);
     assert.throws(() => decodeAstGraph({...wire,nodes:[{...wire.nodes[0]!,extras:{children:{tag:'array',elements:[{tag:'node',id:99}]}}}]}), /Missing AST/);

@@ -15,16 +15,18 @@ export class ConditionalStack {
             : this.stack[this.stack.length - 1]!.active;
     }
 
-    enterIfdef(defined: boolean): void {
+    enterIf(condition: boolean): void {
         this.stack.push({
-            active: this.isActive() && defined
+            active: this.isActive() && condition
         });
     }
 
+    enterIfdef(defined: boolean): void {
+        this.enterIf(defined);
+    }
+
     enterIfndef(defined: boolean): void {
-        this.stack.push({
-            active: this.isActive() && !defined
-        });
+        this.enterIf(!defined);
     }
 
     handleElse(): void {

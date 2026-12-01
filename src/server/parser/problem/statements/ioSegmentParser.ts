@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { isLookaheadBoundary } from '../../../lexer/tokenStream';
 import { IoSegmentNode } from '../../../ast/problem/statements/ioSegmentNode';
 import { NameExpressionNode } from '../../../ast/problem/expressions/nameExpressionNode';
 import { NameSegmentNode } from '../../../ast/problem/expressions/nameSegmentNode';
@@ -37,7 +38,7 @@ export class IoSegmentParser extends ParserBase {
         let depth = 1;
         while (true) {
             token = significant();
-            if (token.kind === TokenKind.EOF) return false;
+            if (isLookaheadBoundary(token)) return false;
             if (this.isOperator('(', token)) depth++;
             if (this.isOperator(')', token)) {
                 depth--;

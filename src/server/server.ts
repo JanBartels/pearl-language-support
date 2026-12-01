@@ -825,7 +825,8 @@ connection.onReferences(params => {
         uri, params.position, params.context.includeDeclaration,
         documentRegistry,
         message => navigationTrace(id, message),
-        documentRegistry.getSelectedIncludeContextOption(uri, document.version)?.occurrence?.expandedSpan
+        documentRegistry.getSelectedIncludeContextOption(uri, document.version)?.occurrence?.expandedSpan,
+        documentRegistry.getSelectedIncludeContextOption(uri, document.version)?.occurrence?.source
     );
     navigationTrace(id, `END count=${refs.length} reason=semantic`);
     return refs;

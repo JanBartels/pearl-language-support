@@ -3,38 +3,44 @@
 
 import type { Span } from '../core/span';
 import { TokenKind, type Token } from '../lexer/token';
-import type { TokenStream } from '../lexer/tokenStream';
+import { isLookaheadBoundary, type ForwardTokenStream, type TokenStream } from '../lexer/tokenStream';
 
 /** Lazy lookahead over a forward-only preprocessed stream.
  * Macro expansion remains owned by the preprocessor. The parser can inspect
  * ambiguous statement tails without consuming the tokens it inspects.
- * No expression is parsed twice and no speculative diagnostics are produced.
+ * No expression is parsed twice and no speculative parser diagnostics are produced.
+ * Fetching raw tokens may produce lexical diagnostics in the lexer's own sink.
+ * Fetching raw tokens is not a semantic commit: only the enclosing grammar
+ * production may notify ParserSemanticEvents. Internal directive evaluation
+ * must not be introduced as an implicit side effect of this lookahead.
  */
 export class LookaheadTokenStream implements TokenStream {
-    private pending: Token[];
+    private readonly pending: Token[] = [];
 
-    constructor(private readonly input: TokenStream) {
-        this.pending = [input.current()];
+    constructor(private readonly input: ForwardTokenStream) {}
+
+    current(): Token {
+        if (this.pending.length === 0) this.pending.push(this.input.current());
+        return this.pending[0]!;
     }
 
-    current(): Token { return this.pending[0]; }
-
     peek(offset = 0): Token {
+        if (offset < 0) throw new RangeError('Negative token lookahead.');
+        this.current();
         while (this.pending.length <= offset
-            && this.pending[this.pending.length - 1].kind !== TokenKind.EOF) {
+            && !isLookaheadBoundary(this.pending[this.pending.length - 1]!)) {
             this.input.next();
             this.pending.push(this.input.current());
         }
-        return this.pending[Math.min(offset, this.pending.length - 1)];
+        return this.pending[Math.min(offset, this.pending.length - 1)]!;
     }
 
     next(): void {
         if (this.eof()) return;
-        if (this.pending.length > 1) this.pending.shift();
-        else {
-            this.input.next();
-            this.pending[0] = this.input.current();
-        }
+        // Only consuming the current directive releases its lookahead barrier.
+        // Never fetch the successor as a side effect of consumption.
+        this.pending.shift();
+        if (this.pending.length === 0) this.input.next();
     }
     eof(): boolean { return this.current().kind === TokenKind.EOF; }
     tokenText(token: Token): string { return this.input.tokenText(token); }

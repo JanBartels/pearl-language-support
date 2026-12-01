@@ -27,6 +27,7 @@ export class LabeledStatementParser extends ParserBase {
 
         const label = this.tokenValue(identifier);
         const separator = this.tokenValue(colon);
+        this.context.semanticEvents?.reserveLabels([label]);
         this.skipTrivia();
 
         // A label may stand immediately before the next CASE alternative.

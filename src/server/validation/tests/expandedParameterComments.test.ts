@@ -7,7 +7,7 @@ import { AstKind } from '../../ast/astKind';
 import type { AstNode } from '../../ast/astNode';
 import { CallStatementNode } from '../../ast/problem/statements/callStatementNode';
 import { ProblemCollection } from '../../core/problemCollection';
-import { ArrayTokenStream } from '../../lexer/arrayTokenStream';
+import { LexerTokenStream } from '../../lexer/lexerTokenStream';
 import { Lexer } from '../../lexer/lexer';
 import { Parser } from '../../parser/parser';
 import { ConditionalStack } from '../../preproc/conditionalStack';
@@ -19,6 +19,7 @@ import { PreprocessorConditionalBlockStack } from '../../preproc/preprocessorCon
 import { CallSignatureIndex } from '../../semantic/callSignatureIndex';
 import type { CallSignatureInformation } from '../../semantic/callSignatureInformation';
 import { SemanticAnalyzer } from '../../semantic/semanticAnalyzer';
+import { EarlySemanticPass } from '../../semantic/earlySemanticPass';
 import { FileSource } from '../../source/fileSource';
 import type { DocumentRegistry } from '../../utility/documentRegistry';
 import type { Logger } from '../../utility/logging/logger';
@@ -51,12 +52,15 @@ function analyze(
         originalTokens, source, context, problems, [],
         new PreprocessorConditionalBlockCollection(), logger
     );
-    const compilerTokens = new Lexer(expanded.source, problems, logger).tokenize();
+    const lexicalProblems = new ProblemCollection();
+    const stream = new LexerTokenStream(expanded.source, lexicalProblems, logger);
+    const early = new EarlySemanticPass();
     const ast = new Parser(
-        new ArrayTokenStream(compilerTokens, expanded.source), problems, logger
+        stream, problems, logger, early
     ).parse();
-    const compilerComments = collectBlockComments(compilerTokens);
-    const semantic = new SemanticAnalyzer().analyze(ast, compilerComments);
+    problems.addAll(lexicalProblems);
+    const compilerComments = collectBlockComments(stream.comments);
+    const semantic = new SemanticAnalyzer().analyzeWithState(ast, early.finish(), compilerComments);
     const signatures = new CallSignatureIndex(ast, semantic, compilerComments);
     const calls: CallStatementNode[] = [];
     const visit = (node: AstNode): void => {

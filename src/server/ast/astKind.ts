@@ -123,4 +123,7 @@ export enum AstKind {
     TaskingInterruptStart,
 
     BasicTransferStatement,
+    CompilerConstantExpression,
+    DefineDeclaration,
+    OperatorDeclaration,
 }

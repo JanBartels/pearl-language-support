@@ -105,11 +105,29 @@ test('included source executions, source locations and watches survive the round
             [expected.id,expected.sourceUri,expected.sites,expected.expandedSpan]);
         assert.equal(got.source?.uri,expected.source?.uri);
     }
+    // The TYPE declarations occur before MODULE and produce compiler-control
+    // diagnostics in each include execution. Since 08e.5 their proven physical
+    // Source identity also supplies the include occurrence ID.
     const failures=[...result.problems].filter(p=>p.includeOccurrenceId !== undefined);
-    for(const item of failures) {
-        assert.equal(typeof item.includeOccurrenceId,'string');
-        assert.equal(mapToOriginalLocation(item.location).source.uri,uri);
+    const originalFailures=[...original.problems].filter(p=>p.includeOccurrenceId !== undefined);
+    assert.deepEqual(failures.map(p=>[p.message,p.severity,p.code,p.includeOccurrenceId]),
+        originalFailures.map(p=>[p.message,p.severity,p.code,p.includeOccurrenceId]));
+    assert.equal(failures.length,2);
+    for (const occurrence of repeated) {
+        const matching=failures.filter(p=>p.includeOccurrenceId===occurrence.id);
+        assert.equal(matching.length,1);
+        assert.match(matching[0]!.message,/Unknown compiler control 'TYPE'/);
+        const location=mapToOriginalLocation(matching[0]!.location);
+        assert.equal(location.source.uri,inc);
+        assert.equal(location.source,occurrence.source);
+        const before=originalFailures.find(p=>p.includeOccurrenceId===occurrence.id)!;
+        assert.deepEqual(location.span,mapToOriginalLocation(before.location).span);
     }
+    const missing=[...result.problems].find(p=>p.message.includes('missing.h'));
+    assert.ok(missing);
+    assert.equal(missing.includeOccurrenceId,undefined);
+    assert.equal(mapToOriginalLocation(missing.location).source,result.rootAnalysis.source);
+    assert.equal(mapToOriginalLocation(missing.location).source.uri,uri);
 });
 
 test('macro references, definitions, conditional blocks and lookupMacro share identities', async () => {

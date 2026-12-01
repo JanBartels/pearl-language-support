@@ -3,11 +3,10 @@
 
 import { SourceValue } from '../../../core/sourceValue';
 import { ProblemDataTypeNode } from '../../../ast/problem/types/problemDataTypeNode';
-import { FormalParameterNode } from '../../../ast/problem/declarations/formalParameterNode';
 import { ProcedureDeclarationNode } from '../../../ast/problem/declarations/procedureDeclarationNode';
 import { TailParser } from '../../tailParser';
 import { ProblemDataTypeParser } from '../types/problemDataTypeParser';
-import { FormalParameterParser } from './formalParameterParser';
+import { FormalParameterListParser } from './formalParameterListParser';
 import { GlobalAttributeParser } from './globalAttributeParser';
 import { BodyParser } from '../statements/bodyParser';
 
@@ -38,7 +37,7 @@ export class ProcedureDeclarationTailParser extends TailParser {
         const parameterListOpen = this.isOperator('(')
             ? this.tokenValue(this.current())
             : undefined;
-        const parameters = this.parseParameterList();
+        const parameters = new FormalParameterListParser(this.context).parseList();
         this.skipTrivia();
         const returns = this.acceptKeyword('RETURNS');
         let resultType: ProblemDataTypeNode | undefined;
@@ -67,6 +66,7 @@ export class ProcedureDeclarationTailParser extends TailParser {
             this.acceptSemicolon();
         }
 
+        this.context.semanticEvents?.enterProcedure({ name, global, parameters });
         const body = new BodyParser(this.context).parseBody();
         this.skipTrivia();
         const end = this.acceptKeyword('END');
@@ -75,7 +75,7 @@ export class ProcedureDeclarationTailParser extends TailParser {
         } else {
             this.expectSemicolon("Expected ';' after PROC END.");
         }
-        return new ProcedureDeclarationNode(
+        const node = new ProcedureDeclarationNode(
             name, this.tokenValue(proc), parameters,
             returns ? this.tokenValue(returns) : undefined,
             resultType, global, body,
@@ -83,35 +83,8 @@ export class ProcedureDeclarationTailParser extends TailParser {
             parameterListOpen, headerSemicolon,
             xhelpOpen ? this.tokenValue(xhelpOpen) : undefined, xhelpText
         );
+        this.context.semanticEvents?.leaveScope(node);
+        return node;
     }
 
-    private parseParameterList(): FormalParameterNode[] {
-        const parameters: FormalParameterNode[] = [];
-        if (!this.acceptLeftParenthesis()) return parameters;
-        this.skipTrivia();
-        if (this.acceptRightParenthesis()) return parameters;
-
-        while (!this.eof()) {
-            const checkpoint = this.problemCheckpoint();
-            const parameter = new FormalParameterParser(this.context).parse();
-            if (parameter) {
-                parameters.push(parameter);
-            } else {
-                if (!this.hasProblemsSince(checkpoint)) {
-                    this.problems.error(this.location(), 'Expected formal parameter.');
-                }
-                this.synchronize([',', ')', ';', 'RETURNS', 'GLOBAL', 'END', 'MODEND']);
-            }
-
-            this.skipTrivia();
-            if (this.acceptComma()) continue;
-            if (this.acceptRightParenthesis()) return parameters;
-            this.problems.error(this.location(), "Expected ',' or ')' in formal parameter list.");
-            this.synchronize([',', ')', ';', 'RETURNS', 'GLOBAL', 'END', 'MODEND']);
-            if (this.acceptComma()) continue;
-            this.acceptRightParenthesis();
-            return parameters;
-        }
-        return parameters;
-    }
 }

@@ -14,6 +14,7 @@ export class BlockParser extends ParserBase {
             return undefined;
         }
 
+        this.context.semanticEvents?.enterBlock();
         const body = new BodyParser(this.context).parseBody();
         this.skipTrivia();
 
@@ -30,11 +31,13 @@ export class BlockParser extends ParserBase {
             this.expectSemicolon("Expected ';' after block END.");
         }
 
-        return new BlockNode(
+        const node = new BlockNode(
             this.tokenValue(begin),
             body,
             end ? this.tokenValue(end) : undefined,
             identifier ? this.tokenValue(identifier) : undefined
         );
+        this.context.semanticEvents?.leaveScope(node);
+        return node;
     }
 }

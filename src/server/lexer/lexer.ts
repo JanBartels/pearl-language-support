@@ -82,11 +82,14 @@ export class Lexer {
   private inDefineReplacement = false;
   // File-name fragments following #include are not PEARL numeric literals.
   private inIncludeDirective = false;
+  private inactiveDirectiveArguments = false;
+  private inCompilerIncludeDirective = false;
 
   constructor(
     source: Source,
     private readonly problems: ProblemCollection,
-    private readonly logger: Logger
+    private readonly logger: Logger,
+    private readonly phase: 'external' | 'compiler' = 'external'
   ) {
     this.stream = new CharStream(source);
   }
@@ -104,10 +107,13 @@ export class Lexer {
     ":=",
     "==",
     "/=",
+    "\\=",
     "<=",
     ">=",
     "<>",
     "><",
+    "(/",
+    "/)",
 
     "[",
     "]",
@@ -165,7 +171,15 @@ export class Lexer {
     return this.stream.getText(token.location.span);
   }
 
-  private nextToken(): Token {
+  /** Read one lexical element; no lookahead or semantic processing. */
+  nextToken(): Token {
+
+    // A compiler INCLUDE owns the entire remaining physical line. Reading
+    // this non-empty token (including CRLF) must not publish the following EOF.
+    if (this.phase === 'compiler' && this.inCompilerIncludeDirective) {
+      this.inCompilerIncludeDirective = false;
+      if (!this.stream.eof()) return this.lexCompilerIncludeLine();
+    }
 
     const ch = this.stream.peek();
 
@@ -180,6 +194,7 @@ export class Lexer {
       this.inDefineDirective = false;
       this.inDefineReplacement = false;
       this.inIncludeDirective = false;
+      this.inCompilerIncludeDirective = false;
       return this.lexNewline();
     }
 
@@ -209,10 +224,16 @@ export class Lexer {
     }
 
     if (ch === 47 /* / */ && this.stream.peek(1) === 42 /* * */) {
-      return this.lexBlockComment();
+      const comment = this.lexBlockComment();
+      // A multiline comment can consume the newline that normally resets the
+      // external path-fragment mode. Do not leak it into following PEARL code.
+      if (this.inCompilerIncludeDirective && /[\r\n]/.test(this.tokenText(comment))) {
+        this.inCompilerIncludeDirective = false;
+      }
+      return comment;
     }
 
-    // Preprocessor directive
+    // External preprocessor or internal compiler directive
     if (ch === 35 /* # */) {
       return this.lexPreprocessorDirective();
     }
@@ -220,6 +241,15 @@ export class Lexer {
     // Identifier
     if (isIdentifierStart(ch)) {
       return this.lexIdentifier();
+    }
+
+    // In the external phase keep identifiers available for macro expansion,
+    // but do not validate operating-system path punctuation as PEARL syntax.
+    if (this.inCompilerIncludeDirective) {
+      if (isDigit(ch)) return this.lexIncludeNumericPathFragment();
+      const start = this.stream.mark();
+      this.stream.next();
+      return this.createTokenFromSpan(TokenKind.PreprocessorText, start);
     }
 
     // Digits in an #include path belong to a file-name fragment. The
@@ -250,9 +280,97 @@ export class Lexer {
     return this.lexOperator();
   }
 
+  /** Scan the inactive compiler source without lexing ordinary PEARL.
+   * Structural directives start on a physical line (optional indentation).
+   * Their arguments are opaque; only a same-line terminator is significant.
+   * No branch evaluation or diagnostic emission happens here.
+   */
+  nextInactiveToken(): Token {
+    if (this.inactiveDirectiveArguments) return this.lexInactiveDirectiveArgument();
+
+    // No external lexical mode may survive an inactive compiler region.
+    this.inDefineDirective = false;
+    this.inDefineReplacement = false;
+    this.inIncludeDirective = false;
+    this.inCompilerIncludeDirective = false;
+    const text = this.stream.getSource().text;
+    while (!this.stream.eof()) {
+      const start = this.stream.offset;
+      if (this.stream.peek() === 35 /* # */ && this.atDirectiveLineStart(text, start)) {
+        const match = /^#(?:IFUDEF|IFDEF|IF|ELSE|FIN)(?![A-Za-z0-9_])/.exec(text.slice(start, start + 9));
+        if (match) {
+          this.stream.advance(match[0].length);
+          this.inactiveDirectiveArguments = true;
+          return this.createTokenFromSpan(TokenKind.CompilerDirective, start);
+        }
+      }
+      this.stream.advance();
+    }
+    return this.createZeroLengthToken(TokenKind.EOF);
+  }
+
+  private atDirectiveLineStart(text: string, offset: number): boolean {
+    for (let i = offset - 1; i >= 0; i--) {
+      const ch = text.charCodeAt(i);
+      if (ch === 10 || ch === 13) return true;
+      if (!isWhitespace(ch)) return false;
+    }
+    return true;
+  }
+
+  private lexInactiveDirectiveArgument(): Token {
+    this.skipWhitespace();
+    const start = this.stream.offset;
+    const ch = this.stream.peek();
+    if (ch === -1 || ch === 10 || ch === 13 || ch === 59 /* ; */) {
+      this.inactiveDirectiveArguments = false;
+      if (ch === -1) return this.createZeroLengthToken(TokenKind.EOF);
+      if (ch === 10 || ch === 13) return this.lexNewline();
+      this.stream.advance();
+      return this.createTokenFromSpan(TokenKind.Operator, start);
+    }
+    if (ch === 33 /* ! */) return this.lexLineComment();
+
+    // Keep a same-line block comment atomic, but never let a malformed
+    // comment swallow the next structural directive on a later line.
+    if (ch === 47 && this.stream.peek(1) === 42) {
+      const text = this.stream.getSource().text;
+      let i = start + 2;
+      while (i < text.length && text.charCodeAt(i) !== 10 && text.charCodeAt(i) !== 13) {
+        if (text.startsWith('*/', i)) {
+          this.stream.advance(i + 2 - start);
+          return this.createCommentTokenFromSpan(CommentKind.Block, start);
+        }
+        i++;
+      }
+    }
+
+    // Preserve malformed argument text for structural diagnostics without
+    // reporting lexical errors or interpreting it as a constant expression.
+    let quoted = false;
+    while (!this.stream.eof()) {
+      const c = this.stream.peek();
+      if (c === 10 || c === 13 || (!quoted && (c === 59 || c === 33))) break;
+      if (!quoted && c === 47 && this.stream.peek(1) === 42 && this.stream.offset !== start) break;
+      if (c === 39) quoted = !quoted;
+      this.stream.advance();
+    }
+    return this.createTokenFromSpan(TokenKind.InactiveDirectiveText, start);
+  }
+
   // -----------------------------
   // Lexing helpers
   // -----------------------------
+
+  private lexCompilerIncludeLine(): Token {
+    const start = this.stream.mark();
+    while (!this.stream.eof() && this.stream.peek() !== 10 && this.stream.peek() !== 13) {
+      this.stream.next();
+    }
+    if (this.stream.peek() === 13) this.stream.next();
+    if (this.stream.peek() === 10) this.stream.next();
+    return this.createTokenFromSpan(TokenKind.CompilerIncludeLine, start);
+  }
 
   private lexNewline(): Token {
 
@@ -719,13 +837,14 @@ export class Lexer {
     }
 
     const directive = this.stream.getText({ start, end: this.stream.offset });
+    this.inCompilerIncludeDirective = directive === '#INCLUDE';
     if (directive === '#define') {
       this.inDefineDirective = true;
     } else if (directive === '#include') {
       this.inIncludeDirective = true;
     }
     return this.createTokenFromSpan(
-      TokenKind.PreprocessorDirective,
+      upper ? TokenKind.CompilerDirective : TokenKind.PreprocessorDirective,
       start
     );
   }
@@ -744,6 +863,15 @@ export class Lexer {
       }
 
       for (const op of Lexer.OPERATORS) {
+
+          // In PROC(/* name */ FIXED), the slash starts a comment, not
+          // the replacement opening bracket. Preserve the ordinary '(' so
+          // the next token is lexed by lexBlockComment().
+          if (op === '(/' && this.stream.peek(0) === 40 /* ( */
+              && this.stream.peek(1) === 47 /* / */
+              && this.stream.peek(2) === 42 /* * */) {
+              continue;
+          }
 
           let matches = true;
 
@@ -797,6 +925,7 @@ export class Lexer {
       span
     };
 
+    location.source.retainLocation?.(location);
     return location;
   }
 

@@ -4,7 +4,7 @@ Dieses Dokument beschreibt die Architektur des Projekts.
 
 Die Implementierung befindet sich im öffentlichen GitHub-Repository:
 
-https://github.com/JanBartels/pearl-language-support/tree/Dev_0_4
+https://github.com/JanBartels/pearl-language-support/tree/Dev_0_5
 
 Die hier genannten Referenzimplementierungen sind Einstiegspunkte in den
 Quellcode und gelten als maßgebliche Beispiele für die jeweiligen
@@ -755,6 +755,411 @@ Referenzimplementierungen:
 - `/src/server/core/sourceOffset.ts`
 ---
 
+## Gemeinsame Fragment- und Compiler-Source (Dev_0_5, Paket 08e.1)
+
+Die beiden Präprozessorphasen behalten ihre strikte Trennung. `ExpandedSource`
+ist weiterhin das unveränderliche Ergebnis des externen Präprozessors.
+`CompilerSource` ist eine separate lexikalische Source für den Compilerlauf,
+der künftig interne INCLUDE-Dateien in derselben Koordinatenebene verarbeitet.
+Eine interne Include-Datei wird als `FileSource` eingebunden, nicht erneut
+extern präprozessiert. Die beiden Präprozessoren besitzen keinen gemeinsamen
+veränderlichen Zustand.
+
+`FragmentSource` enthält die gemeinsame Text- und Fragmentverwaltung sowie
+`mapLocation()`, `mapLocations()` und `sourceFragments()`. Die bisherigen
+öffentlichen Zugriffe der `ExpandedSource` und `ExpandedSourceBuilder` bleiben
+bestehen. `CompilerSource` referenziert anfangs den kompletten extern
+expandierten Text als direktes Fragment. Eingefügte physische Dateien und die
+geteilten Fragmente des externen Textes haben jeweils eine direkte Herkunft.
+Die externe Expansion bleibt als separate Source im Mapping-Graph erhalten.
+Makro-generierter Text wird weiterhin über diese Zwischenebene abgebildet.
+
+**Unveränderlicher Präfix:** Alle veröffentlichten lexikalischen Locations
+bleiben stabil. `Source.retainLocation()` ist eine optionale Fähigkeit einer
+kontrolliert veränderbaren Source. Der Lexer ruft sie bei der Erzeugung jeder
+Location auf, also auch für bereits vorausgelesene Tokens, Kommentare und
+lexikalische Diagnosen. `CompilerSource.insertSource(offset, file)` lässt nur
+Einfügungen am Ende oder hinter diesem geschützten Präfix zu. Bei leeren
+Locations ist auch der exakte Punkt geschützt, da eine Einfügung dort dessen
+primären Herkunftsanker ändern würde. Insbesondere darf nach Veröffentlichung
+eines EOF-Tokens an dessen Offset kein Text mehr eingefügt werden. Der spätere
+INCLUDE-Parser muss daher die Einfügung vor Beschaffung eines solchen EOFs
+veranlassen (auch bei INCLUDE ohne abschließenden Zeilenumbruch).
+
+Die Location-Schutzgrenze sichert vergebene Offsets, nicht die lexikalische
+Gültigkeit beliebiger Texteinfügungen. Der spätere IncludeManager ist dafür
+verantwortlich, ausschließlich an einer vollständig verarbeiteten
+Direktiven-/Zeilengrenze einzufügen und gegebenenfalls nötige Zeilentrenner
+zu berücksichtigen. Außerhalb des Lexers erzeugte Locations muss der jeweilige
+Erzeuger bei Bedarf ausdrücklich schützen. `insertSource()` erfindet keine
+Trennzeichen und liefert einen vorläufigen Span der Einfügung; ein noch nicht
+geschützter Span kann sich durch spätere Einfügungen verschieben. Die
+endgültigen IncludeOccurrence-Koordinaten werden erst in 08e.4 behandelt.
+Die Source-Identität bleibt während aller Einfügungen gleich. Der Text wird
+bei einer Einfügung aus den Fragmenten neu zusammengesetzt; einzelne
+Zeichenzugriffe des Lexers verwenden den jeweils aktuellen Text. Eine
+aufwändigere indexierte Fragmentverwaltung ist zunächst nicht erforderlich
+und kann bei nachgewiesenem Performancebedarf intern ergänzt werden.
+
+`Source.sourceFragments()` beschreibt optional die Herkunft einzelner
+Textteile. `originalSourceFragments()` folgt bei direkten Fragmenten auch
+weiteren fragmentbasierten Zwischen-Sources. Generierte Fragmente bleiben
+opak, da ihr Text nicht zeichengetreu aus dem Anker geschnitten werden kann.
+Der INIT-Parser nutzt diese Fähigkeit statt einer Abhängigkeit von der
+konkreten `ExpandedSource`. Die bisherige Aufteilung zusammengesetzter
+CHAR-Literale und ihre Makro-Herkunft bleiben auch mit der neuen Zwischenebene
+erhalten.
+
+**Transport:** `CompilerSource.seal()` beendet die Veränderbarkeit. Nur eine
+abgeschlossene `CompilerSource` darf in den Worker-Transport gelangen.
+`SourceGraphWire` Version 2 kennt den zusätzlichen Typ `compiler`; der Decoder
+rekonstruiert eine versiegelte CompilerSource mit derselben internen
+Source-Identitätsstruktur. Der Decoder prüft neben den direkten Fragmenten
+auch die vollständige, geordnete Abdeckung der ursprünglichen ExpandedSource.
+Es werden keine veränderlichen Zwischenstände übertragen.
+
+In 08e.1 bleibt die produktive Validator-Pipeline absichtlich unverändert:
+Die bisherige IncludeOccurrence- und Snapshot-Infrastruktur verwendet noch
+Offsets der externen ExpandedSource. Die neue CompilerSource wird zunächst
+isoliert sowie mit dem tatsächlichen Lexer, Lookahead, Parser und explizitem
+AST-/SourceValue-Transport getestet. Die eigentliche INCLUDE-Grammatik,
+Dateiauflösung, Zeilengrenzenbehandlung, Metadaten und produktive Einbindung
+folgen in getrennten Paketen.
+
+Referenzimplementierungen:
+- `/src/server/source/fragmentSource.ts`
+- `/src/server/source/compilerSource.ts`
+- `/src/server/source/expandedSource.ts`
+- `/src/server/source/source.ts`
+- `/src/server/utility/transport/sourceGraphTransport.ts`
+- `/src/server/source/tests/compilerSource.test.ts`
+
+---
+
+## Compilerinterne INCLUDE-Syntax (Dev_0_5, Paket 08e.2)
+
+RTOS-UH, Abschnitt 5.2.2 (S. 288-290), beschreibt INCLUDE als Ersatz einer
+vollständigen Quelltextzeile, mit unquotierter betriebssystemabhängiger
+Pathlist und optionaler Einrückung am Zeilenanfang. Anders als bei IF/ELSE
+wird kein PEARL-Text nach dem abschließenden Semikolon weiterverarbeitet.
+Der HTTP-Server verwendet zudem `SETLINE 8500` und `SETLINE=3201`.
+
+**Lexikalische Phasentrennung:** Der Lexer unterscheidet den Eingabetyp
+`external` (Default) von `compiler`. Im ersten Durchlauf bleiben die
+Identifikatoren eines internen INCLUDE-Pfades für die externe Makroexpansion
+zugänglich; Pfadfragmente werden nicht als PEARL-Zahlen oder unbekannte
+PEARL-Operatoren diagnostiziert. Die kleingeschriebene INCLUDE-Verarbeitung
+bleibt unverändert. Der zweite Lexer (`LexerTokenStream`, außerdem die
+historische `Preprocessor.create()`-API für Batch-Tokenisierung) erfasst
+nach dem Schlüsselwort die gesamte verbleibende Zeile als
+`CompilerIncludeLine`, einschließlich CRLF/LF/CR, sofern vorhanden.
+Der Inhalt wird dabei nicht als PEARL tokenisiert. Bei intern inaktivem
+Text erreicht INCLUDE weiterhin weder den regulären Lexer noch den Parser.
+
+**Synchronisation:** Der Rahmen `CompilerDirectiveSyntax` besitzt für
+INCLUDE die Abschlussart `include-line`. Das Zeilentoken selbst ist eine
+Lookahead-Grenze und wird ohne Beschaffung eines nachfolgenden Tokens
+konsumiert. Auch ein gültiges INCLUDE am physischen EOF ohne Newline
+veröffentlicht so kein EOF vor der Verarbeitung des INCLUDE. Ein leeres,
+argumentloses INCLUDE am EOF ist dagegen syntaktisch ungültig und benötigt
+keine Einfügung. Das eigentliche EOF bleibt unverändert ein Stream-Ende.
+Die übrigen Direktiven behalten ihre bisherigen Abschlüsse.
+
+`CompilerIncludeParser` verarbeitet nur den begrenzten Rahmen; er hat
+keinen Zugriff auf den Haupt-TokenStream. Das Ergebnis `CompilerIncludeSyntax`
+enthält `SourceValue`s für den unquotierten Pfad, optional SETLINE und
+Semikolon, außerdem `lineEnd` als Offset direkt nach der gesamten Zeile
+(einschließlich eines gegebenenfalls vorhandenen Zeilenendes). Dieser
+Offset ist eine Einfügeposition, keine neu veröffentlichte leere Location.
+`ParserCompilerDirectives.processDirective()` erhält das Syntaxresultat
+als optionalen vierten Parameter. Fehlerhafte INCLUDE-Rahmen werden
+weiterhin übergeben, jedoch ohne Syntaxresultat; Recovery bleibt auf die
+Zeile begrenzt. INCLUDE erzeugt keinen regulären AST-Knoten.
+
+Die optionale Semikolon-Schreibweise folgt den Beispielen des Handbuchs.
+Die Behandlung von SETLINE als nichtnegative, exakt darstellbare Dezimalzahl
+sowie von abschließenden einzeiligen Kommentaren ist vorläufige Grammatik;
+weitere Pfadsonderzeichen, die tatsächlichen SETLINE-Grenzen und die
+Protokollwirkung sind nicht am Originalcompiler verifiziert. Ein in die
+nächste Zeile reichender Blockkommentar ist im Compiler-INCLUDE-Rahmen
+nicht erlaubt; das bisherige Kommentar- und Diagnoseverhalten des ersten
+Lexers bleibt dabei grundsätzlich erhalten. Compilersteuerkommentare in
+INCLUDE-Zeilen werden noch nicht ausgewertet.
+
+08e.2 führt keine Dateiauflösung durch. Der produktive InternalPreprocessor
+meldet eine syntaktisch gültige INCLUDE-Direktive weiterhin als nicht
+unterstützt. Eine syntaktisch ungültige Direktive erhält keine zusätzliche
+Unsupported-Diagnose. Ein Integrationstest fügt eine künstliche FileSource
+am gemeldeten Offset in eine CompilerSource ein, auch ohne abschließende
+Newline; er belegt den Einfügevertrag, implementiert aber keinen IncludeManager.
+Notwendige Zeilentrenner beim Eintritt und bei der Rückkehr aus einer Datei,
+Dateigrenzen, Resolver, IncludeOccurrence und Snapshot-Erfassung bleiben
+Aufgaben der folgenden Pakete.
+
+Referenzimplementierungen:
+- `/src/server/lexer/lexer.ts`
+- `/src/server/parser/preproc/compilerIncludeParser.ts`
+- `/src/server/parser/parserCompilerDirectives.ts`
+- `/src/server/parser/tests/compilerIncludeParser.test.ts`
+
+---
+
+## Compilerinterne INCLUDE-Ausführung (Dev_0_5, Paket 08e.3)
+
+`CompilerIncludeManager` wird optional an `InternalPreprocessor` übergeben.
+Er erhält ausschließlich syntaktisch vollständige, aktive INCLUDEs vom
+Parser an der vollständigen Zeilenbarriere. Unverarbeitete, inaktive oder
+syntaktisch fehlerhafte INCLUDEs erzeugen keine Resolver-Anfragen. Der
+Manager verwendet den bestehenden `IncludeSourceResolver` und fügt eine
+neue physische `FileSource` in die gemeinsame `CompilerSource` ein. Die
+Datei wird nicht erneut extern präprozessiert. Weder ein neuer Lexer noch
+ein neuer Parser, Scope oder semantischer Arbeitszustand wird eröffnet.
+
+**Dateikette:** Der Manager hält die aktiven internen Include-Ausführungen
+mit ihrer physischen Source und ihrem exklusiven Ende im laufenden
+Compiler-Offsetraum. Bei einer verschachtelten Einfügung wachsen die
+Endpositionen aller noch offenen Vorgänger um die eingefügte Länge. Vor
+der nächsten INCLUDE-Ausführung werden bereits verlassene Dateien anhand
+der lexikalischen Position des Direktivenschlüsselworts aus der Kette
+entfernt. Das gilt auch bei verschachteltem INCLUDE am physischen EOF.
+Diese Kette ist ausschließlich für die Ausführung zuständig; sie ist noch
+keine IncludeOccurrence- oder LSP-Metadatenstruktur.
+
+RTOS-UH (Abschnitt 5.2.2, S. 288-290) begrenzt die interne Verschachtelung
+auf acht Ebenen und verbietet rekursive Include-Ketten. Die Tiefe wird vor
+der Resolver-Anfrage geprüft. Eine erfolgreiche Auflösung, deren URI
+bereits in der aktiven Kette steht oder der Übersetzungseinheits-URI
+entspricht, wird nicht erneut eingefügt. Dieselbe Datei darf nach der
+Rückkehr wieder eingebunden werden und erhält dann eine eigene FileSource.
+URI-Gleichheit ist die bestehende Identitätsregel; keine zusätzliche
+Case- oder Symlink-Normalisierung. Fehlende Dateien, Rekursion und zu
+große Tiefe erzeugen eine Diagnose am Pfad und die Verarbeitung der
+umgebenden Datei wird fortgesetzt. Leere Dateien fügen keinen Text ein.
+
+Relative Pfade werden innerhalb eines internen Includes relativ zur
+aktuell geöffneten Datei aufgelöst. Die gesamte externe Expansion gilt
+als eine Compiler-Eingabedatei; ihr relativer Bezugspunkt ist die URI der
+Übersetzungseinheit, auch wenn eine Zeile aus einem externen Include
+stammt. Die physische Herkunft bleibt für Navigation und Diagnosen
+unverändert erhalten. Dies ist eine bewusste Projektentscheidung in
+Fortführung der strikten Phasentrennung; es wird kein Dateipfad eines
+extern erzeugten temporären Compiler-Inputs simuliert.
+
+**Resolververtrag:** Der Manager führt genau die eigentliche Auflösung
+über `resolveInclude()` aus, nicht eine separate `resolveIncludeUri()`-
+Vorabfrage. Recording- und Snapshot-Resolver erlauben letztere erst nach
+der aufgezeichneten Auflösung. Ein fehlender Dateiinhalt (`null`) ist eine
+reguläre Compilerdiagnose, eine Resolver-Exception (insbesondere ein
+fehlender Snapshot-Eintrag) bleibt ein Infrastrukturfehler. Auch eine
+fehlgeschlagene interne Include-Ausführung wird später in die
+Abhängigkeitsmetadaten aufgenommen werden (08e.4).
+
+**Zeilengrenzen:** Die INCLUDE-Zeile bleibt im lexikalischen Offsetraum
+vor der Einfügung erhalten, ist aber bereits konsumiert. Wenn beim
+Eintritt oder Verlassen einer nichtleeren Datei ein Zeilenumbruch fehlt,
+veranlasst der Manager einen generierten LF-Trenner; ein abschließendes
+CR wird bei unmittelbar folgendem LF des Vorgängers ebenfalls durch einen
+generierten LF abgeschlossen, damit die beiden physischen Zeilenenden
+nicht versehentlich als ein CRLF konsumiert werden. Die optionalen
+`before`/`after`-Parameter von `CompilerSource.insertSource()` geben
+lediglich diese Entscheidung weiter. Der Inhalt der FileSource bleibt
+exakt der aufgelöste Dateiinhalt. Generierte Trenner werden an einem
+leeren physischen Span am Anfang bzw. Ende dieser Datei verankert.
+Die Schutzgrenze bereits veröffentlichter Locations gilt unverändert.
+Der zurückgegebene Span umfasst auch die Trenner. `fromFinalFragments()`
+akzeptiert zusätzlich zu direkten Fragmenten ausschließlich solche
+generierten LF-Fragmente; das vorhandene SourceGraphWire-Format kann sie
+bereits darstellen. Es bleibt bei Version 2. Der SourceGraph-Decoder
+muss den aktualisierten Gültigkeitsbereich kennen; ein älterer Decoder
+akzeptiert diese neuen CompilerSource-Fragmente nicht.
+
+ConditionalStack und semantische Scopes bleiben während der Einbindung
+unverändert. Bedingte Direktiven und DEFINE wirken in der aktuellen
+Compilation. Ob der Originalcompiler bedingte Blöcke oder mehrzeilige
+lexikalische Konstruktionen über physische Dateigrenzen hinweg erlaubt,
+ist noch zu prüfen; der Zwischenstand verwendet den zusammenhängenden
+Compilertext mit den beschriebenen Zeilengrenzen. SETLINE bleibt
+syntaktische Information, ohne Veränderung physischer LSP-Locations.
+Die Sicherung/Wiederherstellung des Protokollstatus ist noch offen.
+
+Die neue Ausführung wird über den realen Lexer, Parser und beide
+semantischen Durchläufe getestet. Die produktive Validator-Pipeline
+aktiviert den Manager bewusst noch nicht. Die Umrechnung externer
+IncludeOccurrence-Koordinaten und die Metadaten interner Includes folgen
+in 08e.4; die produktive Snapshot-Erfassung und Worker-Anbindung in
+08e.5. Ein isolierter Test belegt bereits die Replay-Fähigkeit des
+Managers mit einem geschlossenen, vorgegebenen Snapshot.
+
+Referenzimplementierungen:
+- `/src/server/preproc/compilerIncludeManager.ts`
+- `/src/server/preproc/internalPreprocessor.ts`
+- `/src/server/source/compilerSource.ts`
+- `/src/server/preproc/tests/compilerIncludeManager.test.ts`
+
+---
+
+## Gemeinsame Include-Metadaten (Dev_0_5, Paket 08e.4)
+
+`CompilerIncludeManager` übernimmt optional die abgeschlossenen Metadaten
+(`ExternalIncludeMetadata`) aus der externen Phase. Die neue
+`CompilerIncludeMetadata` kopiert Vorkommen und Abhängigkeiten, nicht deren
+physische Source-Objekte. Das externe Ergebnis bleibt unverändert. Der
+Manager liefert über `result` einen abgelösten Snapshot
+(`CompilerIncludeResult`) mit `includeOccurrences`, `includedSourceUris`
+und `watchedIncludeUris`; nach Abschluss der Compilation sind alle Spans
+im gemeinsamen Compiler-Koordinatenraum. Kein zusätzlicher globaler
+Abhängigkeitszustand und kein neues Transportformat sind erforderlich.
+
+**Zwei getrennte Ketten:** Die interne Dateikette ist ausschließlich für
+Pfadauflösung, Tiefe und Rekursion zuständig. Für die Navigation ist die
+physische Kette maßgeblich. Eine interne Direktive aus einer extern
+expandierten Headerdatei bleibt ein Kind genau dieses externen Vorkommens,
+obwohl ihr Pfad gegen die Übersetzungseinheits-URI aufgelöst wird. Der
+physische Ursprung des Schlüsselworts und die genaue Source-Identität
+bestimmen den Elternknoten. Ein neues IncludeSite enthält den physischen
+Direktivenbereich (bis zum letzten Pfad-/SETLINE-/Semikolon-Token), die
+physische URI der einbindenden Datei und die aufgelöste Ziel-URI. Makrotext
+wird transitiv auf seinen Aufruf zurückgeführt. Die bestehende ID aus der
+Kette physischer Stellen bleibt unabhängig von lexikalischen Offsets und
+von Änderungen der eingebundenen Inhalte. Die acht internen Ebenen werden
+weiterhin nur anhand der Dateikette gezählt, nicht anhand der Site-Kette.
+
+**Umrechnung:** Bei einer Einfügung verschieben sich nachfolgende externe
+Vorkommen um die eingefügte Länge (einschließlich generierter Trenner).
+Elternvorkommen werden erweitert. An einer gemeinsamen Grenze wird nicht
+allein anhand der Offset-Gleichheit entschieden: die Site-Kette bestimmt,
+welcher frühere Span das neue Include enthält. Falls der externe Toollauf
+am EOF eines Headers das Zeilenende aus seiner einbindenden Datei liefert,
+wird der Elternspan bis zum Ende der internen Einbindung erweitert. Auch
+leere erfolgreiche Includes besitzen ein eigenes Vorkommen mit leerem
+Span und eigener FileSource. Nicht zu einem Elternpfad gehörige leere
+externe Vorkommen an der Einfügegrenze werden der rechten Seite
+zugerechnet. Die Aufzeichnung der externen Vorkommen bleibt vollständig,
+selbst wenn ihr Text später intern inaktiv ist. Die bisherige Reihenfolge
+der externen Einträge bleibt erhalten; interne Einträge folgen in
+Ausführungsreihenfolge. Die LSP-Sortierung verwendet weiterhin die Spans.
+
+**Abhängigkeiten:** Erfolgreiche Einbindungen (auch leere Dateien) werden
+in `includedSourceUris` eingetragen. Ausgeführte Resolverzugriffe mit
+bekanntem Ziel (auch fehlende Dateien oder abgelehnte Rekursion) werden
+in `watchedIncludeUris` aufgenommen. Bei `null` wird die optionale
+`resolveIncludeUri()` erst nach `resolveInclude()` abgefragt. Inaktive,
+syntaktisch fehlerhafte und wegen Tiefenüberschreitung bereits vor dem
+Resolver verworfene Direktiven erzeugen keine neuen Abhängigkeiten.
+Manager-Diagnosen in Includes tragen die nachgewiesene ID ihres Eltern-
+Vorkommens. Exceptions des Resolvers werden weiterhin nicht abgefangen.
+
+**Physische und lexikalische Auswahl:** Mit der zusätzlichen CompilerSource
+müssen Parser-Locations explizit bis zur physischen Source abgebildet
+werden (`mapToOriginalLocation()`); die lexikalische Location verbleibt
+in der CompilerSource. Das ist u.a. für AST-Folding mit physischer
+Source-Identität erforderlich. Auch zusammengesetzte Systemnamen erhalten
+beide Koordinaten. Compilerseitige +G-Kommentare werden bevorzugt in
+denselben lexikalischen Koordinaten wie der Prozedurkopf geprüft, mit
+physischer Rückfallprüfung für bisherige direkte Lexer-/Parser-Nutzung.
+
+Spans allein reichen nicht immer zur Auswahl: Wenn dieselbe physische URI
+extern und als internes Kind derselben externen Ausführung eingebunden
+wird, können die beiden Expansionsspans ineinander liegen. Die Registry
+liefert bei wiederholter Einbindung daher zusätzlich optional die konkrete
+`SourceOffset.occurrenceSource`. `containsSourceOffset()` prüft sie nach
+transitivem Mapping; `SourceValue.contains()` prüft weiterhin zusätzlich
+die lexikalische Spanne. Find References, semantische Tokens und Signature
+Help berücksichtigen dieselbe Source-Identität; Folding nutzt sie bereits.
+Für Legacy-Metadaten ohne Source-Objekt bleibt die frühere spanbasierte
+Auswahl erhalten. Es werden keine neuen persistenten LSP-Identitäten
+gebildet: die stabile IncludeOccurrence-ID und die pro Analyse zugehörige
+Source-Instanz sind die maßgeblichen Identitäten.
+
+08e.4 testet die tatsächliche Parser-/Semantik-Pipeline, die gemeinsame
+IncludeOccurrence-Auswahl und einen direkten AnalysisResult-Transport.
+Der produktive Validator ist noch unverändert; die Einbindung des
+abgeschlossenen Metadatenresultats, die Snapshot-Erfassung der durch die
+Semantik tatsächlich ausgewählten Includes und die Worker-Integration
+folgen in 08e.5. Nicht alle Diagnosen tragen bereits Herkunftskennungen;
+insbesondere die vollständige Behandlung lexikalischer/syntaktischer
+Diagnosen und die internen Conditional-Blöcke bleiben offen. Die
+Eindeutigkeit mehrerer durch eine einzige physische Makroaufrufstelle
+erzeugter INCLUDE-Direktiven ist noch nicht untersucht. Die Compiler-
+Protokollsteuerung, SETLINE und die übrigen offenen Sprachdetails aus
+08e.3 bleiben unverändert.
+
+Referenzimplementierungen:
+- `/src/server/preproc/compilerIncludeMetadata.ts`
+- `/src/server/preproc/compilerIncludeManager.ts`
+- `/src/server/preproc/includeOccurrence.ts`
+- `/src/server/core/sourceOffset.ts`
+- `/src/server/preproc/tests/compilerIncludeManager.test.ts`
+
+### 08e.5 – Produktive Compilerpipeline und Snapshot-Erfassung
+
+`validation/compilerFirstPass.ts` stellt die gemeinsame Infrastruktur für
+`Validator` und `AnalysisSnapshotCollector` bereit. `preprocessCompilerInput()`
+führt den ersten Lexer und den externen Präprozessor vollständig aus und liefert
+die externe Expansion einschließlich Originaltokens, Makro-/Include-Metadaten
+und bedingter Blöcke. `runCompilerFirstPass()` verarbeitet dieses abgeschlossene
+Ergebnis mit dem Compiler-Lexer, Parser, EarlySemanticPass und
+InternalPreprocessor. Es gibt keine zweite, vereinfachte Konstantenauswertung.
+Der Validator verwendet danach genau den von diesem Durchlauf gelieferten
+SemanticAnalysisState im zweiten semantischen Durchlauf.
+
+**Schneller Pfad:** Nur wenn der vollständig extern expandierte Text die
+Zeichenfolge `#INCLUDE` enthält, wird eine CompilerSource mit
+CompilerIncludeManager benötigt. Andernfalls bleiben die bisherige
+ExpandedSource und ihre Koordinaten erhalten. Dieser konservative Negativtest
+ist keine Suche nach Dateipfaden oder aktiven Direktiven. Auch Makros, die
+erst in der externen Expansion ein `#INCLUDE` erzeugen, werden erfasst;
+Vorkommen in Kommentaren können unnötige erste Durchläufe verursachen, aber
+keinen spekulativen Dateizugriff. Ohne ein solches Vorkommen kann auch keine
+verschachtelte interne Einbindung beginnen.
+
+**Compilerresultat:** Die CompilerSource wird nach Abschluss des Parsens
+versiegelt, bevor der zweite semantische Durchlauf und der Transport beginnen.
+Der Validator übernimmt IncludeOccurrence, includedSourceUris und
+watchedIncludeUris aus dem gemeinsamen CompilerIncludeResult, nicht mehr aus
+den ursprünglichen externen Metadaten. Semantische Diagnosen beziehen sich auf
+die tatsächliche lexikalische Source des Compilers. Lexer- und Parserdiagnosen
+bleiben getrennt, bis die Parser-Recovery abgeschlossen ist. Eine eindeutige
+physische Source-Instanz ermöglicht die nachträgliche Zuordnung zu einem
+Include-Vorkommen auch ohne lexikalische Location. Vorhandene explizite
+Herkunftskennungen werden nicht überschrieben; mehrdeutige Zuordnungen werden
+nicht geraten. Externe Diagnosen bleiben in ihrer bisherigen Phase.
+
+**Snapshot:** Nach der gemeinsamen externen Phase führt der Collector den
+identischen ersten Compilerdurchlauf nur dann aus, wenn der konservative
+Negativtest interne INCLUDEs nicht ausschließt. Beide Phasen nutzen denselben
+RecordingIncludeSourceResolver. Nur tatsächlich ausgeführte Lookups werden
+aufgezeichnet, einschließlich fehlender Ziele, aber keine inaktiven internen
+Includes. Es werden weder ein vollständiger zweiter Semantikdurchlauf noch
+LSP-Indizes oder ein AnalysisResult zur Erfassung aufgebaut. Quellen und
+Auflösungen bleiben unveränderlich; die bisherigen Versions-/Inhalts- und
+Auflösungsprüfungen, sowie harte Fehler für nicht erfasste Lookups bleiben
+unverändert. Die eigentliche Analyse im lokalen Executor oder Worker beginnt
+wieder mit denselben eingefrorenen Eingaben und Einstellungen. Das bestehende
+Snapshot- und AnalysisResult-Wireformat sowie die Worker-Kommunikation werden
+nicht erweitert.
+
+**Kosten:** Für mögliche interne Includes wird der erste Compiler-Durchlauf
+bei Snapshot-Erfassung und eigentlicher Analyse je einmal ausgeführt. Die
+Erfassung bleibt vorerst synchron im Hauptthread (`snapshotCaptureMs`). Eine
+spätere Optimierung durch bedarfsgesteuerte Worker-Anfragen wäre eine separate
+Architekturentscheidung. Der konservative Schnellpfad bleibt für alle übrigen
+Übersetzungseinheiten erhalten.
+
+Offen bleiben insbesondere die internen Conditional-Block-Metadaten für den
+LSP, nicht eindeutig zuordenbare Diagnoseursprünge, mehrfach aus derselben
+Makroaufrufstelle erzeugte INCLUDE-Identitäten sowie die offenen Sprachdetails
+und der HTTP-Server-Integrationstest aus 08e.6.
+
+Referenzimplementierungen:
+- `/src/server/validation/compilerFirstPass.ts`
+- `/src/server/validation/validator.ts`
+- `/src/server/utility/analysisSnapshotCollector.ts`
+- `/src/server/validation/tests/compilerIncludePipeline.test.ts`
+- `/src/server/utility/tests/workerAnalysisIntegration.test.ts`
+
+---
+
 ## ConditionStack
 
 Der Präprozessor verwaltet den aktuellen Zustand bedingter Übersetzung mit
@@ -801,10 +1206,11 @@ Sie erscheinen niemals im AST.
 
 Der erste Lexer erkennt die ursprünglichen Präprozessordirektiven und die
 Kommentare im Eingabetext. Der externe Präprozessor verarbeitet diesen
-Tokenstrom, entfernt Direktiven und inaktive Zweige, expandiert Makros
+Tokenstrom, entfernt externe Direktiven und extern inaktive Zweige, expandiert Makros
 zeichenweise und fügt Includes ein. Dabei erhält er notwendige
 Zeilenumbrüche und unveränderten Whitespace, ohne Trennzeichen zwischen
-Makrofragmenten zu erfinden.
+Makrofragmenten zu erfinden. Compilerinterne Direktiven werden in aktiven
+Bereichen wie gewöhnlicher Quelltext weitergegeben.
 
 `ExternalPreprocessorResult` umfasst:
 
@@ -812,8 +1218,9 @@ Makrofragmenten zu erfinden.
 - `macroReferences`: Referenzen für die LSP-Makronavigation,
 - `conditionalBlocks`: Metadaten bedingter Übersetzung.
 
-Der Validator lexikalisiert die gesamte `ExpandedSource` mit einem **zweiten
-PEARL-Lexer** und übergibt dessen Tokens über `ArrayTokenStream` an den Parser.
+Der Validator verwendet die gesamte unveränderliche `ExpandedSource` als
+Eingabe des **zweiten PEARL-Lexers**. Seit Paket 08a.2 werden dessen Tokens
+über `LexerTokenStream` bedarfsgesteuert vom Parser bezogen.
 Compiler und LSP beziehen Makroreferenzen aus
 `ExternalPreprocessorResult.macroReferences`; parallele veraltete
 Referenzsammlungen dürfen nicht zur primären Quelle werden.
@@ -833,13 +1240,15 @@ Originaldatei
   -> erster Lexer (Präprozessordirektiven und Originalkommentare)
   -> externer Präprozessor (Makros, Bedingungen, Includes)
   -> ExternalPreprocessorResult / ExpandedSource
-  -> zweiter Lexer (vollständige PEARL-Lexik)
-  -> TokenStream / Parser -> AST -> Semantik -> LSP
+  -> zweiter Lexer (bedarfsgesteuerte PEARL-Lexik)
+  -> LexerTokenStream / LookaheadTokenStream / Parser
+  -> AST -> Semantik -> LSP
 ```
 
 `Preprocessor.create()` bleibt als Kompatibilitätseinstieg für vorhandene
 Parser- und Semantiktests erhalten, führt jedoch **dieselbe Textpipeline** aus
-und liefert erst nach dem zweiten Lexer einen `TokenStream` zurück.
+und liefert nach vollständiger zweiter Tokenisierung einen `ArrayTokenStream`
+zurück. Dieser Kompatibilitätsweg bleibt zunächst unverändert.
 Es darf keine zweite tokenbasierte Makroexpansionslogik daneben entstehen.
 
 Der Präprozessor kennt keine PEARL-Grammatik und erzeugt keinen AST. Damit
@@ -906,6 +1315,77 @@ wird stets als Hexziffernfolge erkannt.
 
 Ob diese an der aktuellen Grammatikstelle zulässig ist, entscheidet ausschließlich
 der Parser.
+
+---
+
+## Ersatzsymbole für Strukturklammern (08e.6a)
+
+PEARL90 erlaubt `(/` und `/)` als Ersatzsymbole für `[` und `]`.
+Der Lexer erkennt sie in beiden Phasen als jeweils ein zweistelliges
+Operator-Token (Longest Match). Ein unmittelbar nach `(` beginnender
+Blockkommentar hat Vorrang: `(/*` wird weiterhin als `(` und Kommentar
+lexikalisiert, insbesondere bei dokumentierten Prozedurparametern.
+Der TokenStream und die externe Textexpansion liefern weiterhin die
+unveränderte Schreibweise.
+`canonicalOperator()` vereinheitlicht ausschließlich die grammatische
+Bedeutung; `ParserBase.syntaxText()` verwendet diese Operation für
+Operatoren, insbesondere in `isOperator()`, in der Klammer-Lookahead-Logik
+und bei der Ausdrucks-Recovery. `tokenText()` und `tokenValue()` bleiben
+unverändert. Locations und SourceValues (auch die schließende
+Strukturklammer für Folding und Transport) behalten den Originaltext.
+Die Semantik und das AST-Wire-Format benötigen keine Änderung.
+Gemischte Ersatzschreibweisen werden wie die normalen Klammern erkannt.
+Die Korrektur ist von der internen INCLUDE-Infrastruktur unabhängig und
+kann später separat nach Dev_0_4 rückportiert werden.
+
+
+## Kontextabhängiges FREE (08e.6b)
+
+`FREE` ist in RTOS-UH sowohl der Beginn einer BOLT-Synchronisationsanweisung
+als auch ein zulässiger Prozedurname (HTTP-Server: `SPC FREE ENTRY(REF
+STRUCT[] IDENT) GLOBAL;` und `FREE(Tofree);`). Der Lexer und die bestehende
+Identifier-Klassifikation bleiben unverändert. Der StatementParser prüft
+vor dem Synchronisationsdispatch das erste Nicht-Trivia-Token nach FREE:
+`(` führt wie bei READ/WRITE zur gewöhnlichen IdentifierStatementTailParser-
+Verarbeitung, ein Name weiterhin zur Synchronisationsanweisung (auch
+`FREE B(1);`). Keine Symbolabfrage, kein zusätzlicher AST-Knoten und kein
+implizites Builtin. Auflösung, Signatur und Referenzen verwenden die
+bestehende Semantik; ein nicht vereinbartes FREE(...) ist ein gewöhnlicher
+unbekannter Aufruf. Der lesende Lookahead endet an Direktivenbarrieren.
+Die gemeinsame Trivia-Suche wird auch für READ/WRITE verwendet; deren
+weitere Mehrdeutigkeitsauflösung bleibt unverändert. Die Korrektur ist
+unabhängig von internen Includes und separat rückportierbar.
+
+
+## Adressierbarer CHAR-Literalspeicher bei REF-Transfers (08e.6c)
+
+Der HTTP-Server (FILEERR.INC) verwendet erfolgreich `REF INV STRUCT[]`
+als Adresse eines CHAR-Literals. Dies ist eine Abweichung vom generellen
+Konstantenausschluss bei Zeigerzuweisungen im RTOS-UH-Handbuch 5.6.2.1.
+Bis zur Auswertung der Compilerproben K00-K19 gelten vorläufig folgende
+Regeln für Zuweisung und RETURN: ein direktes CHAR-Literal (auch geklammert)
+besitzt adressierbaren, aber unveränderlichen Speicher. Ein generisches
+`REF INV STRUCT[]` oder ein typgebundenes `REF INV CHAR(n)` mit exakt
+passender Länge ist zulässig; schreibbare Referenzziele, abweichende Typen
+oder Längen, numerische und BIT-Literale sowie berechnete CHAR-Ausdrücke
+(auch konstantes CAT) sind nicht zulässig. Keine Wertkonversion, Kürzung
+oder implizite Dereferenzierung findet bei diesem Referenztransfer statt.
+
+`classifyReferenceTransferSourceInfo()` ergänzt die gewöhnliche
+Objektklassifikation um `literal-storage`. Sie wird nur beim REF-Transfer
+in Zuweisung/RETURN verwendet; `classifyObjectExpressionInfo()` bleibt
+unverändert, insbesondere für IDENT, Zuweisungsziele und Namen.
+`isReferenceTransferCompatible()` prüft den adressierbaren Literalspeicher
+als geschützte typgebundene Referenz mit der bestehenden Typkompatibilität.
+Der Ausdruck selbst behält seinen CHAR-Typ; es wird weder ein Symbol noch
+ein AST-Knoten oder eine künstliche Speicheradresse erzeugt. INV auf der
+Referenzvariablen und CONT bleiben unverändert. Die bisherige generische
+REF-Parameter-Ausnahme einschließlich Warnung bei schreibbarem Ziel bleibt
+bewusst unverändert; nur die Erkennung des Literal-Ausdrucks wird gemeinsam
+verwendet. Typgebundene REF-Parameter und REF IDENT werden dadurch nicht
+für Literale geöffnet. INIT und die bisherige Typauflösung komplexer
+CHAR-Literale sind nicht Bestandteil dieser Korrektur. Die Korrektur ist
+unabhängig von internen Includes und separat nach Dev_0_4 rückportierbar.
 
 ---
 
@@ -1079,23 +1559,184 @@ Trennung unabsichtlich verlieren noch zusätzliche Trennung erfinden.
 
 ## Präprozessordirektiven
 
-Externe Präprozessordirektiven werden vom **ersten** Lexer erkannt und als
-eigene Tokenarten erzeugt.
+Der Lexer unterscheidet die beiden Direktivenarten ausschließlich anhand der
+Schreibweise (Dev_0_5, Paket 08a.1):
 
-Beispiele:
+- `TokenKind.PreprocessorDirective`: externe Direktiven in Kleinbuchstaben,
+  z. B. `#define`, `#ifdef`, `#ifndef`, `#include`.
+- `TokenKind.CompilerDirective`: compilerinterne Direktiven in Großbuchstaben,
+  z. B. `#DEFINE`, `#IF`, `#IFDEF`, `#IFUDEF`, `#ELSE`, `#FIN`, `#INCLUDE`.
+- `TokenKind.InvalidDirective`: lexikalisch ungültige Schreibweisen, z. B.
+  `#Define`.
 
-- `#define`
-- `#undef`
-- `#ifdef`
-- `#ifndef`
-- `#include`
+Die Erkennung ist unabhängig davon, ob eine konkrete Direktive unterstützt
+wird. Der Lexer interpretiert die Direktiven nicht. Die besonderen
+lexikalischen Regeln für externe `#define`-Ersetzungstexte und `#include`-
+Dateinamen bleiben unverändert und gelten nicht für die Großschreibungsformen.
 
-Der Lexer interpretiert diese Direktiven jedoch nicht.
+Der externe Präprozessor verarbeitet ausschließlich `PreprocessorDirective`
+und behält die bisherige Fehlerbehandlung für `InvalidDirective` bei. In
+extern aktiven Bereichen werden `CompilerDirective`-Tokens über die reguläre
+Textausgabe mit ihrem Original-Source-Mapping weitergegeben. Nachfolgende
+Tokens unterliegen weiterhin der gewöhnlichen externen Makroexpansion. In
+extern inaktiven Bereichen werden auch compilerinterne Direktiven verworfen;
+sie verändern niemals den externen ConditionalStack. Die Erkennung externer
+Include-Guards und das externe Folding behalten ihre bisherigen Regeln.
 
-Ihre Verarbeitung erfolgt ausschließlich im Präprozessor.
+Beide Präprozessoren bilden strikt aufeinanderfolgende Verarbeitungsphasen,
+entsprechend den Originalwerkzeugen. Der externe Präprozessor muss vollständig
+abgeschlossen sein, bevor der Compiler irgendeine interne Direktive auswertet.
+Ein internes `#IF` kann daher kein externes `#include` verhindern; eine interne
+`#DEFINE`-Konstante beeinflusst kein externes `#ifdef`. Dateien aus internem
+`#INCLUDE` werden nicht nachträglich extern präprozessiert. `ExpandedSource`
+bleibt das unveränderliche Ergebnis des externen Präprozessors. Eine spätere
+Compiler-Source für interne Includes muss auf dieser Phasengrenze aufbauen.
 
-Der Parser erhält diese Direktiven niemals zu Gesicht, da sie vor dem
-zweiten Lexer vom externen Präprozessor vollständig verarbeitet wurden.
+Der zweite Lexer erkennt `CompilerDirective` auch im expandierten Quelltext,
+einschließlich durch externe Makros erzeugter Direktiven. Zu diesem Zeitpunkt
+sind nur die externen Direktiven verarbeitet. Die bedarfsgesteuerte
+Tokenbeschaffung (08a.2), die Direktiven-Barriere (08a.2b) und die
+parsergesteuerte Übergabe (08a.3) sind implementiert. Die Auswertung der
+internen Direktiven und das Überspringen inaktiver Zweige folgen separat.
+
+Referenzimplementierungen:
+- `/src/server/lexer/token.ts`
+- `/src/server/lexer/lexer.ts`
+- `/src/server/preproc/preprocessor.ts`
+- `/src/server/preproc/includeGuardDetector.ts`
+- `/src/server/preproc/tests/directiveCaseSensitivity.test.ts`
+
+---
+
+## Bedarfsgesteuerte Compiler-Tokenbeschaffung (Dev_0_5, Paket 08a.2)
+
+`Lexer.nextToken()` ist die gemeinsame lexikalische Einzeloperation. Die
+bisherige `tokenize()`-Methode verwendet diese unverändert für die vollständige
+Tokenisierung, insbesondere im ersten Lexer und in isolierten Tests.
+Der produktive Compiler verwendet `LexerTokenStream`, der einen Lexer über
+der abgeschlossenen ExpandedSource besitzt. `current()` beschafft genau ein
+Token bei Bedarf und liefert bis zum Weitergehen dieselbe Instanz. `next()`
+verbraucht das aktuelle Token, ohne das nächste zu beschaffen; EOF bleibt
+stabil. Der Stream speichert zusätzlich die bereits erkannten Kommentare
+in lexikalischer Reihenfolge und mit unveränderten Locations. Es gibt keine
+zweite vollständige Compiler-Tokenliste. Nach der Parser-Traversierung bis
+EOF werden die compilerseitigen Blockkommentare wie bisher für Semantik und
+LSP verwendet, auch solche nach MODEND. Die Originaltokens bleiben separat
+in `Analysis.tokens` erhalten.
+
+`ForwardTokenStream` beschreibt die Vorwärtsoperationen ohne `peek()`.
+`TokenStream` erweitert diese Schnittstelle um Lookahead. Der Parser akzeptiert
+einen ForwardTokenStream und erzeugt wie bisher einen LookaheadTokenStream.
+Der Lookahead ist der einzige Puffer für vorausgelesene Tokens; der
+LexerTokenStream implementiert absichtlich keinen eigenen Lookahead.
+ArrayTokenStream und andere bisherige TokenStream-Implementierungen bleiben
+kompatibel. Die Source- und Tokenidentitäten werden nicht durch Kopien verändert.
+
+### Diagnosen
+
+Die bisherige Vorab-Tokenisierung erzeugte sämtliche Compiler-Lexerdiagnosen
+vor der Parserverarbeitung. Einige Parser verwenden die Zahl der Probleme
+als Recovery-Checkpoint. Bei bedarfsgesteuerter Tokenbeschaffung darf eine
+Lexerdiagnose deshalb nicht irrtümlich als neue Parserdiagnose zählen.
+Der Validator verwendet getrennte ProblemCollections für Compiler-Lexer
+und Parser und übernimmt sie nach der Parserverarbeitung in der bisherigen
+Reihenfolge in das Gesamtergebnis. Die Diagnosen des ersten Lexers und des
+externen Präprozessors bleiben davon unberührt. Es werden keine Diagnosen
+inaktiv gefiltert und keine lexikalischen Sprachregeln verändert.
+
+### Direktiven-Barriere (Dev_0_5, Paket 08a.2b)
+
+Der Compiler-Lookahead endet am ersten `CompilerDirective`-Token oder am
+EOF. `isLookaheadBoundary(token)` in `tokenStream.ts` fasst beide Faelle
+fuer Lookahead-Suchschleifen zusammen; die Tokenarten bleiben verschieden.
+`peek(offset)` liefert bei einem Offset an oder hinter der Grenze immer
+**dieselbe Instanz des Grenztokens**. Es wird kein kuenstliches EOF erzeugt,
+kein Token hinter der Grenze beschafft und keine Direktive ausgefuehrt.
+`eof()` ist ausschliesslich bei echtem EOF wahr. `current()` und `next()`
+bleiben reine Vorwaertsoperationen. Erst der Verbrauch des aktuellen
+Direktiventokens durch `next()` hebt dessen Barriere auf; der Nachfolger
+wird im Compiler-Stream erst bei Bedarf beschafft. Die Barriere gilt fuer
+den Compiler-Lookahead, nicht fuer den externen Praeprozessor oder rohe
+Tokenarrays. Die gemeinsame Lookahead-Grenze wird in den unbeschraenkten
+Suchschleifen fuer Assignment, impliziten CALL, READ/WRITE-Kompatibilitaet
+und I/O-Segmente beruecksichtigt.
+
+Die allgemeine Recovery (`synchronize()`) und lokale Ausdrucks-,
+Anweisungs-, Schleifenkopf- und SYSTEM-Namens-Recovery respektieren das
+Direktiventoken als Grenze. Sie konsumieren es nicht. Die bestehende
+Grammatik-Recovery darf einen unterbrochenen Knoten verwerfen.
+`skipTrivia()` bleibt unverändert und verarbeitet keine Direktiven.
+Ein Integrationstest holt vor dem Parsen Tokens bis an eine interne
+Direktive vor. Die Argumente der Direktive werden noch nicht lexikalisiert,
+wenn das semantische Ereignis der vorausgehenden DCL-Produktion stattfindet.
+Der Verbrauch des Direktiven-Schlüsselworts ist **kein semantischer Commit**.
+
+### Parsergesteuerte Direktivenübergabe (Dev_0_5, Paket 08a.3)
+
+Nur der Parser entscheidet an expliziten Grammatikgrenzen, wann eine
+interne Direktive verarbeitet werden darf. Die optionale Schnittstelle
+`ParserCompilerDirectives` wird ebenso wie `ParserSemanticEvents` von
+außen an `Parser` und `ParserContext` übergeben. Weder Lexer noch
+TokenStream oder Semantik müssen einen konkreten internen Präprozessor
+kennen. Der Lookahead führt keine Direktive aus.
+
+`ParserBase.processCompilerDirective(position)` ersetzt die temporäre
+`recoverUnsupportedCompilerDirective()` aus Paket 08a.2b. Die Methode
+fasst genau eine Direktive zu einer begrenzten Syntax (`CompilerDirectiveSyntax`)
+zusammen und übergibt sie synchron an `processDirective(directive, position)`:
+
+- Das Schlüsselwort ist ein `SourceValue<string>` mit Original- und
+  lexikalischer Location. Die Argumente bleiben unveränderte Tokens.
+- Das erste Semikolon- oder Newline-Token beendet den Rahmen und wird
+  verbraucht. Die nächste Direktive bzw. das echte EOF beenden ihn ebenfalls,
+  werden aber nicht verbraucht. Der Abschlussgrund und das tatsächliche
+  Abschlusstoken werden mitgeliefert; kein künstliches EOF wird erzeugt.
+- Beim Abschluss wird weder `skipTrivia()` noch `acceptSemicolon()`
+  verwendet, weil diese Methoden den nachfolgenden Quelltext anfordern
+  können. Der Empfänger erhält keinen Zugriff auf den Haupt-TokenStream.
+  Nach dem Abschluss-Token wird vor der Übergabe kein weiteres Token
+  angefordert. Das gilt für die bedarfsgesteuerte Compiler-Tokenbeschaffung;
+  der erste Lexer und die externe Präprozessorphase bleiben unverändert.
+- Kommentare und Literale sind weiterhin atomare Lexer-Tokens. Ein
+  Semikolon in einem String ist kein Abschluss. Der Rahmen ist noch keine
+  vollständige Direktiven-Grammatik; die Behandlung mehrzeiliger Tokens
+  und spezieller INCLUDE-Pfade ist bei den jeweiligen Direktiven zu klären.
+
+Die Übergabe erfolgt in der TranslationUnit, am Modulübergang und in
+Shell-Kommando-Listen, im SYSTEM- und PROBLEM-Teil sowie in BodyParser-
+Deklarations- und Anweisungslisten. `CompilerDirectivePosition` bezeichnet
+jeweils die umgebende Grammatikgrenze, nicht die endgültige Zulässigkeit
+jeder einzelnen Direktive. Eine Direktive im Inneren eines Ausdrucks,
+eines Deklarationssatzes oder eines Prozedurkopfs wird nicht implizit
+verarbeitet; die lokale Fehlerbehandlung lässt sie für die umgebende
+Produktion stehen. Die Syntaxdiagnosen bleiben erhalten. Bei einer
+Recovery im PROBLEM-Teil, die vor MODEND eine Direktive erreicht, bleibt
+die Direktivenübergabe im Modul-Scope. Die konservative Synchronisation
+bis MODEND bleibt erhalten; unbekannte Produktionsinhalte werden nicht
+nach einer Direktive als neue Moduldeklarationen interpretiert.
+
+Ohne angeschlossenen Empfänger wird weiterhin eine Diagnose für jede
+nicht unterstützte Direktive erzeugt. Es gibt noch keinen konkreten
+internen Präprozessor in der produktiven Pipeline. Insbesondere werden
+keine Konstanten definiert, keine Zweige ausgewählt und keine Includes
+eingefügt. Die spätere Steuerung der Quelltextbeschaffung ist eine eigene
+Aufgabe; die Übergabeschnittstelle legt sie nicht fest. Die vollständig
+abgeschlossene externe Präprozessorphase und deren Diagnosen bleiben
+unverändert.
+
+Referenzimplementierungen:
+- `/src/server/lexer/tokenStream.ts`
+- `/src/server/lexer/lexer.ts`
+- `/src/server/lexer/lexerTokenStream.ts`
+- `/src/server/parser/lookaheadTokenStream.ts`
+- `/src/server/parser/parser.ts`
+- `/src/server/validation/validator.ts`
+- `/src/server/lexer/tests/lexerTokenStream.test.ts`
+- `/src/server/validation/tests/lazyCompilerPipeline.test.ts`
+- `/src/server/parser/parserBase.ts`
+- `/src/server/parser/tests/compilerDirectiveBarrier.test.ts`
+- `/src/server/parser/parserCompilerDirectives.ts`
+- `/src/server/parser/tests/compilerDirectiveDispatch.test.ts`
 
 ---
 
@@ -1874,13 +2515,14 @@ Für eine spätere isolierte Ausführung sind datenbasierte Verträge definiert:
 Die vollständige **Snapshot-Erfassung** erfolgt über den
 `AnalysisSnapshotCollector` mit einem aufzeichnenden `IncludeSourceResolver`:
 
-- Der Collector führt einen **regulären Lexer-/Präprozessordurchlauf** aus,
+- Der Collector führt die gemeinsame **externe Präprozessorphase** aus,
   mit denselben vordefinierten Makros wie der Validator
-  (`createPredefinedMacroTable`). Es gibt weder einen zweiten
-  Präprozessor noch eine statische Include-Suche. Nur tatsächlich ausgeführte
-  Lookups, einschließlich verschachtelter, wiederholter und fehlgeschlagener
-  Includes, werden aufgezeichnet; inaktive `#ifdef`-Zweige erzeugen keine
-  Auflösungseinträge.
+  (`createPredefinedMacroTable`). Seit 08e.5 folgt bei möglichem internem
+  INCLUDE der identische erste Compilerdurchlauf. Es gibt weder eine zweite
+  Präprozessorimplementierung noch eine spekulative statische Include-Suche.
+  Nur tatsächlich ausgeführte Lookups, einschließlich verschachtelter,
+  wiederholter und fehlgeschlagener Includes, werden aufgezeichnet; inaktive
+  Zweige erzeugen in ihrer jeweiligen Präprozessorphase keine Auflösungseinträge.
 - `SnapshotSourceProvider` ist eine ausschließlich für die **Erfassung**
   verwendete, lesende Ergänzung des Compiler-Vertrags um URI-Lookup und
   Dokumentversion. Der `DocumentRegistry` erfüllt sie strukturell. Eine
@@ -1902,8 +2544,10 @@ Die vollständige **Snapshot-Erfassung** erfolgt über den
   unterschiedlichen `IncludeOccurrence`s und Source-Mappings. Unbekannte
   Lookups bleiben harte Fehler statt fiktiv fehlender Dateien.
 
-Der lokale Pfad führt damit den Präprozessor zunächst zur **Erfassung** und
-anschließend in der vollständigen Compilerpipeline noch einmal aus. Dieser
+Der lokale Pfad führt damit den externen Präprozessor (und seit 08e.5 bei
+möglichen internen Includes auch den ersten Compilerdurchlauf) zunächst zur
+**Erfassung** und anschließend in der vollständigen Compilerpipeline noch
+einmal aus. Dieser
 zusätzliche synchrone Aufwand ist vorerst bewusst akzeptiert, wird im
 AnalysisTrace als `snapshotCaptureMs` gesondert ausgewiesen und ersetzt noch
 **keine Worker-Isolation**. Insbesondere bleibt die Event-Loop während des
@@ -1975,8 +2619,9 @@ Persistenzzustände erweitern.
 
 **Erste implementierte Schicht:**
 
-- `SourceGraphWire` (Version 1) kodiert ausschließlich `FileSource`,
-  `MacroSource`, `ExpandedSource` und deren Ursprungsfragmente. Quellinstanzen
+- `SourceGraphWire` (Version 2 seit 08e.1) kodiert `FileSource`,
+  `MacroSource`, `ExpandedSource`, abgeschlossene `CompilerSource` und deren
+  Ursprungsfragmente. Quellinstanzen
   besitzen pro Nachricht eine eigene numerische ID. `SourceGraphEncoder`
   wird für alle von einem Ergebnis referenzierten Quellen **gemeinsam**
   verwendet; sonst würden identische Objekte getrennt wiederhergestellt.
@@ -1995,11 +2640,11 @@ Persistenzzustände erweitern.
   Compilerobjekte. Ihre IDs gelten nur innerhalb **eines** Transportvorgangs
   und dürfen nicht als Cache-Schlüssel über Analysen hinweg dienen.
 
-**Zweite implementierte Schicht: AST-Knotengraph (Version 1)**
+**Zweite implementierte Schicht: AST-Knotengraph (Version 2)**
 
 - `AstGraphWire` transportiert die konkrete `AstKind`-Variante, eine pro
   Analyse lokale Knoten-ID und ausschließlich explizit deklarierte
-  Konstruktorargumente. Die 103 aktuell vorhandenen **konkreten AST-Klassen**
+  Konstruktorargumente. Die 105 aktuell vorhandenen **konkreten AST-Klassen**
   werden über ihre Originalkonstruktoren wiederhergestellt; damit bleiben
   `documentationProvider()`, `lookupSourceValue()`, Folding und `dumpLabel()`
   als echte Klassenmethoden erhalten.
@@ -3499,3 +4144,967 @@ Referenzimplementierungen:
 - `/src/server/semantic/symbolAccessClassifier.ts`
 - `/src/server/semantic/unusedSymbolAnalyzer.ts`
 - `/src/server/semantic/tests/unusedSymbolAnalyzer.test.ts`
+
+
+# Dev_0_5: Compilerinterne Präprozessordirektiven (0.5.0)
+
+## Kontextspezifische Konstantenauflösung (Paket 01)
+
+Die allgemeine Namensauflösung und die Namensauflösung in einem zwingenden
+Konstantenkontext verwenden dieselben Symbole und Environments. Es gibt keinen
+separaten Namensraum und keine zweite Konstantentabelle.
+
+Die RTOS-UH-Compilerproben G02, G03 und D11 belegen, dass eine bereits
+vereinbarte äußere FIXED-Konstante trotz eines gleichnamigen Wertparameters
+in einem Konstantenkontext gefunden wird. In Laufzeitausdrücken bleibt dagegen
+der Parameter maßgeblich. G06 bestätigt, dass ein Wertparameter ohne äußere
+Konstante im Konstantenkontext unzulässig bleibt.
+
+- `resolveSymbol()` behält die allgemeine Sichtbarkeitsregel bei.
+- `resolveSymbolInConstantContext()` darf Wertparameter (`SymbolKind.Parameter`)
+  überspringen, wenn die erste danach gefundene gleichnamige Vereinbarung eine
+  bereits registrierte benannte Konstante ist. Andernfalls bleibt die normale
+  Symbolbindung erhalten, insbesondere für Diagnosen und Navigation.
+- Die Map `namedConstantValues` bleibt die einzige Quelle für die Eigenschaft
+  und den Wert einer benannten Konstante. Der erwartete Typ wird erst im
+  aufrufenden Resolver geprüft. IDENT-Parameter und sonstige Nichtkonstanten
+  werden nicht übersprungen.
+- Die optionale Konstantenauswertung allgemeiner Laufzeitausdrücke benutzt
+  weiterhin die normale Namensauflösung. Sie darf insbesondere keine falschen
+  statischen Feldgrenzenverletzungen erzeugen.
+- Die Symbolbindung wird durch die Semantik bestimmt und vom LSP übernommen.
+  Keine besondere Namensauflösung im LSP.
+
+Die Anwendung derselben Suchregel auf andere benannte Konstantentypen sowie
+mehrere verschachtelte Wertparameter ist eine vorläufige Verallgemeinerung;
+das Verhalten des Originalcompilers ist dafür noch nicht separat belegt.
+IDENT bleibt bis zu einer entsprechenden Compilerprobe unverändert.
+
+Referenzimplementierungen:
+- `/src/server/semantic/symbolResolver.ts`
+- `/src/server/semantic/semanticAnalyzer.ts`
+- `/src/server/semantic/tests/constantContextResolution.test.ts`
+
+## AST-unabhängige Erzeugung des semantischen Zustands (Paket 02)
+
+`SemanticAnalysisState` liegt als eigenständige Klasse in der Semantik. Der
+Zustand einer Compilation kann bereits vor dem Parsen allein aus den
+`SemanticAnalysisOptions` erzeugt werden. Der Konstruktor benötigt weder
+AST-Wurzel noch Kommentare. Die Resolver und Evaluatoren erhalten weiterhin
+denselben Zustand über ihre bestehenden Context-Schnittstellen. Symbol-,
+Typ- und Konstantenidentitäten sowie Diagnosen werden unverändert gehalten.
+
+Der `ProcedureParameterNameIndex` ist zusätzliche Präsentationsinformation
+für Diagnosen, nicht Voraussetzung der Konstanten- oder Typsemantik. Der
+`SemanticAnalyzer` erzeugt den Index wie bisher aus dem vollständigen AST
+und den aktiven Blockkommentaren und übergibt ihn dem Zustand explizit mit
+`setProcedureParameterNameIndex()`. Ohne Index werden Aktualparameter in
+Diagnosen anhand ihrer Position bezeichnet; mit Index gelten die bisherigen
+Namensangaben. Bereits gespeicherte Ergebnisse werden durch das Setzen des
+Index nicht ersetzt oder erneut ausgewertet.
+
+`SemanticAnalyzer.analyze()` behält seine öffentliche Schnittstelle und die
+bisherige Reihenfolge der Verarbeitung bei. In diesem Arbeitspaket erzeugt
+der Analyzer den Zustand weiterhin selbst. Die Auslagerung erlaubt seine
+spätere frühere Erzeugung, führt aber noch keine vorgezogene Indizierung,
+Scope-Verwaltung oder Deklarationssemantik ein. AST-unabhängige Erzeugung
+bedeutet nicht, dass alle Operationen ohne vollständige Indizes zulässig
+sind. Insbesondere Vorwärtsreferenzen und abschließende Prüfungen benötigen
+weiterhin ihre bisherigen Voraussetzungen.
+
+`SemanticContext` bleibt das abschließende Compilerergebnis. Der veränderliche
+Arbeitszustand wird weder dem LSP noch dem Worker-Rücktransport zugänglich
+gemacht.
+
+Referenzimplementierungen:
+- `/src/server/semantic/semanticAnalysisState.ts`
+- `/src/server/semantic/semanticAnalyzer.ts`
+- `/src/server/semantic/procedureParameterNameIndex.ts`
+- `/src/server/semantic/tests/semanticAnalysisState.test.ts`
+
+## Wiederverwendbare DCL- und TYPE-Semantik (Paket 03)
+
+`DeclarationAnalyzer` verarbeitet einzelne DCL- und TYPE-Knoten ohne
+Traversierung eines vollständigen AST. Er besitzt keinen eigenen semantischen
+Zustand. Die Operationen erhalten denselben `SemanticAnalysisState` sowie
+entweder den aktuellen `Scope` (Indizierung) oder das aktuelle `Environment`
+(semantische Verarbeitung). Der Analyzer verwendet unverändert die
+vorhandenen Typ-, Initialisierungs- und Konstantenresolver.
+
+Die Schnittstelle trennt weiterhin Indizierung und semantische Verarbeitung:
+
+- `indexDclDeclaration()` und `indexTypeDeclaration()` erfassen die
+  Deklarationen wie bisher in den gemeinsamen Indizes. Die Indizierung
+  allein führt ein Symbol noch nicht in ein Environment ein.
+- `analyzeDclDeclaration()` und `analyzeTypeDeclaration()` verarbeiten
+  bereits indizierte Deklarationen und liefern das fortgeschriebene
+  Environment. Die Initialisierung eines DCL-Objekts erfolgt vor seiner
+  Sichtbarkeit; TYPE-Symbole behalten ihre bei der Indizierung erzeugte
+  Identität. Auch DATION, SEMA und BOLT innerhalb von DCL verwenden
+  denselben bisherigen Verarbeitungspfad.
+- Die aufrufende Komponente ist für die Reihenfolge, die notwendige
+  Indizierung, Scope-Verwaltung und die übergreifenden Prüfungen
+  verantwortlich. Insbesondere werden die bisherigen Shadowing-Entscheidungen
+  (`rejectedDataDeclarations`) übernommen, nicht im DeclarationAnalyzer
+  erneut getroffen. Für REF-Vorwärtsreferenzen müssen die benötigten
+  TYPE-Indizes vorhanden sein. Erforderliche Modulkonfigurationen sind
+  weiterhin vor der jeweiligen semantischen Operation bereitzustellen.
+
+Die direkten Indizierungs- und Analyseoperationen sind keine allgemein
+idempotenten Operationen. Die gezielte Wiederverwendung frühzeitig
+verarbeiteter Deklarationen erfolgt über die in Paket 05 beschriebenen
+Schnittstellen. Es gibt noch keine selektive vorgezogene Semantik im
+regulären Compilerablauf.
+
+Die Funktionen `createEnvironment()` und `introduceSymbol()` liegen in
+`environment.ts` und erhalten die unveränderliche Verkettung der bisherigen
+Environment-Zustände. `MutableScope` beschreibt die bereits vorhandene
+interne Veränderlichkeit der Symbolliste; `Scope` bleibt die readonly
+Sicht auf das Ergebnis. Die Suche im aktuellen Scope
+(`resolveSymbolInCurrentScope()`) liegt im `symbolResolver.ts` und benutzt
+dieselbe interne Suche wie die allgemeine und kontextspezifische Auflösung.
+Gemeinsame Deklarationshilfsfunktionen für GLOBAL, DATION und enthaltene
+Synchronisationsobjekte werden auch für SPC bzw. Formalparameter verwendet.
+
+Der `SemanticAnalyzer` steuert weiterhin die vollständige Indizierung,
+Shadowing- und Schleifenvariablenprüfung, Modulkonfiguration und AST-Traversierung
+in derselben Reihenfolge. SPC, PROC, TASK sowie andere Vereinbarungen bleiben
+in seiner Verantwortung; der Parser, AST, LSP und Worker-Transport bleiben
+unverändert. Dieses Paket führt keine neuen Sprachregeln ein.
+
+Referenzimplementierungen:
+- `/src/server/semantic/declarationAnalyzer.ts`
+- `/src/server/semantic/semanticAnalyzer.ts`
+- `/src/server/semantic/environment.ts`
+- `/src/server/semantic/scope.ts`
+- `/src/server/semantic/symbolResolver.ts`
+- `/src/server/semantic/tests/declarationAnalyzer.test.ts`
+
+## Schrittweise strukturelle Indizierung und Scope-Erzeugung (Paket 04)
+
+`DeclarationIndexer` enthält die strukturelle Indizierung eines einzelnen
+AST-Knotens. `indexNode()` erhält den umgebenden Scope und liefert den für
+seine Kinder geltenden Scope. Die rekursive Traversierung und die Reihenfolge
+der Verarbeitung bleiben im `SemanticAnalyzer`. Die DCL- und TYPE-Indizierung
+wird weiterhin an `DeclarationAnalyzer` delegiert. `DeclarationIndex`,
+`TypeIndex` und `SystemObjectIndex` bleiben unverändert und sind die einzigen
+jeweils zuständigen Indizes.
+
+Ein Scope kann mit `createScope(kind, parent)` bereits vor der Erzeugung
+seines AST-Knotens angelegt werden. Mit `associateScope()` wird der vorhandene
+Scope später dem fertiggestellten Knoten zugeordnet (`state.scopes`). Die
+Zuordnung prüft die Scope-Art und verhindert den Austausch einer bereits
+vorhandenen Zuordnung. Der aufrufende Verarbeitungsschritt verwaltet den
+aktuell gültigen Scope; es wird kein zweiter Scope-Baum und kein zusätzlicher
+Scope-Stack in der Semantik eingeführt. IF und andere Anweisungen ohne eigenen
+Scope behalten den umgebenden Scope.
+
+PROC- und TASK-Köpfe können mit `indexProcedureHeader()` und
+`indexTaskHeader()` ohne vollständigen Deklarationsknoten im umgebenden
+Scope indiziert werden. `indexFormalParameters()` erfasst die Parameter
+im PROC-Scope anhand der bereits vorhandenen Parameterknoten;
+`indexLoopControlVariable()` erfasst die FOR-Variable anhand ihres
+SourceValue im Schleifen-Scope. Die zurückgegebenen PROC-, TASK- und
+FOR-Symbole werden später vom Aufrufer dem vollständigen AST-Knoten in den
+vorhandenen Maps des SemanticAnalysisState zugeordnet. Dies geschieht im
+bisherigen Ablauf weiterhin unmittelbar. Die Operationen ändern kein
+Environment. Insbesondere macht die Indizierung allein kein Symbol im
+regulären sequentiellen Namenskontext sichtbar. Die Signaturauflösung bleibt
+Teil der regulären Semantik.
+
+Die Konfliktprüfung für DCL und FOR ist in `declarationConflictValidator.ts`
+zentralisiert. `checkDataDeclarationShadowing()` und
+`checkLoopControlVariable()` prüfen einen erfolgreich indizierten Namen gegen
+die aktuell vorhandenen äußeren Deklarationen. Ein erkannter Konflikt wird
+wie bisher in der zuständigen Rejection-Menge vermerkt. Wiederholte Prüfungen
+bereits abgelehnter Namen erzeugen keine zweite Diagnose. Ein bisher nicht
+erkannter Konflikt bleibt bis zur vollständigen Indizierung offen; die
+bisherigen globalen Prüfungen verwenden dieselben Einzeloperationen. Eine
+später gefundene nähere äußere Deklaration ändert eine bereits ausgegebene
+Konfliktdiagnose derzeit nicht. Die Behandlung frühzeitig ausgewerteter
+Deklarationen, die erst nachträglich als konfliktbehaftet erkannt werden,
+ist als vorläufige Recovery-Regel in Paket 05 beschrieben; insbesondere
+wird eine frühere Direktivenentscheidung nicht rückwirkend verändert. Formalparameter selbst werden
+weiterhin nicht dieser Shadowing-Regel unterworfen.
+
+Der reguläre Compiler verwendet weiterhin zunächst die vollständige
+Indizierung, danach DCL-Shadowing- und FOR-Prüfungen, Labelauflösung,
+Modulkonfiguration und reguläre semantische Analyse. Es gibt noch keinen
+frühen Durchlauf im produktiven Compiler. Die direkten Indizierungsoperationen für einzelne Deklarationsköpfe dürfen
+nicht erneut aufgerufen werden; bereits abgeschlossene Einzelknoten werden
+von `indexNode()` gemäß Paket 05 wiederverwendet.
+
+SPC wird aufgrund seiner Beziehungen zu späteren Definitionen wie bisher
+in der regulären Semantik behandelt und nicht pauschal in den bisherigen
+Deklarationsindex aufgenommen. Die frühzeitige Erfassung der SPC-Namen
+und der Behandlung von Labels (bisher nach der strukturellen Indizierung)
+bleibt vor der Integration des internen Präprozessors zu klären. Der
+SYSTEM-Index bleibt getrennt; die Erfassung des für DEFINE vor MODULE
+benötigten übergeordneten Scopes sowie die Sichtbarmachung der frühzeitig
+indizierten Namen erfolgen in späteren Arbeitspaketen. Es werden keine
+neuen Sprachregeln, AST-Knoten oder Scope-Arten eingeführt.
+
+Referenzimplementierungen:
+- `/src/server/semantic/declarationIndexer.ts`
+- `/src/server/semantic/declarationConflictValidator.ts`
+- `/src/server/semantic/scope.ts`
+- `/src/server/semantic/semanticAnalyzer.ts`
+- `/src/server/semantic/tests/declarationIndexer.test.ts`
+
+
+## Wiederverwendung vorgezogener semantischer Ergebnisse (Paket 05)
+
+Der `SemanticAnalyzer` bietet neben dem unveränderten `analyze(root,
+comments, options)` den Einstieg `analyzeWithState(root, state, comments)`.
+Dieser vervollständigt einen bereits vorhandenen `SemanticAnalysisState`.
+Er übernimmt dessen Analyseoptionen; der Zustand gehört zu genau einer
+Compilation und darf nur einmal in die abschließende Analyse eintreten.
+Der Aufrufer muss dieselben AST- und SourceValue-Instanzen verwenden; die
+frühzeitig erfassten Knoten und Informationen müssen zum finalen AST gehören.
+Der produktive Compiler verwendet weiterhin `analyze()` ohne frühen Durchlauf.
+
+### Strukturelle Indizierung
+
+`DeclarationIndexer.indexNode()` hält für abgeschlossene strukturelle
+Einzelknotenoperationen deren AST-Identität und umgebenden Scope in
+`state.indexedNodes` fest. Eine erneute Indizierung desselben Knotens im
+selben Scope übernimmt die vorhandenen Einträge und führt die Operation nicht
+nochmals aus. Die Kinder sind unabhängig davon zu traversieren. Bereits
+zugeordnete Scopes werden auch bei noch nicht indizierten Knoten übernommen;
+Scope-Identität und Elternbeziehung müssen übereinstimmen. Bei vorab
+indizierten Köpfen ordnet der Aufrufer zunächst den Scope und die Symbole
+wie in Paket 04 zu und vermerkt anschließend die abgeschlossene Indizierung
+mit `recordIndexedNode()`. Dieser Vermerk setzt die vollständige Ausführung
+aller betreffenden Kopfoperationen voraus, auch bei zurückgewiesenen Namen.
+Die einzelnen Kopfoperationen selbst werden nicht idempotent gemacht.
+
+### Deklarationssemantik und Environments
+
+`DeclarationAnalyzer.analyzeEarlyTypeDeclaration()` und
+`analyzeEarlyDclSentence()` verwenden die bestehenden fachlichen
+Analyseoperationen. Der vollständige DCL-Knoten muss zuvor indiziert sein;
+seine Sätze können jedoch einzeln früh ausgewertet oder zurückgestellt werden.
+Vor der frühen DCL-Verarbeitung wird die vorhandene unmittelbare
+Shadowing-Prüfung verwendet. Der Aufrufer wählt die geeigneten Deklarationen
+und gewährleistet alle Voraussetzungen (vollständige relevante Namens- und
+Scope-Informationen, korrekte Modulkonfiguration, keine noch benötigte
+Vorwärtsauflösung oder andere ausstehende Semantik). Die Auswahl und die
+Sicherstellung dieser Voraussetzungen sind nicht Bestandteil dieses Pakets.
+Die neuen Methoden dürfen nicht als allgemeine frühe Analyse beliebiger
+DCL-/TYPE-Konstrukte verstanden werden.
+
+`state.earlyDeclarations` hält ausschließlich den Scope und die geordneten
+Referenzen auf die in einer frühen Operation tatsächlich ins Environment
+eingeführten Symbole fest. Auch erfolglose Operationen ohne neu eingeführte
+Symbole erhalten einen Eintrag. Typdefinitionen, benannte Konstanten,
+Initialwerte, Symbolbindungen und Diagnosen verbleiben in ihren bereits
+vorhandenen fachlich zuständigen Maps bzw. der Diagnoseliste. Es gibt keine
+zweite Symboltabelle und keine Speicherung der vollständigen frühen
+Environment-Kette.
+
+Bei der regulären Traversierung wird das Environment wie bisher von Grund
+auf aufgebaut. An der Position einer bereits analysierten TYPE-Vereinbarung
+oder eines DCL-Satzes wird ausschließlich die dort dokumentierte
+Symboleinführung wiederholt; dabei werden dieselben Symbolobjekte verwendet.
+Die fachliche Auswertung, das Eintragen in `scope.symbols`, die Bindungen
+und die Erzeugung der Diagnosen werden nicht erneut durchgeführt. Dadurch
+werden früh ausgewertete Konstanten nicht schon aufgrund ihrer Existenz im
+Arbeitszustand vor ihrer Quelltextposition sichtbar. Noch nicht analysierte
+DCL-Sätze werden wie zuvor vollständig verarbeitet. Reihenfolge der
+Diagnosen und der internen Symbollisten kann im Zwei-Durchlauf-Fall von der
+bisherigen Reihenfolge abweichen; diese Listen bilden nicht die sequentielle
+Sichtbarkeit ab. Die Sichtbarkeit bleibt Aufgabe der Environments.
+
+Bereits vorhandene PROC-, TASK- und FOR-Indizierung wird übernommen. Die
+vollständige Prozedursignatur und Parametertypen werden weiterhin erst in der
+regulären Semantik bestimmt. Die bisherige Ersetzung der vorläufigen
+Symbolinstanzen bei PROC/Parametern bleibt bestehen. Bereits früh erzeugte
+Parameterbindungen (z.B. an einen als Konstante unzulässigen Wertparameter)
+werden analog zu PROC auf das endgültige Parametersymbol umgebunden.
+
+### Recovery bei erst spät erkanntem Shadowing
+
+Als vorläufige Recovery-Entscheidung bleiben die tatsächlich früh
+ermittelten Konstanten, Bindungen und ihre Sichtbarkeit bei einem erst in
+der vollständigen Indizierung erkannten Shadowing-Konflikt erhalten.
+Der Konflikt wird wie bisher diagnostiziert und der betroffene Name in der
+Ablehnungsmenge vermerkt. Die frühe Deklaration wird weder erneut ausgewertet
+noch rückwirkend aus dem Environment entfernt. Dies ist keine Anerkennung
+als sprachlich gültige Deklaration; die bereits auf ihr beruhenden
+Parserentscheidungen sollen aber konsistent nachvollziehbar bleiben.
+Die Regel gilt nur für bereits früh analysierte Deklarationen; die reguläre
+Semantik ohne frühen Durchlauf bleibt unverändert. Die Recovery-Regel ist
+vor der produktiven Parserintegration gemeinsam zu überprüfen.
+
+Die Paket-05-Tests simulieren einen ersten Durchlauf auf ausgewählten
+fertigen AST-Knoten und schließen die Compilation mit dem gleichen Zustand
+ab. Die Parseranbindung, die vollständige frühe Erfassung aller Namensarten
+(insbesondere SPC und Labels), die frühe Modulkonfiguration und die
+konkrete Auswahl zulässiger vorgezogener Operationen bleiben offen. Es
+werden noch keine internen Direktiven verarbeitet.
+
+Referenzimplementierungen:
+- `/src/server/semantic/semanticAnalyzer.ts`
+- `/src/server/semantic/semanticAnalysisState.ts`
+- `/src/server/semantic/declarationIndexer.ts`
+- `/src/server/semantic/declarationAnalyzer.ts`
+- `/src/server/semantic/tests/earlySemanticReuse.test.ts`
+
+
+## Koordination der selektiv vorgezogenen Semantik (Paket 06)
+
+`EarlySemanticPass` organisiert einen ersten, quelltextgeordneten Durchlauf
+auf demselben `SemanticAnalysisState`, den der `SemanticAnalyzer` danach
+mit `analyzeWithState()` vervollstaendigt. Die Klasse ist kein zweiter
+fachlicher Analyzer und kennt weder Parser noch Tokenstream. Sie traversiert
+keinen AST. Der Aufrufer meldet semantisch relevante Grammatikgrenzen,
+vollstaendige Einzelproduktionen und Scope-Wechsel. Der produktive
+Compilerablauf verwendet weiterhin `analyze()` ohne fruehen Durchlauf.
+
+### Scope-Lebenszyklus und Sichtbarkeit
+
+`enterModule`, `enterProcedure`, `enterTask`, `enterBlock` und
+`enterRepetition` erzeugen die Scope- und Environment-Strukturen mit den
+vorhandenen gemeinsamen Operationen. Die PROC-/TASK-Kopf-Indizierung und
+die Indizierung der Formalparameter bzw. FOR-Variablen erfolgen wie in
+Paket 04; die zugelassenen Kopf-Symbole werden zum korrekten Zeitpunkt im
+Environment sichtbar. Die regulaere Signatur- und Typaufloesung bleibt
+im zweiten Durchlauf. Unmittelbar erkennbare FOR-Konflikte werden durch
+den vorhandenen Validator behandelt. Ein IF oder CASE eroeffnet keinen
+zusaetzlichen Scope.
+
+`leaveScope(node)` ordnet den bereits vorhandenen Scope und seine
+Kopfsymbole dem fertiggestellten AST-Knoten zu und vermerkt die abgeschlossene
+strukturelle Indizierung (Paket 05). Das aeussere Environment wird wieder
+aktuell; die inneren Symbole bleiben im Arbeitszustand fuer den LSP erhalten.
+Kopf- und AST-Instanzen bzw. die betreffenden SourceValues muessen
+uebereinstimmen. `finish()` prueft, dass alle Scopes geschlossen sind.
+Alle Ereignisse muessen in Quelltextreihenfolge und mit denselben
+AST-/SourceValue-Instanzen erfolgen, die spaeter abgeschlossen werden.
+Ein inkonsistenter Aufruf ist ein Infrastrukturfehler, kein Sprachfehler.
+
+### Auswahl und semantische Voraussetzungen
+
+`processNode()` indiziert einzelne Nicht-Scope-Produktionen mit dem
+`DeclarationIndexer`. Vollstaendige DCL-Knoten werden indiziert, ihre Saetze
+werden in Quelltextreihenfolge einzeln ausgewaehlt. Der vorhandene
+Shadowing-Validator prueft auch zurueckgestellte DCL-Namen auf bereits
+bekannte Konflikte. Die Gesamtpruefung im zweiten Durchlauf bleibt erhalten.
+
+Vorgezogen werden zunaechst skalare TYPE-Vereinbarungen auf Modulebene
+und deren einfache Alias-Ketten sowie skalare DCL-Saetze mit INV und INIT,
+sofern alle fuer ihre Verarbeitung notwendigen Informationen zur Verfuegung
+stehen. Die Auswahl ist konservativ, keine zweite Implementierung der
+Sprachregeln fuer benannte Konstanten. Insbesondere koennen auch skalare
+FLOAT- und CHAR(n)-Initialisierungen analysiert werden; allein der
+`InitializationResolver` entscheidet ueber das Registrieren eines gueltigen
+benannten Konstantenwerts. Lokale TYPE-Vereinbarungen, Felder, komplexe
+Typen und die uebrige Deklarationssemantik bleiben zurueckgestellt.
+Die bestehende Semantik (einschliesslich ihrer noch offenen Sprachdetails
+wie LENGTH und FIXED-Wertebereichspruefung) bleibt unveraendert.
+
+Ein `IndexedDeclaration` fuer DCL enthaelt zusaetzlich die Referenz auf
+seinen syntaktischen DCL-Satz. Damit laesst sich ohne Erzeugung eines
+unvollstaendigen DataObjectSymbol feststellen, ob eine indizierte
+Vereinbarung ueberhaupt als benannte Konstante in Betracht kommt.
+Die eigentliche Bedeutung, Werte und Typen werden nicht im Index gespeichert.
+
+Vor der vorgezogenen Analyse wird ausschliesslich die Verfuegbarkeit der
+relevanten Namensinformationen geprueft: Referenzen in einfachen Typen,
+konstanten FIXED-Ausdruecken und identifierwertigen INIT-Elementen duerfen
+nicht versehentlich ueber noch nicht semantisch verarbeitete Vereinbarungen
+hinweg aufgeloest werden. Die Vorpruefung benutzt den bestehenden
+DeclarationIndex und die Environments. Sie erzeugt weder Diagnosen noch
+Bindings und wertet keine Ausdruecke aus. Namen spaeterer DCL-Saetze derselben
+Produktion werden dabei nicht als bereits vorhandene Voraussetzungen
+behandelt. Bereits abgeschlossene, auch fehlgeschlagene fruehe Auswertungen
+werden nicht als ausstehend betrachtet. Unbekannte Namen, fuer die keine
+zurueckgestellte relevante Vereinbarung existiert, werden weiterhin durch
+die gewoehnliche Semantik diagnostiziert. Die regulaeren Resolver bleiben
+fuer die tatsaechliche Aufloesung und Auswertung zustaendig.
+
+`lookupConstant()` ist eine noch diagnostikfreie Abfrage fuer die
+zukuenftige Direktivenverarbeitung. Sie verwendet die Konstantenkontext-
+Aufloesung aus Paket 01 und die vorhandene `namedConstantValues`-Map:
+
+- `constant`: das bestehende Symbol und sein tatsaechlicher Konstantenwert;
+- `not-constant`: kein Konstantenwert, auch wenn ein eindeutig nicht als
+  benannte Konstante infrage kommender Name bisher nur indiziert wurde;
+- `unknown`: kein sichtbares semantisches Symbol und keine relevante
+  ausstehende Vereinbarung;
+- `deferred`: eine fuer die Entscheidung benoetigte Information oder
+  eine noch nicht geklaerte Namenskonfliktentscheidung steht aus.
+
+`deferred` darf nicht als sprachlich bewiesenes FALSE interpretiert werden.
+Die konkrete Recovery fuer Direktiven sowie die Bindung der in ihnen
+enthaltenen SourceValues gehoeren zur spaeteren Direktivenimplementierung.
+Es entstehen keine Ersatz-Konstanten und keine allgemeinen unvollstaendigen
+DataObjectSymbols. Falls z.B. eine ansonsten geeignete INV-DCL auf eine
+nur indizierte gewoehnliche Variable verweist, wird der ganze Satz fuer die
+regulaere Analyse zurueckgestellt; so bleiben korrekte Diagnosen und
+Navigation erhalten. Diese Einschraenkung ist vor der produktiven
+Parserintegration besonders zu beachten.
+
+### SPC, Labels und SYSTEM
+
+SPC- und Labelnamen werden als vorlaeufige Namensreservierungen im
+vorhandenen `DeclarationIndex` erfasst. Eine Reservierung ist gerade kein
+akzeptierter Deklarationseintrag und erzeugt kein Symbol. SPC-/Definitions-
+Beziehungen und die abschliessende Label-/GOTO-Aufloesung bleiben unveraendert
+im zweiten Durchlauf. Labelnamen koennen bereits vor der vollstaendigen
+Produktion ueber `reserveLabels()` erfasst werden (z.B. vor BEGIN).
+Konkurriert ein solcher Name mit einem moeglichen Konstantennamen, wird
+keine ungesicherte fruehe Entscheidung getroffen. Reine SPC-/Labelnamen
+sind keine benannten Konstanten. Die Reservierungen werden von der regulaeren
+Indizierung und ihren Konfliktregeln nicht als akzeptierte Eintraege behandelt.
+Die genaue fruehe Konfliktbehandlung dieser Sonderfaelle ist noch offen;
+insbesondere wird die bisherige SPC-/Definitionsprioritaet nicht geaendert.
+SYSTEM-Objekte verbleiben in ihrem bisherigen eigenen SystemObjectIndex.
+
+### Modulsteuerung
+
+`resolveModuleHeaderControls()` wertet die vor MODULE befindlichen
+Steuerproduktionen aus, ohne den Modulrumpf oder MODEND zu benoetigen.
+Die bisherige Verarbeitung der Einstellungen (P, S/SC, MODE, SETLINE,
+MAXERR) ist unveraendert. Die resultierende `ModuleConfiguration` steht
+bereits beim Moduleintritt ueber `moduleConfigurationsByScope` zur
+Verfuegung, insbesondere die Zeitaufloesung fuer CLOCK und DURATION.
+Der Header-Ergebnisdatensatz wird beim Scope-Austritt dem fertigen Modul
+zugeordnet. Der zweite Durchlauf verwendet dasselbe Ergebnis und fuegt die
+Header-Diagnosen einmal in der regulaeren Diagnosephase hinzu. Die
+MODEND-DEBUG-Pruefung erfolgt weiterhin erst dann. Die Header-Identitaet
+wird bei der Uebernahme anhand der SourceValue-/AST-Identitaet geprueft.
+Der `SemanticContext` erstellt wie bisher seine eigene Ergebnissicht.
+
+### Noch offene Grenzen
+
+Die bisherige vorlaeufige Recovery-Regel fuer erst spaet erkannte
+Shadowing-Konflikte aus Paket 05 bleibt unveraendert. Die konkrete fruehe
+Semantik von SPC-/Labelkonflikten, die Behandlung noch nicht verfuegbarer
+Konstanten in Direktiven, der uebergeordnete Bereich fuer DEFINE vor MODULE,
+vordefinierte Compilerkonstanten, Parser-Synchronisation, Lookahead und
+interne Praeprozessordirektiven werden noch nicht implementiert.
+Die Paket-06-Tests simulieren die Ereignisse auf vorhandenen AST-Knoten;
+es gibt noch keine Anbindung an die produktive Parserpipeline.
+
+Referenzimplementierungen:
+- `/src/server/semantic/earlySemanticPass.ts`
+- `/src/server/semantic/declarationIndex.ts`
+- `/src/server/semantic/declarationAnalyzer.ts`
+- `/src/server/semantic/moduleControlResolver.ts`
+- `/src/server/semantic/semanticAnalysisState.ts`
+- `/src/server/semantic/semanticAnalyzer.ts`
+- `/src/server/semantic/tests/earlySemanticPass.test.ts`
+
+## Dev_0_5, Paket 07: Parser-Ereignisse und produktiver Zwei-Durchlauf-Ablauf
+
+### Verantwortlichkeiten und Ereignisschnittstelle
+
+`Validator.analyze()` erzeugt vor dem Parser einen `EarlySemanticPass` mit
+seinem compilationspezifischen `SemanticAnalysisState` und den bisherigen
+Analyseoptionen. Der Parser erhaelt optional `ParserSemanticEvents`, nicht
+den Arbeitszustand und keine Resolver. `EarlySemanticPass` erfuellt diese
+Schnittstelle strukturell. Die Parser-Schicht hat keine Laufzeitabhaengigkeit
+von der Semantik und liest keine semantischen Ergebnisse. Parser ohne
+Ereignisempfaenger (insbesondere isolierte Grammatiktests) bleiben moeglich.
+
+Die Ereignisse werden synchron an den verbindlich verarbeiteten
+Grammatikproduktionen ausgeloest, nicht bei der Tokenbeschaffung:
+
+- MODULE/SHELLMODULE: Eintritt nach dem Modulkopf, Austritt mit dem fertigen
+  Modul; die vorhergehenden Compilersteuerproduktionen werden in
+  Quelltextreihenfolge und mit denselben AST-Instanzen uebergeben.
+- PROC/TASK: Eintritt nach dem vollstaendigen oder wiederhergestellten Kopf,
+  vor `BodyParser`; Austritt mit dem fertiggestellten Deklarationsknoten.
+  Die Kopf-SourceValues (insbesondere TASK MAIN) werden nicht erneut erzeugt.
+- BEGIN und REPEAT: Eintritt vor dem Rumpf; bei REPEAT erst nach der
+  Verarbeitung des Schleifenkopfs. IF/CASE erzeugen keine neuen Scopes.
+- SYSTEM-Deklarationen, TYPE, DCL, SPC und FORMAT: Uebergabe nach Abschluss
+  der jeweiligen Produktion, sofern ihr Knoten im AST verbleibt. Es wird
+  nicht innerhalb eines DCL-Satzes oder Ausdrucks ein Ereignis ausgeloest.
+- Labels: Reservierung unmittelbar nach dem grammatisch erkannten Doppelpunkt,
+  noch vor der Verarbeitung der gelabelten Anweisung. Der endgueltige
+  LabeledStatementNode wird nicht erneut als Deklaration verarbeitet.
+
+Die Ereignisse werden auch bei der vorhandenen syntaktischen Recovery
+paarig geliefert. Fehlendes END/MODEND beendet den Scope mit dem
+wiederhergestellten AST-Knoten. Eine in IF/CASE unzulaessige, vom Parser
+verworfene Deklaration wird nicht an den fruehen Durchlauf gemeldet. Die
+Semantik entscheidet weiterhin selbst ueber die Auswahl und Zulassigkeit
+vorgezogener Operationen. Die bestehenden Grammatik- und AST-Strukturen
+werden nicht veraendert.
+
+`ModuleSettingNode` ist als gemeinsame syntaktische Typvereinigung im
+AST-Verzeichnis definiert. `moduleControlResolver.ts` exportiert den Typ
+weiterhin, sodass bisherige Importe gueltig bleiben. Die
+`TranslationUnitParser`-Liste der noch nicht einem Modul zugeordneten
+Einstellungen wird nach jedem Modul geleert, auch bei Parser-Recovery.
+Die spaetere Modulpruefung ueberprueft wie in Paket 06 deren Identitaet.
+
+### Lookahead und Synchronisation
+
+`LookaheadTokenStream` bleibt ein reiner Roh-Token-Puffer. `current()`,
+`peek()` und `next()` haben keine compilerinterne semantische Wirkung.
+Die Ereignisse werden an den Grammatikgrenzen ausgefuehrt und nicht von
+Token-Leseoperationen abhaengig gemacht. Das Vorabholen einer Folgeproduktion
+kann daher vor dem Abschluss der vorherigen Produktion stattfinden, ohne
+bereits semantische Operationen fuer die Folgeproduktion auszufuehren.
+Temporaere ParserContexts (z.B. fuer StatementExpressionParser) erhalten
+keinen Ereignisempfaenger. Die Tests holen absichtlich alle Roh-Tokens
+vor dem Parsen ab und pruefen danach die sichtbaren Konstanten an den
+realen Deklarationsereignissen.
+
+Paket 07 enthielt noch keine Direktiven-Barriere im Tokenstream. Die in
+Paket 08a.2b eingefuehrte Grenze ist im Abschnitt "Direktiven-Barriere"
+beschrieben. Fuer die weitere Direktivenverarbeitung muss festgelegt werden, wie interne Direktiven als noch nicht ausgefuehrte
+Syntax erkannt werden, wie die Steuerung an den erlaubten Grammatikgrenzen
+erfolgt und wie ein inaktiver oder neu eingebundener Textbereich behandelt
+wird. Insbesondere darf das Vorabholen einer internen Direktive nicht deren
+Auswertung ausloesen. Die vorhandene externe Preprozessor-Verarbeitung bleibt
+von dieser Anforderung fachlich getrennt und unveraendert.
+
+### Abschluss des zweiten Durchlaufs
+
+Der produktive Ablauf verwendet jetzt `early.finish()` und
+`SemanticAnalyzer.analyzeWithState()` fuer denselben AST und denselben
+Arbeitszustand. Compilerseitige Blockkommentare werden wie bisher fuer den
+Parameterindex uebergeben; externe Makros, Includes und Source-Mapping
+bleiben unveraendert. Die restliche Analyse (Symbolreferenzen, Compilersteuer-
+kommentare, Verwendungsanalyse, LSP und Worker-Transport) erhaelt weiterhin
+den regulaeren `SemanticContext` und wird nicht um eine zweite Ergebnissicht
+erweitert.
+
+Diagnosen koennen durch die fruehe Auswertung in einer anderen Reihenfolge
+entstehen. Die Reihenfolge zwischen unterschiedlichen Analysephasen wird
+nicht kuenstlich wiederhergestellt; Diagnoseinhalt, Code, Schwere und Ort
+sind fuer die Vergleiche massgeblich. Die vorlaeufige Recovery-Regel aus
+Paket 05 fuer erst spaet erkannte Shadowing-Konflikte ist jetzt auch im
+produktiven Ablauf wirksam. Sie muss vor der Direktivenintegration noch
+fachlich bestaetigt werden. Die uebrigen in Paket 06 beschriebenen offenen
+Konstanten-, SPC-/Label- und Konfigurationsfragen werden nicht durch die
+Parseranbindung geloest. Insbesondere ist noch keine Verarbeitung von
+DEFINE vor MODULE oder vordefinierten Compilerkonstanten vorhanden.
+
+Referenzimplementierungen:
+- `/src/server/parser/parserSemanticEvents.ts`
+- `/src/server/parser/parser.ts`
+- `/src/server/parser/parserContext.ts`
+- `/src/server/parser/module/translationUnitParser.ts`
+- `/src/server/parser/module/moduleParser.ts`
+- `/src/server/parser/problem/problemPartParser.ts`
+- `/src/server/parser/problem/statements/bodyParser.ts`
+- `/src/server/parser/lookaheadTokenStream.ts`
+- `/src/server/validation/validator.ts`
+- `/src/server/semantic/tests/parserEarlySemanticPass.test.ts`
+- `/src/server/validation/tests/externalPreprocessorPipeline.test.ts`
+- `/src/server/validation/tests/expandedParameterComments.test.ts`
+
+## Paket 08b: Uebergeordneter Scope und vordefinierte Compilerkonstanten
+
+Der semantische Zustand besitzt pro Compilation einen `ScopeKind.TranslationUnit`
+und ein initiales Environment, bereits vor MODULE. Die bisherigen ScopeKind-
+Ordinalwerte bleiben unveraendert. MODULE-Scopes sind Kinder dieses Scopes;
+der erste Durchlauf kehrt nach jedem Modul zum aeusseren Environment zurueck.
+`finish()` prueft, dass alle grammatischen Scopes geschlossen sind, nicht dass
+das Environment undefined ist. Reguläre Deklarationen sind weiterhin nur in
+ihren bisherigen Grammatikpositionen zulaessig. Mehrere Module in einer
+Uebersetzungseinheit bleiben ein Recovery-Fall; ihre lokalen Namen gelangen
+nicht in den TranslationUnit-Scope.
+
+Der zweite Durchlauf verwendet denselben TranslationUnit-Scope und dasselbe
+initiale Environment als Ausgangspunkt seiner Traversierung. Es gibt keinen
+zusaetzlichen Symbolindex. Die vor MODULE definierten Benutzerkonstanten
+werden erst in Paket 08c eingefuehrt; dabei muss die Sichtbarkeit im zweiten
+Durchlauf in Quelltextreihenfolge fortgeschrieben werden, nicht aus einem
+spaeteren Endzustand des ersten Durchlaufs.
+
+### Compilerfamilie
+
+Die Wahl des Compilerprogramms ist nicht die Wahl des Zielprozessors P=.
+RTOS-UH-Handbuch Abschnitt 5.1.1, S. 279, nennt P_68K und P_PPC als bereits
+vor einer Prozessorsteueranweisung benutzbare benannte Konstanten. Das
+PowerPC-Listing des HTTP-Servers bestaetigt P_PPC als vorhanden und P_68K
+als nicht vorhanden. Die Compilerfamilie wird deshalb vor dem Parser
+festgelegt; P= veraendert diese Namen nicht.
+
+`pearl.compilerFamily` ist eine resource-bezogene Einstellung (powerpc oder
+68k). Der produktive Validator verwendet mangels anderslautender Einstellung
+powerpc als Projektvoreinstellung, nicht als universellen RTOS-UH-Default.
+Die direkte semantische API akzeptiert `SemanticAnalysisOptions.compilerFamily`;
+ohne Angabe wird kein Compilerprofil angenommen (isolierte Analysen/Tests).
+
+`compilerConstants.ts` liefert genau den zur Familie passenden Namen.
+Die Symbole sind unveraenderliche DataObjectSymbols mit synthetischem
+SourceValue, ohne erfundene Deklarationsposition. Der bestehende
+DeclarationIndex, namedConstantValues und Environment sind die einzigen
+fachlichen Speicher. Die vorhandene DCL/FOR-Konfliktpruefung sieht auch den
+uebergeordneten Scope. Weitere Konfliktregeln (insbesondere DEFINE und
+andere Deklarationsarten) werden erst mit den entsprechenden Sprachregeln
+abgesichert. Es gibt keine getrennte Makrotabelle oder Compilerkonstanten-
+auflösung; der bestehende Worker-Transport bleibt verwendbar.
+
+**Vorlaeufige Annahme:** Der Zahlenwert 1 und FIXED(15) sind fuer diese
+Compilerkonstanten noch nicht empirisch bestaetigt. Die Existenz des Namens
+und seine typisierte Repräsentation sind voneinander zu unterscheiden.
+Gezielte Originalcompilerproben sollen Wert, Typ und Namenskonflikte klaeren.
+Die konkrete Implementierung ist bis dahin keine Zusicherung dieser Werte.
+
+Paket 08b verarbeitet weiterhin keine internen Direktiven. Die strikte
+Phasentrennung des externen Preprozessors bleibt unveraendert.
+
+
+### DEFINE-Syntax (Dev_0_5, Paket 08c.1)
+
+`#DEFINE` ist eine compilerinterne Konstantenvereinbarung, keine textuelle
+Makroersetzung und kein umgeschriebenes DCL. Sie erhält einen eigenen
+`DefineDeclarationNode` mit Keyword, Name, optionalem Gleichheitszeichen,
+Ausdruck und gegebenenfalls originalem Semikolon. Der Ausdruck ist ein
+`CompilerConstantExpressionNode` (xcompconstexpression) mit einem normalen
+`ConstantFixedExpressionNode` und optional einem Vergleichsoperator samt
+rechtem FIXED-Ausdruck. Die vorhandenen Term-, Faktor-, TailParser- und
+SourceValue-Strukturen bleiben unverändert. Nach RTOS-UH-Handbuch 5.2.1,
+S. 287, sind +, - und * sowie auf oberster Ebene genau ein Vergleich >, ==
+oder \= zulässig. Der Compiler-Ausdrucksparser verwendet die vorhandene
+FIXED-Arithmetikgrammatik und prüft anschließend deren zusätzliche
+Produktionen syntaktisch (kein //, REM, FIT oder TOFIXED); verschachtelte
+Vergleiche, weitere Vergleichsoperatoren und Resttokens werden nicht
+akzeptiert. Der Lexer erkennt \= als eigenes Operator-Token, ohne dessen
+Bedeutung in anderen Produktionen zu verändern. Explizite Literalpräzision
+(z. B. 20971520(31)) und die Form ohne Gleichheitszeichen bzw. Semikolon
+sind durch den HTTP-Server-Quelltext motiviert. EOF ist auch im Editor ein
+zulässiger Rahmenabschluss; ein direkt folgendes Direktiventoken ohne
+Semikolon oder Zeilenende wird als fehlender Trenner diagnostiziert.
+
+Die aus 08a.3 bekannte Rahmenbildung erfolgt in
+`ParserBase.readCompilerDirective()`. `CompilerDirectiveParser.process()`
+verarbeitet den Rahmen an den bisherigen expliziten Grammatikgrenzen.
+`DefineDirectiveParser` erhält eine isolierte ArrayTokenStream-Instanz mit
+nur den Argumenten und einem lokalen EOF an der Abschlussposition. Dieses
+EOF bezeichnet ausschließlich das Ende der endlichen Argumentliste; es
+verändert weder den Haupt-TokenStream noch dessen Barriere. Der Empfänger
+`ParserCompilerDirectives.processDirective()` erhält den ursprünglichen
+Rahmen und optional denselben gültigen DEFINE-Knoten, der in den AST
+aufgenommen wurde. Fehlerhafte DEFINE-Rahmen werden weiterhin übergeben,
+aber ohne einen Deklarationsknoten. Das Folge-Token wird vor der Übergabe
+nicht angefordert. Es entsteht keine zweite Lexikalisierung der Argumente.
+
+DEFINE-Knoten stehen in den normalen geordneten Kindlisten der umgebenden
+Produktion, auch vor MODULE, nach PROC/TASK und innerhalb von Anweisungslisten.
+Im ModuleNode ersetzt eine gemeinsame `headerChildren`-Liste die bisherige
+Shell-Kommando-Liste als primären Speicher; `shellCommands` ist ein daraus
+abgeleiteter lesender Zugriff. So bleibt die Reihenfolge von Shell-Kommandos
+und DEFINE erhalten. Die AST-Klassen und das Generator-Schema des expliziten
+Worker-Transports wurden ergänzt; die geänderte ModuleNode-Drahtrepräsentation
+führt zu AST-Graph-Version 2. Der SourceValue-Lookup und ein einfacher
+syntaktischer DocumentationProvider sind vorhanden.
+
+08c.1 führt ausdrücklich **keine** Konstanten ein, weder früh noch im zweiten
+Durchlauf. Die Einschränkungen der DEFINE-Platzierung, die tatsächliche
+Zahlenwert- und Präzisionssemantik, die Symboleinführung und die zeitliche
+Sichtbarkeit (insbesondere H03) folgen in 08c.2/08c.3. Es gibt noch keine
+Bedingungsauswertung; interne IF-Zweige sind bis 08d nicht selektiert.
+
+### 08c.2: Auswertung compilerinterner Konstantenausdrücke
+
+`CompilerConstantExpressionEvaluator` ergänzt den vorhandenen
+`ConstantFixedExpressionEvaluator` ausschließlich um die optionale oberste
+Vergleichsebene (`>`, `==`, `\=`). Die Operanden werden mit dem normalen
+Konstantenkontext und dessen Bindings ausgewertet. Das Resultat ist ein
+`EvaluatedCompilerConstant` mit regulärem `FixedConstantValue` und `FixedType`;
+Vergleiche liefern FIXED(15) mit 0 oder 1. Erfolgreiche Ausdrücke werden wie
+bisher in `constantFixedValues` erfasst. Es gibt keine neue Wertetabelle und
+keine Symboleinführung. Der Aufrufer liefert das aktuelle Environment sowie
+den SourceValue des Direktiven-Schlüsselwortes für etwaige Diagnosen.
+`SemanticAnalysisState.evaluateCompilerConstantExpression` ergänzt eine
+allgemeine Diagnose nur, wenn der Evaluator keinen spezifischen Fehler
+berichtet hat.
+
+Die Typwahl folgt UH 5.2.1 (FIXED(15) oder FIXED(31) nach Zahlenwert),
+mit den üblichen vorzeichenbehafteten Bereichen. Bis zur empirischen Klärung
+von Überläufen wird mit exakter bigint-Arithmetik gerechnet und ein außerhalb
+von FIXED(31) liegendes Endergebnis abgelehnt. Breite und Zwischenergebnisse
+werden nicht separat begrenzt; ein Vergleich kann daher auch bei großen
+Operanden ein kleines Ergebnis liefern. Dieses Verhalten ist eine explizite
+vorläufige Modellentscheidung, keine verifizierte UH-Überlaufsemantik.
+08c.2 stellt die Auswertung als API bereit, ruft sie aber noch nicht aus der
+produktiven Direktivenverarbeitung auf. Symboleinführung und zeitlich korrekte
+Wiederverwendung der Auswertung bleiben 08c.3 vorbehalten.
+Der Evaluator arbeitet ausschließlich mit dem übergebenen Environment. Die
+frühe Klassifikation mittels `EarlySemanticPass.lookupConstant` muss bei der
+Integration in 08c.3 berücksichtigen, dass bereits indexierte, aber noch nicht
+semantisch eingeführte Namen (z.B. gewöhnliche DCL-Variablen) nicht mit
+unbekannten Namen verwechselt werden dürfen. Diese Aufgabe gehört nicht in
+den arithmetischen Evaluator.
+
+### 08c.3: DEFINE-Symbole und zeitliche Sichtbarkeit
+
+Eine syntaktisch vollständige DEFINE-Vereinbarung ist eine abgeschlossene
+Grammatikproduktion. `CompilerDirectiveParser` meldet denselben AST-Knoten
+über `ParserSemanticEvents.processNode` unmittelbar nach seiner Aufnahme in
+die umgebende Kindliste, vor `ParserCompilerDirectives.processDirective` und
+vor der Beschaffung des Folge-Tokens. Der Direktivenempfänger muss DEFINE
+nicht nochmals auswerten. Der Validator benutzt bereits den EarlySemanticPass;
+ein gesonderter semantischer Präprozessor oder eine zweite Konstantentabelle
+sind nicht erforderlich.
+
+Der `DeclarationIndexer` übergibt die Vereinbarung an den vorhandenen
+`DeclarationAnalyzer`. Dieser prüft bereits belegte Namen im eigenen und
+in den zum Vereinbarungszeitpunkt relevanten äußeren Scopes. Bekannte
+SPC-/Label-Reservierungen verhindern konservativ die Verdrängung eines
+bereits aufgetretenen Namens; sie werden dadurch nicht zu regulären Symbolen.
+Die gemeinsame Reservierungsoperation wird auch bei alleiniger AST-Analyse
+verwendet. `IndexedDeclaration.defineDeclaration` ist ein Verweis auf die
+Syntax, kein weiterer Typ- oder Wertspeicher.
+
+Nach erfolgreicher Auswertung der Operanden entsteht ein reguläres,
+zuweisungsgeschütztes DataObjectSymbol mit FIXED-Typ und der Original-SourceValue
+als Definition. Der Analyzer bindet es, registriert den Wert in
+`namedConstantValues` und die wirksame Initialisierung in `initialValues`
+(ohne ein syntaktisches INIT-Attribut zu erfinden) und führt es in das
+aktuelle Environment ein. DEFINE vor MODULE verwendet den TranslationUnit-Scope.
+Die gewöhnlichen DCL-Reihenfolgeregeln werden nicht auf DEFINE übertragen.
+
+Wie bei früh analysiertem DCL und TYPE wird die Einführung in
+`earlyDeclarations` aufgezeichnet und im zweiten Durchlauf mit derselben
+Symbolinstanz an derselben AST-Position wiederholt. Auch ein fehlgeschlagenes
+DEFINE wird als abgeschlossene Operation (ohne Symboleinführung) erfasst.
+Ein nicht auswertbarer, bereits indexierter Operand wird nicht durch einen
+äußeren Wert oder eine künstliche Zahl ersetzt: bekannte Nichtkonstanten
+werden als solche diagnostiziert, noch nicht verfügbare Konstantenkandidaten
+mit `CompilerConstantUnavailable`. Es findet keine nachträgliche Auswertung
+statt; die noch unvollständige frühe Deklarationssemantik darf keine späteren
+Direktivenentscheidungen rückwirkend verändern. Bindings für solche vorzeitig
+abgebrochenen Auswertungen sind noch nicht vollständig.
+
+H03 belegt, dass eine spätere äußere DEFINE-Vereinbarung eine früher gültige
+lokale DCL-Vereinbarung nicht rückwirkend ungültig macht. Die gemeinsame
+DCL-/FOR-Konfliktprüfung ignoriert deshalb spätere äußere DEFINE-Einträge;
+frühere äußere DEFINE-Einträge bleiben Konflikte. Der Vergleich benutzt
+lexikalische Positionen im gemeinsamen Compilerquelltext, nicht die physischen
+Positionen von Makro-/Include-Ursprüngen. Für synthetische Namen ohne Position
+bleibt die konservative Konfliktprüfung erhalten. Für interne Includes ist
+bei 08e ein gemeinsamer, stabiler lexikalischer Ordnungsraum sicherzustellen.
+Die übrigen DCL-/FOR-Regeln bleiben unverändert. Spezielle Konfliktregeln
+für SPC, Sprungmarken, weitere DEFINE-Platzierungen und die Behandlung einer
+späteren Neudefinition nach einem fehlerhaften DEFINE sind noch nicht
+vollständig empirisch gesichert. Die fehlerhafte Vereinbarung belegt in diesem
+Zwischenstand ihren erfolgreich indexierten Namen, ohne eine Konstante zu
+erzeugen. Die provisorischen Compilerfamilienwerte und die Überlaufannahmen
+von 08b/08c.2 bleiben unverändert.
+
+Der AST-only-Einstieg des SemanticAnalyzer wertet DEFINE-Knoten, die nicht
+bereits früh verarbeitet wurden, an ihrer regulären AST-Position aus. Nur der
+parsergesteuerte Ablauf ist für die spätere Auswahl von IF-Zweigen geeignet.
+Interne IF-Direktiven werden noch nicht ausgewertet; Nutzung und Diagnosen
+innerhalb später inaktiver Zweige sind bis 08d nur Zwischenstandsverhalten.
+
+### 08d.1: Syntax und Auswertung interner Bedingungen
+
+UH 5.2.3 verwendet `#IF xcompconstexpression`, `#IFDEF identifier`
+und `#IFUDEF identifier`. Der `CompilerConditionParser` verarbeitet einen
+bereits abgegrenzten `CompilerDirectiveSyntax`-Rahmen. Die gemeinsame
+`createCompilerDirectiveArgumentContext`-Operation wird auch vom DEFINE-Parser
+benutzt; der lokale EOF beendet nur die Argumentliste. Keine erneute
+Lexikalisierung und kein Zugriff auf den Haupt-TokenStream. Semikolon und
+Zeilenende (auch in HTTPSERV.P belegt) sowie EOF sind akzeptierte Abschlüsse;
+eine unmittelbar anschließende Direktive ohne Trennzeichen ist ein Syntaxfehler.
+Die Existenzvarianten erwarten genau einen Bezeichner. Die IF-Variante verwendet
+unverändert den `CompilerConstantExpressionParser` aus 08c.1.
+
+Die `CompilerConditionSyntax` ist eine separate Direktiven-Syntax, kein
+Deklarations- oder Anweisungsknoten im wirksamen PEARL-AST. Nur ihr IF-Ausdruck
+verwendet die vorhandenen Ausdrucksknoten. Der spätere bedingte Block soll
+Bedingungssyntax, Direktivenrahmen und Auswertung aufnehmen; LSP-Indexierung,
+Quelltext-Lookup und die Übertragung dieser Blockinformationen folgen später.
+Der vorhandene semantische Graphtransport kann bereits Ausdruckswerte und
+Bindings auch für solche separaten Ausdrücke transportieren; der AST-Root
+wird dadurch nicht erweitert. Die gewöhnliche AST-basierte Referenz- und
+Verwendungsanalyse erfasst diese Direktivenverwendungen noch nicht vollständig.
+
+`CompilerConditionEvaluator` arbeitet ausschließlich mit dem aktuellen
+`EarlySemanticPass`. IF verwendet `evaluateCompilerConditionExpression`;
+diese Operation nutzt dieselbe Bereitschaftsprüfung wie DEFINE (ohne eine
+neu eingeführte eigene Deklaration auszuschließen) und anschließend den
+vorhandenen `CompilerConstantExpressionEvaluator`. Jeder darstellbare
+Ganzzahlwert ungleich 0, auch ein negativer, bedeutet wahr. Die bestehenden
+vorläufigen Überlaufregeln bleiben unverändert. IFDEF/IFUDEF fragen die
+Klassifikation `lookupConstant` ab, nicht den FIXED-Evaluator und nicht nur
+die Belegung eines Namens: alle nach den bisherigen UH-Proben anerkannten
+benannten Konstanten zählen, auch BIT, CHAR(1), CLOCK und DURATION sowie
+Konstanten mit Wert 0. Unbekannte Namen und bekannte Nichtkonstanten sind
+bei Existenztests reguläre negative Ergebnisse, keine Fehler. IFUDEF negiert
+nur ein bestimmtes Existenzresultat. Noch nicht auswertbare Konstantenkandidaten
+(`deferred`) erzeugen für beide Existenzvarianten `CompilerConstantUnavailable`.
+Erfolgreich gefundene Konstanten werden an den originalen SourceValue gebunden.
+Es gibt keinen eigenen Konstanten- oder Namensspeicher.
+
+Der Resulttyp `CompilerConditionResult` unterscheidet `evaluated` (active true
+oder false) von `error` (active true als konservative, deterministische
+Editor-Recovery). Ein Fehler ist ausdrücklich keine erfolgreich ausgewertete
+Bedingung und wird nicht in einen künstlichen Zahlenwert umgewandelt. Syntaxfehler
+werden vom Direktivenparser diagnostiziert; semantische Fehler von der frühen
+Semantik. Keine spätere Neuauswertung der Bedingung im zweiten Durchlauf.
+
+08d.1 stellt Parser und Evaluator als getrennte Komponenten bereit. Der
+Integrationstest verwendet den bereits vorhandenen ParserCompilerDirectives-
+Empfänger; die produktive Validator-Pipeline bleibt noch unverändert. Aufruf
+und Speicherung des Resultats durch den späteren internen Präprozessor,
+ELSE/FIN und Verschachtelung folgen in 08d.2. Erst 08d.3 steuert die weitere
+Tokenbeschaffung und überspringt inaktive Bereiche. Der Evaluator darf künftig
+nicht für Bedingungen in bereits inaktiven äußeren Zweigen aufgerufen werden.
+
+### 08d.2: Interner ConditionalStack und Direktivenstruktur
+
+Der `ConditionalStack` ist bereits unabhängig von Makros und Syntax. Seine
+allgemeine Operation `enterIf(condition)` übernimmt einen bereits ermittelten
+Wahrheitswert; `enterIfdef` und `enterIfndef` delegieren unverändert an diese
+Operation. Externer und interner Präprozessor besitzen getrennte Instanzen.
+Die externen `PreprocessorConditionalBlock`-Klassen bleiben makrospezifisch
+und werden nicht für compilerinterne Bedingungen umgedeutet.
+
+Der neue `InternalPreprocessor` implementiert `ParserCompilerDirectives`.
+Er verwaltet die bedingte Compilation einer Übersetzungseinheit unabhängig
+von den grammatischen Scopes. Er verwendet den vorhandenen
+`CompilerConditionParser` und `CompilerConditionEvaluator` nur dann, wenn
+der umgebende Zweig aktiv ist. Andernfalls wird nur eine strukturelle
+Verschachtelungsebene eröffnet; das Ergebnis ist `skipped`, nicht `evaluated`
+oder `error`. Auch bei ELSE kann ein inaktiver äußerer Zweig nicht aktiviert
+werden. Syntax und Semantik einer übersprungenen Bedingung werden nicht
+ausgewertet. Das schließt die Lexikalisierung ihrer Argumente in diesem
+Zwischenstand noch nicht aus.
+
+`CompilerConditionalBlock` enthält die ursprünglichen Direktivenrahmen
+(IF/IFDEF/IFUDEF, optional ELSE und FIN), die Grammatikposition der Eröffnung,
+die gegebenenfalls geparste Bedingung, deren Ergebnis und die Aktivität des
+äußeren Zweigs zum Zeitpunkt der Eröffnung. Die SourceValues und Token-
+Locations bleiben erhalten. `result.active` bezeichnet die Auswahl des
+Erstzweigs; die effektive Aktivität setzt zusätzlich `parentActive` voraus.
+Die abgeschlossenen Blöcke stehen in Abschlussreihenfolge zur Verfügung;
+sie sind keine Kinder des regulären AST. Der Empfänger verwendet keine
+zusätzliche Konstantentabelle. Die Transport-/Lookup-/Folding-Anbindung
+für die Blockstruktur folgt mit der LSP-Integration.
+
+ELSE schaltet höchstens einmal um; ein zweites ELSE oder eine nicht
+zugeordnete ELSE-/FIN-Direktive wird diagnostiziert, ohne den Stack zu
+verändern. Ein FIN schließt genau eine Ebene. Bei erreichbaren Blöcken
+werden unerwartete ELSE-/FIN-Argumente und ein fehlender Trenner vor der
+nächsten Direktive diagnostiziert; die strukturelle Umschaltung bzw. der
+Abschluss wird trotzdem durchgeführt. Kommentare sind keine Argumente.
+Diese Behandlung fehlerhafter Direktiven ist eine deterministische
+Editor-Recovery, keine empirisch gesicherte UH-Fehlerbehandlung.
+`finish()` schließt am Ende der Übersetzungseinheit verbliebene Ebenen
+von innen nach außen mit einer Diagnose je fehlendem FIN, ohne eine
+FIN-Position zu erfinden. Grammatische Scope-Wechsel schließen keine
+Conditional-Blöcke. Spezielle Grenzen interner INCLUDEs werden erst in 08e
+festgelegt.
+
+08d.2 stellt den Empfänger und seine Zustandsübergänge bereit und testet
+ihn über die vorhandene Parser-Schnittstelle, bindet ihn aber noch nicht
+in den Validator ein. `isActive()` ist die Zustandsabfrage für die folgende
+Quelltextsteuerung. Insbesondere wäre es zu spät, ein inaktives DEFINE erst
+in `processDirective` zu unterdrücken: der Parser hat dessen Syntax und
+semantisches Ereignis bereits verarbeitet. 08d.3 muss daher inaktive
+Quelltextabschnitte vor regulärer Grammatik- und Semantikverarbeitung
+abfangen und lediglich strukturelle Direktiven an den Empfänger übergeben.
+Lexer-Diagnosen und Kommentare in solchen Abschnitten, die genaue
+Zeilenanfangsregel für Direktiven und der Überspringmodus sind weiterhin
+Aufgaben der Quelltextsteuerung. Die vollständige externe Phase bleibt
+unverändert und unabhängig von internen Entscheidungen.
+
+### 08d.3: Bedarfsgesteuerte Auswahl aktiver Compilerzweige
+
+Der produktive Validator erzeugt den `InternalPreprocessor` mit demselben
+`EarlySemanticPass`, den er dem Parser übergibt. `LexerTokenStream` erhält
+eine optionale, rein lesende Aktivitätsabfrage (`isActive()`). Bei jedem
+neuen Token wählt er zwischen `Lexer.nextToken()` und
+`Lexer.nextInactiveToken()`. Bereits erzeugte Tokens behalten ihre Identität;
+`next()` konsumiert weiterhin ohne Vorab-Beschaffung des Nachfolgers.
+Der Lexer kennt weder den ConditionalStack noch Symbole oder Semantik.
+Nur der Parser dispatcht Direktiven an expliziten Grammatikgrenzen. Der
+Lookahead darf auch im inaktiven Modus bis zum nächsten strukturellen
+Direktiventoken, niemals darüber hinaus lesen. Der begrenzte Direktivenrahmen
+wird vollständig konsumiert, bevor der Empfänger die Aktivität ändert.
+
+Der inaktive Modus arbeitet auf dem unveränderten Compilerquelltext, ohne
+normale PEARL-Tokens oder Lexerdiagnosen zu erzeugen. Er sucht ausschließlich
+`#IF`, `#IFDEF`, `#IFUDEF`, `#ELSE` und `#FIN` am Zeilenanfang (optionale
+Einrückung aus Leerzeichen/Tabulatoren). Andere Direktiven, insbesondere
+DEFINE und INCLUDE, sind in diesem Modus gewöhnlicher übersprungener Text.
+Ein erkanntes strukturelles Schlüsselwort ist weiterhin ein echtes
+`CompilerDirective`-Token. Die Argumente werden als opake
+`InactiveDirectiveText`-Tokens (bzw. einzeilige Kommentare) übergeben;
+Semikolon, Zeilenende und EOF begrenzen den Rahmen. Die inneren Bedingungen
+werden nicht geparst und nicht ausgewertet. Für ELSE/FIN bleibt die
+strukturelle Fehlerbehandlung erhalten. Auf einer wieder aktiven Zeile
+wird unmittelbar hinter dem verbrauchten Abschluss weitergelesen; ein
+Semikolon kann daher vor normalem PEARL-Text auf derselben Zeile stehen.
+Der nächste Token wird ausschließlich unter der aktualisierten Aktivität
+beschafft. Echte EOF-Recovery erfolgt über `InternalPreprocessor.finish()`
+nach dem Parsen der gesamten Übersetzungseinheit.
+
+Der zeilenorientierte Scan ist bezüglich Kommentar-/Literalgrenzen eine
+vorläufige Modellentscheidung: auch nach einem nicht geschlossenen
+Blockkommentar im inaktiven Text bleiben strukturelle Direktiven auf
+folgenden Zeilen erreichbar. Eine direktivenähnliche Zeile in einem
+mehrzeiligen Blockkommentar wird derzeit ebenfalls erkannt. Das Verhalten
+des Originalcompilers in solchen Fällen ist noch empirisch zu überprüfen;
+die vollständige Direktivenpositionsprüfung im aktiven Code ist ebenfalls
+nicht Teil dieses Pakets. Inaktive Kommentare werden nicht in die
+Compilerkommentarsammlung aufgenommen; Source-Spans bleiben unverändert.
+Die erste Lexikalisierung und externe Präprozessorphase bleiben vollständig
+und unabhängig. Insbesondere werden ihre Diagnosen nicht rückwirkend
+unterdrückt; bei syntaktisch ungültigem inaktivem Text können daher noch
+Diagnosen der ersten Phase auftreten. Eine spätere Änderung müsste sauber
+zwischen externen Tool-Diagnosen und vorläufigen PEARL-Lexerdiagnosen
+unterscheiden, ohne die Phasen zu vermischen.
+
+Der reguläre AST enthält nur die aktiven Deklarationen und Anweisungen,
+weshalb auch der zweite semantische Durchlauf keine inaktiven Symbole
+aufbauen kann. Der Validator schließt die internen Conditional-Blöcke ab;
+ihre Übernahme in Analysis und den Worker-Transport sowie LSP-Regionen,
+Hover, Folding und vollständige Referenz-/Verwendungsanalyse der
+Bedingungsoperanden bleiben Aufgaben der späteren LSP-Integration.
+Die produktive Einbindung interner INCLUDEs (siehe 08e) und schaltbare
+Kommentare sind weiterhin offen.
+
+### OPERATOR declarations (Dev_0_5, package 08e.6e)
+
+PEARL90 report 6.2 defines OPERATOR with one or two named operands, a
+RETURNS type, and a procedure body. RTOS-UH's HTTP server uses repeated
+symbolic overloads with INV/IDENT formal parameters. The PROBLEM parser now
+recognizes this production and commits a distinct `OperatorDeclarationNode`.
+It preserves the keyword, operator spelling, formal parameter groups, result
+and END SourceValues, AST children, lookup and folding. A malformed header is
+handled by bounded grammar recovery, not a search for the first END token.
+
+The `FormalParameterListParser` tail operation is shared with PROC. Both use
+`BodyParser`, not a duplicate implementation of statements or declarations.
+The existing formal parameter grammar and type resolver (including INV and
+IDENT) are reused. The first implementation accepts the symbolic names listed
+in PEARL90 6.2 and ordinary identifier names. Custom precedence declarations,
+new operator names in expressions, full operator-specific restrictions and
+RTOS-UH dialect variants have not yet been implemented or verified.
+
+`ScopeKind.Operator` is a distinct executable scope. Early semantic events
+open it before the body, index/introduce formal parameters using the same
+mechanism as PROC, and associate the final node on exit. The AST-only semantic
+entry point indexes it equivalently. Labels belong to the operator's executable
+scope, and local constants do not escape it. Both PROC and OPERATOR resolve
+formal parameter types in the enclosing environment and use the same callable
+body analysis (including RETURN). No artificial ProcedureSymbol, ordinary name
+binding or overload entry is introduced for the operator name. Multiple
+OPERATOR declarations of the same spelling therefore have separate scopes;
+signature uniqueness and overload resolution remain future semantic work.
+Expression analysis still uses the existing built-in rules and can report
+operand-type errors for legitimate overloaded uses. Module declaration-order
+validation retains its existing PROC/TASK rule; operator-specific placement
+restrictions remain unverified (the language report example allows a DCL after
+an operator).
+
+The explicit AST graph transport schema is regenerated (version 3). The
+semantic graph does not require an additional symbol kind. This change is
+independent of internal INCLUDE syntax; integration tests cover a declaration
+inside an internal include followed by a shell procedure with +G. The shell
+validator and compiler-control analyzer are unchanged: they can now see the
+actual following PROC nodes rather than reporting consequences of the earlier
+unsupported PROBLEM production recovery.

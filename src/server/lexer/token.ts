@@ -40,19 +40,8 @@ export enum TokenKind {
   Operator,
 
   /**
-   * Präprozessor- oder Compilerdirektive.
-   *
-   * Lexikalische Form:
-   *   #<kleinbuchstaben>
-   *   #<GROSSBUCHSTABEN>
-   *
-   * Beispiele:
-   *   #define
-   *   #ifdef
-   *   #DEFINE
-   *   #IF
-   *
-   * Die semantische Auswertung erfolgt erst im Präprozessor.
+   * Externe Präprozessordirektive (#define, #ifdef, ...).
+   * Lexikalische Form: '#' gefolgt von Kleinbuchstaben.
    */
   PreprocessorDirective,
 
@@ -66,7 +55,21 @@ export enum TokenKind {
    * Ungültige Direktive nach '#', z. B. gemischte Groß-/Kleinschreibung
    * (#Define) oder eine andere ungültige Schreibweise.
    */
-  InvalidDirective
+  InvalidDirective,
+
+  /**
+   * Compilerinterne Direktive (#DEFINE, #IF, ...).
+   * Lexikalische Form: '#' gefolgt von Großbuchstaben.
+   * Die Erkennung ist unabhängig von der Unterstützung der Direktive.
+   */
+  CompilerDirective,
+
+  /** Opaque argument text of a structural directive in an inactive branch.
+   * Never interpreted as ordinary PEARL syntax. */
+  InactiveDirectiveText,
+
+  /** Complete remainder of a compiler INCLUDE line, including its line ending. */
+  CompilerIncludeLine
 }
 
 export interface Token {
@@ -99,4 +102,14 @@ export interface CommentToken extends Token {
 
 export function isCommentToken(token: Token): token is CommentToken {
     return token.kind === TokenKind.Comment;
+}
+
+/** PEARL90 replacement symbols have the same syntactic meaning as brackets.
+ * The token text and its location always retain the original spelling. */
+export function canonicalOperator(text: string): string {
+    switch (text) {
+        case '(/': return '[';
+        case '/)': return ']';
+        default: return text;
+    }
 }

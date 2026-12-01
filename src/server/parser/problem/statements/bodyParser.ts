@@ -7,6 +7,8 @@ import { DeclarationListParser } from "./declarationListParser";
 import { StatementParser } from "./statementParser";
 
 /** Common declaration-prefix / statement-sequence grammar, without its delimiters. */
+import { CompilerDirectiveParser } from "../../preproc/compilerDirectiveParser";
+
 export class BodyParser extends ParserBase {
 
     override parse(): AstNode | undefined {
@@ -25,6 +27,7 @@ export class BodyParser extends ParserBase {
     private readStatements(terminators: readonly string[], allowDeclarations: boolean): AstNode[] {
         const nodes: AstNode[] = [];
         const declarations = new DeclarationListParser(this.context);
+        const directives = new CompilerDirectiveParser(this.context);
         let statementsStarted = false;
 
         while (!this.eof()) {
@@ -32,6 +35,8 @@ export class BodyParser extends ParserBase {
             if (this.eof() || this.isKeyword(terminators)) {
                 break;
             }
+
+            if (directives.process(allowDeclarations ? 'body' : 'statement-list', definition => nodes.push(definition))) continue;
 
             // An empty statement in the declaration prefix does not start the
             // executable section. UH-PEARL accepts this, but warn about the
@@ -57,8 +62,10 @@ export class BodyParser extends ParserBase {
 
                 const declaration = declarations.parse();
                 // Invalid branch declarations must not enter the semantic declaration index.
+                // Notify only for declarations which actually remain in the AST.
                 if (declaration && allowDeclarations) {
                     nodes.push(declaration);
+                    this.context.semanticEvents?.processNode(declaration);
                 }
                 continue;
             }

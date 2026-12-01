@@ -21,21 +21,25 @@ import {
 } from './semanticDiagnostic';
 import type { SemanticDiagnostic } from './semanticDiagnostic';
 
-type SettingNode = CompilerModeNode | ProcessorSettingNode | ModuleSizeSettingNode
-    | SetLineSettingNode | MaxErrorSettingNode;
+import type { ModuleSettingNode } from '../ast/module/moduleSettingNode';
+export type { ModuleSettingNode } from '../ast/module/moduleSettingNode';
 
 export interface ResolvedModuleControls {
     readonly configurations: ReadonlyMap<ModuleNode, ModuleConfiguration>;
     readonly diagnostics: readonly SemanticDiagnostic[];
 }
 
-/**
- * Resolve module-global settings after parsing. No code generation takes place.
- * The AST keeps the literal spelling; only this phase interprets hex values,
- * processor names and FPU register limits.
- */
-export function resolveModuleControls(root: AstNode): ResolvedModuleControls {
-    const configurations = new Map<ModuleNode, ModuleConfiguration>();
+export interface ResolvedModuleHeaderControls {
+    readonly keyword: SourceValue<string>;
+    readonly settings: readonly ModuleSettingNode[];
+    readonly configuration: ModuleConfiguration;
+    readonly diagnostics: readonly SemanticDiagnostic[];
+}
+
+/** Resolve the settings before MODULE without requiring its body or MODEND. */
+export function resolveModuleHeaderControls(
+    moduleKeyword: SourceValue<string>, pending: readonly ModuleSettingNode[]
+): ResolvedModuleHeaderControls {
     const diagnostics: SemanticDiagnostic[] = [];
 
     function report(
@@ -152,7 +156,7 @@ export function resolveModuleControls(root: AstNode): ResolvedModuleControls {
         return { firstLine, moduleId };
     }
 
-    function resolve(module: ModuleNode, pending: readonly SettingNode[]): void {
+    function resolve(): ModuleConfiguration {
         const modes: SourceValue<string>[] = [];
         let processor: ProcessorConfiguration | undefined;
         let moduleSize: ModuleSizeConfiguration | undefined;
@@ -211,7 +215,7 @@ export function resolveModuleControls(root: AstNode): ResolvedModuleControls {
         }
 
         if (!seen.has(AstKind[AstKind.ProcessorSetting])) {
-            report(module.keyword, Code.MissingProcessorSetting,
+            report(moduleKeyword, Code.MissingProcessorSetting,
                 'Keine Prozessorsteueranweisung P=...; angegeben. RTOS-UH verwendet ' +
                 'eine vom Compiler beziehungsweise Entwicklungsrechner abhängige ' +
                 'Voreinstellung. Für einen eindeutig festgelegten Zielprozessor ' +
@@ -219,7 +223,7 @@ export function resolveModuleControls(root: AstNode): ResolvedModuleControls {
         }
 
         if (!seen.has('S/SC')) {
-            report(module.keyword, Code.MissingScModuleSize,
+            report(moduleKeyword, Code.MissingScModuleSize,
                 'Es ist weder S=...; noch SC=...; angegeben. Verwende SC=...; '
                 + 'vor MODULE, damit der Modulspeicher beim Laden initialisiert wird '
                 + 'und keine veralteten 17er-Scheiben sichtbar werden.', Severity.Warning);
@@ -231,6 +235,29 @@ export function resolveModuleControls(root: AstNode): ResolvedModuleControls {
             ...(setLine !== undefined ? { setLine } : {}),
             ...(maxErrors !== undefined ? { maxErrors } : {})
         });
+        return configuration;
+    }
+
+    return { keyword: moduleKeyword, settings: [...pending], configuration: resolve(), diagnostics };
+}
+
+/** Resolve module-global settings and validate the module ending after parsing. */
+export function resolveModuleControls(
+    root: AstNode, earlyHeaders: ReadonlyMap<ModuleNode, ResolvedModuleHeaderControls> = new Map()
+): ResolvedModuleControls {
+    const configurations = new Map<ModuleNode, ModuleConfiguration>();
+    const diagnostics: SemanticDiagnostic[] = [];
+    function report(source: SourceValue<string> | undefined, code: Code, message: string): void {
+        if (source?.location) diagnostics.push({ code, severity: Severity.Error, location: source.location, message });
+    }
+    function resolve(module: ModuleNode, pending: readonly ModuleSettingNode[]): void {
+        const early = earlyHeaders.get(module);
+        if (early && (early.keyword !== module.keyword || early.settings.length !== pending.length
+            || early.settings.some((setting, index) => setting !== pending[index]))) {
+            throw new Error('Early module controls do not match the final AST.');
+        }
+        const { configuration, diagnostics: headerDiagnostics } = early ?? resolveModuleHeaderControls(module.keyword, pending);
+        diagnostics.push(...headerDiagnostics);
         configurations.set(module, configuration);
         if (configuration.debugInformation && !module.debugKeyword) {
             report(module.modendKeyword, Code.MissingModendDebug,
@@ -244,14 +271,14 @@ export function resolveModuleControls(root: AstNode): ResolvedModuleControls {
     if (root.kind === AstKind.Module) {
         resolve(root as ModuleNode, []);
     } else if (root.kind === AstKind.TranslationUnit) {
-        const pending: SettingNode[] = [];
+        const pending: ModuleSettingNode[] = [];
         for (const child of root.getChildren()) {
             if (child.kind === AstKind.Module) {
                 resolve(child as ModuleNode, pending);
                 pending.length = 0;
             } else if ([AstKind.CompilerMode, AstKind.ProcessorSetting, AstKind.ModuleSizeSetting,
                 AstKind.SetLineSetting, AstKind.MaxErrorSetting].includes(child.kind)) {
-                pending.push(child as SettingNode);
+                pending.push(child as ModuleSettingNode);
             }
         }
         for (const unused of pending) {

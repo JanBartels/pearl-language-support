@@ -32,6 +32,42 @@ export interface ObjectExpressionInfo {
     readonly assignmentProtected: boolean | undefined;
 }
 
+/** Stable literal storage is addressable for a REF transfer, but is not an
+ * ordinary data object (in particular, not an IDENT or assignment target).
+ */
+export type ReferenceTransferSourceInfo = ObjectExpressionInfo | {
+    readonly category: 'literal-storage';
+    readonly assignmentProtected: true;
+};
+
+/** Recognize a literal, not a computed CHAR value (including constant CAT).
+ * Parentheses do not change the storage category of the enclosed expression.
+ * The caller must additionally establish its semantic CHARACTER type.
+ */
+export function isCharacterLiteralExpression(expression: ExpressionNode): boolean {
+    let value: ExpressionNode | undefined = expression;
+    while (value?.kind === AstKind.ParenthesizedExpression) {
+        value = (value as ParenthesizedExpressionNode).expression;
+    }
+    return value instanceof LiteralExpressionNode
+        && /^'(?:[^']|'')*'$/.test(value.literal.value);
+}
+
+/** Assignment and RETURN use the strict, provisional UH literal-storage rule.
+ * Keep the ordinary object classifier and the legacy REF parameter policy
+ * separate: an addressable literal is never a reference variable.
+ */
+export function classifyReferenceTransferSourceInfo(
+    expression: ExpressionNode,
+    environment: Environment,
+    resolveType: (type: SemanticType) => SemanticType | undefined
+): ReferenceTransferSourceInfo {
+    if (isCharacterLiteralExpression(expression)) {
+        return { category: 'literal-storage', assignmentProtected: true };
+    }
+    return classifyObjectExpressionInfo(expression, environment, resolveType);
+}
+
 export function classifyObjectExpression(
     expression: ExpressionNode,
     environment: Environment,

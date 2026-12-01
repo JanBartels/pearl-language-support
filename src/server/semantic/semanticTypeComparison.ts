@@ -3,6 +3,7 @@
 
 import { SemanticTypeKind } from './semanticType';
 import type { ProcedureType, SemanticType } from './semanticType';
+import type { ReferenceTransferSourceInfo } from './expressionObject';
 
 /**
  * Effective default lengths in RTOS-UH/PEARL 90 (manual section 5.1).
@@ -243,18 +244,19 @@ export function isTypeAssignable(
 
 /**
  * A reference-valued result or value parameter can receive either a reference
- * value or the address of an object. Unlike a value transfer, it must never
+ * value or an address of an object or protected character literal storage.
+ * Unlike a value transfer, it must never
  * implicitly dereference a reference actual.
  *
  * An unknown object category/protection is not a license to report an error:
  * the caller may still be processing a syntactically valid but unresolved name.
- * Identical rules are used for REF value parameters and RETURNS(REF ...).
+ * The caller selects the source classification; the legacy REF parameter
+ * literal exception remains separate until the UH probes are evaluated.
  */
 export function isReferenceTransferCompatible(
     target: SemanticType,
     source: SemanticType,
-    object: { readonly category: 'object' | 'value' | 'unknown';
-        readonly assignmentProtected: boolean | undefined },
+    object: ReferenceTransferSourceInfo,
     lengths: SimpleTypeLengths = RTOS_UH_DEFAULT_TYPE_LENGTHS
 ): boolean | undefined {
     if (target.kind !== SemanticTypeKind.Reference
@@ -262,6 +264,16 @@ export function isReferenceTransferCompatible(
     if (source.kind === SemanticTypeKind.Reference
         || source.kind === SemanticTypeKind.VoidReference) {
         return isTypeAssignable(target, source, lengths);
+    }
+    if (object.category === 'literal-storage') {
+        // Unlike a value transfer, literal storage cannot be widened or
+        // copied to a writable reference. Compare the exact referenced type.
+        return source.kind === SemanticTypeKind.Character
+            && isTypeAssignable(target, {
+                kind: SemanticTypeKind.Reference,
+                target: source,
+                targetInvariant: true
+            }, lengths);
     }
     if (object.category === 'unknown'
         || (object.category === 'object' && object.assignmentProtected === undefined)) {

@@ -131,3 +131,19 @@ test('regression: REF PROC TYPE inside PROC with FLOAT IDENT and RETURN(BIT)', (
     const bound = result.semantic.bindings.get(result.calls[0].target!);
     assert.ok(bound && bound.kind === SymbolKind.DataObject);
 });
+
+test('FREE(...) without a declaration is an ordinary unresolved call', () => {
+    const result = analyze('DCL Ptr REF STRUCT[];', 'FREE(Ptr);');
+    assert.deepEqual(result.problems, []);
+    assert.deepEqual(result.calls.map(c => c.target?.value), ['FREE']);
+    assert.deepEqual(result.errors.map(d => d.code), [SemanticDiagnosticCode.UnknownIdentifier]);
+    const calls = result.resolutions.all.filter(r => r.reference.kind === SymbolReferenceKind.Call);
+    assert.deepEqual(calls.map(r => r.kind), ['unresolved']);
+});
+
+test('FREE with a declared procedure still validates argument count', () => {
+    const result = analyze('SPC FREE ENTRY(REF STRUCT[] IDENT) GLOBAL;', 'FREE();');
+    assert.deepEqual(result.problems, []);
+    assert.equal(result.calls.length, 1);
+    assert.deepEqual(result.errors.map(d => d.code), [SemanticDiagnosticCode.InvalidCallArity]);
+});

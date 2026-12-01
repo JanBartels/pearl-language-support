@@ -70,6 +70,7 @@ function appendDataObjectDocumentation(
 ): string {
     const scopeLabel = symbol.declarationScope === undefined ? undefined
         : symbol.global ? 'global variable'
+        : symbol.declarationScope === ScopeKind.TranslationUnit ? 'compiler constant'
         : symbol.declarationScope === ScopeKind.Module ? 'module variable'
         : 'local variable';
 

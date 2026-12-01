@@ -6,6 +6,7 @@ import type { AstNode } from '../ast/astNode';
 import type { ModuleNode } from '../ast/module/moduleNode';
 import { ProcedureDeclarationNode } from '../ast/problem/declarations/procedureDeclarationNode';
 import type { Location } from '../core/location';
+import { mapToOriginalLocation } from '../core/sourceOffset';
 import type { SourceValue } from '../core/sourceValue';
 import type { CommentToken } from '../lexer';
 import { CompilerOptionLookup } from '../lexer/compilerOptionLookup';
@@ -175,11 +176,15 @@ export class CompilerControlAnalyzer {
         comment: Location,
         procedure: ProcedureDeclarationNode
     ): boolean {
+        const header = procedure.firstHeaderTokenAfterProc();
+        const lexicalKeyword = procedure.procKeyword.lexicalLocation;
+        const lexicalNext = header?.lexicalLocation;
+        if (lexicalKeyword?.source === comment.source && lexicalNext?.source === comment.source) {
+            return lexicalKeyword.span.end <= comment.span.start && comment.span.end <= lexicalNext.span.start;
+        }
         const keyword = procedure.procKeyword.location;
-        const nextToken = procedure.firstHeaderTokenAfterProc()?.location;
-        // AST SourceValues are mapped to the physical editor source, while
-        // compiler comments originate in the second lexer (ExpandedSource).
-        const originalComment = comment.source.mapLocation(comment);
+        const nextToken = header?.location;
+        const originalComment = mapToOriginalLocation(comment);
         if (!keyword || !nextToken || originalComment.source !== keyword.source
             || nextToken.source !== keyword.source) {
             return false;

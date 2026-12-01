@@ -4,13 +4,16 @@
 import { SourceValue } from '../../core/sourceValue';
 import { ParserBase } from '../parserBase';
 import { ModuleNode } from '../../ast/module/moduleNode';
+import type { ModuleSettingNode } from '../../ast/module/moduleSettingNode';
 import { ShellCommandParser } from './shellCommandParser';
 import { SystemPartParser } from '../system/systemPartParser';
 import { ProblemPartParser } from '../problem/problemPartParser';
 
+import { CompilerDirectiveParser } from "../preproc/compilerDirectiveParser";
+
 export class ModuleParser extends ParserBase {
 
-    parse(): ModuleNode | undefined {
+    parse(settings: readonly ModuleSettingNode[] = []): ModuleNode | undefined {
 
         this.skipTrivia();
 
@@ -39,12 +42,18 @@ export class ModuleParser extends ParserBase {
             name
         );
 
+        this.context.semanticEvents?.enterModule(module.keyword, settings);
+        const directives = new CompilerDirectiveParser(this.context);
+
         //
         // Optional shell command section
         //
         if (module.isShellModule()) {
 
             while (true) {
+
+                this.skipTrivia();
+                if (directives.process('module', definition => module.addHeaderChild(definition))) continue;
 
                 const command =
                     new ShellCommandParser(this.context).parse();
@@ -53,13 +62,15 @@ export class ModuleParser extends ParserBase {
                     break;
                 }
 
-                module.shellCommands.push(command);
-                module.adopt(command);
+                module.addHeaderChild(command);
             }
 
         } else {
 
             while (true) {
+
+                this.skipTrivia();
+                if (directives.process('module', definition => module.addHeaderChild(definition))) continue;
 
                 const command =
                     new ShellCommandParser(this.context).parse();
@@ -74,11 +85,9 @@ export class ModuleParser extends ParserBase {
                 );
             }
         }
-        this.synchronize([
-            "SYSTEM",
-            "PROBLEM",
-            "MODEND"
-        ]);
+        do {
+            this.synchronize(["SYSTEM", "PROBLEM", "MODEND"]);
+        } while (directives.process('module', definition => module.addHeaderChild(definition)));
 
         const system = new SystemPartParser(this.context).parse();
         if (system) {
@@ -96,6 +105,7 @@ export class ModuleParser extends ParserBase {
 
         const modend = this.expectKeyword("MODEND");
         if (!modend) {
+            this.context.semanticEvents?.leaveScope(module);
             return module;      // Kein sinnvoller Sync-Point mehr.
         }
 
@@ -123,6 +133,7 @@ export class ModuleParser extends ParserBase {
 
         this.expectSemicolon();
 
+        this.context.semanticEvents?.leaveScope(module);
         return module;
     }
 }

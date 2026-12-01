@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
-import { Token, TokenKind } from '../lexer/token';
+import { canonicalOperator, Token, TokenKind } from '../lexer/token';
 import { isReservedPearlWord } from '../lexer/pearlIdentifier';
 import { Span } from '../core/span';
 import { Location } from '../core/location';
 import { SourceValue } from '../core/sourceValue';
+import { mapToOriginalLocation } from '../core/sourceOffset';
 
 import { AstNode } from '../ast/astNode';
 
 import { ParserContext } from './parserContext';
+import type { CompilerDirectiveSyntax } from './parserCompilerDirectives';
 import { ProblemCollection } from '../core/problemCollection';
 
 export abstract class ParserBase {
@@ -52,12 +54,18 @@ export abstract class ParserBase {
         return this.context.stream.tokenText(token);
     }
 
+    /** Grammar-facing text, without changing tokenText() or SourceValues. */
+    protected syntaxText(token = this.current()): string {
+        const text = this.tokenText(token);
+        return token.kind === TokenKind.Operator ? canonicalOperator(text) : text;
+    }
+
     protected text(span: Span): string {
        return this.context.stream.getText(span);
     }
 
     protected location(token = this.current()): Location {
-        return token.location.source.mapLocation(token.location);
+        return mapToOriginalLocation(token.location);
     }
     
     protected tokenKind(token = this.current()): TokenKind {
@@ -91,13 +99,8 @@ export abstract class ParserBase {
         span: Span
     ): SourceValue<string> {
 
-        return this.sourceValue(
-            this.text(span),
-            {
-                source: this.location().source,
-                span
-            }
-        );
+        const lexical: Location = { source: this.current().location.source, span };
+        return new SourceValue(this.text(span), mapToOriginalLocation(lexical), lexical);
     }    
 
     protected isAdjacent(
@@ -206,7 +209,7 @@ export abstract class ParserBase {
             ? operators
             : [operators];
 
-        return list.includes(this.tokenText(token));
+        return list.includes(this.syntaxText(token));
     }
 
     protected acceptOperator(
@@ -899,11 +902,60 @@ export abstract class ParserBase {
     ** Hilfsmethoden für Recovery
     */
 
+    protected isCompilerDirective(): boolean {
+        return this.tokenKind() === TokenKind.CompilerDirective;
+    }
+
+    /** Capture exactly one directive at an explicit production boundary.
+     * Do not use skipTrivia/acceptSemicolon: those may fetch the next branch.
+     * Recovery inside a production may stop here, but never dispatch itself.
+     */
+    protected readCompilerDirective(): CompilerDirectiveSyntax | undefined {
+        if (!this.isCompilerDirective()) return undefined;
+
+        const keyword = this.tokenValue(this.current());
+        this.next();
+        const args: Token[] = [];
+        const include = keyword.value === '#INCLUDE';
+        let termination: CompilerDirectiveSyntax['termination'];
+        let terminator: Token;
+        while (true) {
+            terminator = this.current();
+            if (terminator.kind === TokenKind.EOF) {
+                termination = 'eof';
+                break;
+            }
+            if (include && terminator.kind === TokenKind.CompilerIncludeLine) {
+                termination = 'include-line';
+                this.next();
+                break;
+            }
+            if (!include && terminator.kind === TokenKind.CompilerDirective) {
+                termination = 'next-directive';
+                break;
+            }
+            if (terminator.kind === TokenKind.Newline) {
+                termination = 'newline';
+                this.next();
+                break;
+            }
+            if (!include && this.isOperator(';', terminator)) {
+                termination = 'semicolon';
+                this.next();
+                break;
+            }
+            args.push(terminator);
+            this.next();
+        }
+
+        return { keyword, arguments: args, terminator, termination };
+    }
+
     protected synchronize(tokens: readonly string[]): void {
 
         while (!this.eof()) {
 
-            if (this.isOperator(tokens) ||
+            if (this.isCompilerDirective() || this.isOperator(tokens) ||
                 this.isKeyword(tokens)) {
                 return;
             }

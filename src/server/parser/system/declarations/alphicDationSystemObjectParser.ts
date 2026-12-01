@@ -60,7 +60,7 @@ export class AlphicDationSystemObjectParser extends TailParser {
 
     private parseSystemName(): SourceValue<string> | undefined {
 
-        if (this.isOperator([
+        if (this.isCompilerDirective() || this.isOperator([
             '(',
             ';',
             '->',
@@ -80,7 +80,7 @@ export class AlphicDationSystemObjectParser extends TailParser {
 
         while (!this.eof()) {
 
-            if (this.isOperator([
+            if (this.isCompilerDirective() || this.isOperator([
                 '(',
                 ';',
                 '->',

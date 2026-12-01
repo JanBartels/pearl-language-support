@@ -285,3 +285,27 @@ test('read-only generic REF formal does not warn about literal mutation', () => 
     assert.deepEqual(result.errors, []);
     assert.deepEqual(result.warnings, []);
 });
+
+test('strict assignment and RETURN literal rules do not change existing REF parameter rules', () => {
+    const result = analyze(`
+        Writable: PROC(X REF STRUCT[]); END;
+        ReadOnly: PROC(X REF INV STRUCT[]); END;
+        Typed: PROC(X REF INV CHAR(3)); END;
+        IdentRef: PROC(X REF INV STRUCT[] IDENT); END;
+        R: PROC;
+            Writable('abc');
+            ReadOnly('abc');
+            Typed('abc');
+            IdentRef('abc');
+            ReadOnly('a' CAT 'bc');
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors.map(e => e.code), [
+        SemanticDiagnosticCode.InvalidCallArgumentType,
+        SemanticDiagnosticCode.InvalidIdentificationArgument,
+        SemanticDiagnosticCode.InvalidCallArgumentType
+    ]);
+    assert.deepEqual(result.warnings.map(w => w.code), [
+        SemanticDiagnosticCode.MutableReferenceToCharacterLiteral
+    ]);
+});

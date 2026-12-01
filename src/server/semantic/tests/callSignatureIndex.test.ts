@@ -20,6 +20,7 @@ import type { DocumentRegistry } from '../../utility/documentRegistry';
 import type { Logger } from '../../utility/logging/logger';
 import { CallSignatureIndex } from '../callSignatureIndex';
 import { SemanticAnalyzer } from '../semanticAnalyzer';
+import { SemanticDiagnosticSeverity } from "../semanticDiagnostic";
 import { SemanticTypeKind } from '../semanticType';
 import { SymbolKind } from '../symbolKind';
 
@@ -144,4 +145,25 @@ test('partially typed calls still have a compiler-side signature', () => {
     assert.ok(sig && sig.kind === 'procedure');
     assert.deepEqual(sig.parameters.map(p => p.name?.value), ['A', 'B']);
     assert.equal(result.calls[0].actualParameters?.closeParenthesis, undefined);
+});
+
+test('FREE compatibility procedure uses the declared signature and ordinary call binding', () => {
+    const result = analyze(`
+        TYPE LISTE STRUCT[Next REF LISTE];
+        SPC FREE PROC(REF STRUCT[] IDENT) GLOBAL;
+        DCL Tofree REF LISTE;
+    `, 'FREE(Tofree); FREE /* comment */\n (Tofree); CALL FREE(Tofree);');
+    assert.deepEqual(result.problems, []);
+    assert.deepEqual(result.calls.map(c => c.target?.value), ['FREE', 'FREE', 'FREE']);
+    const binding = result.semantic.bindings.get(result.calls[0]!.target!);
+    assert.ok(binding);
+    for (const call of result.calls) {
+        assert.strictEqual(result.semantic.bindings.get(call.target!), binding);
+        const sig = result.signatures.get(call)?.[0];
+        assert.ok(sig && sig.kind === 'procedure');
+        assert.equal(sig.parameters.length, 1);
+        assert.equal(sig.parameters[0]!.byIdentification, true);
+        assert.equal(sig.parameters[0]!.type?.kind, SemanticTypeKind.VoidReference);
+    }
+    assert.deepEqual(result.semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
 });

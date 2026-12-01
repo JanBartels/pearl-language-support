@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jan Bartels
 
 import type { Location } from './location';
+import type { Source } from '../source/source';
 import type { Span } from './span';
 import { contains } from './span';
 
@@ -11,6 +12,8 @@ export interface SourceOffset {
     readonly offset: number;
     /** Optional expanded-text region of a selected include occurrence. */
     readonly occurrenceSpan?: Readonly<Span>;
+    /** Exact physical execution, needed when spans for the same URI nest. */
+    readonly occurrenceSource?: Source;
 }
 
 /** Explicitly map a compiler location through its full Source chain. */
@@ -79,5 +82,6 @@ export function containsSourceOffset(
     if (!location) return false;
     const mapped = mapToOriginalLocation(location);
     return mapped.source.uri === position.uri
+        && (!position.occurrenceSource || mapped.source === position.occurrenceSource)
         && contains(mapped.span, position.offset);
 }

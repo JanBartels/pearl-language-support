@@ -14,3 +14,21 @@ export interface Environment {
 
     readonly introducedSymbols: readonly SemanticSymbol[];
 }
+
+export function introduceSymbol(environment: Environment, symbol: SemanticSymbol): Environment {
+    return {
+        scope: environment.scope,
+        previous: environment,
+        outer: environment.outer,
+        introducedSymbols: [symbol]
+    };
+}
+
+export function createEnvironment(scope: Scope, outer: Environment | undefined): Environment {
+    return {
+        scope,
+        previous: undefined,
+        outer,
+        introducedSymbols: []
+    };
+}

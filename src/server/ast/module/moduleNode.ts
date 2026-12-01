@@ -15,6 +15,7 @@ import { FoldingRegionCollection } from '../../folding/foldingRegionCollection';
 import { createInclusiveFoldingRegion, createExclusiveFoldingRegion } from '../../folding/foldingRegion';
 
 import { ShellCommandNode } from './shellCommandNode';
+import { DefineDeclarationNode } from '../preproc/defineDeclarationNode';
 import { SystemPartNode } from '../system/systemPartNode';
 import { ProblemPartNode } from '../problem/problemPartNode';
 
@@ -23,7 +24,15 @@ export class ModuleNode extends AstNode {
     readonly keyword: SourceValue<string>;
     readonly name: SourceValue<string>;
 
-    readonly shellCommands: ShellCommandNode[] = [];
+    readonly headerChildren: (ShellCommandNode | DefineDeclarationNode)[] = [];
+
+    get shellCommands(): readonly ShellCommandNode[] {
+        return this.headerChildren.filter((child): child is ShellCommandNode => child.kind === AstKind.ShellCommand);
+    }
+
+    addHeaderChild(child: ShellCommandNode | DefineDeclarationNode): void {
+        this.headerChildren.push(this.adopt(child));
+    }
 
     systemPart?: SystemPartNode;
 
@@ -56,8 +65,8 @@ export class ModuleNode extends AstNode {
 
         let result: AstLookupResult | undefined;
 
-        for (const shellCommand of this.shellCommands) {
-            result = shellCommand.lookupSourceValue(position);
+        for (const child of this.headerChildren) {
+            result = child.lookupSourceValue(position);
             if (result) {
                 return result;
             }
@@ -141,9 +150,9 @@ export class ModuleNode extends AstNode {
     }
 
     public override getChildren(): readonly AstNode[] {
-        // Shell command declarations are real AST children: semantic passes,
-        // references and generic visitors must see the module header too.
-        const result: AstNode[] = [...this.shellCommands];
+        // The ordered header includes shell commands and DEFINE declarations.
+        // All generic visitors must see them in their original order.
+        const result: AstNode[] = [...this.headerChildren];
 
         if (this.systemPart) {
             result.push(this.systemPart);

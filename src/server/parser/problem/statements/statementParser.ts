@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { isLookaheadBoundary } from '../../../lexer/tokenStream';
 import { AstNode } from "../../../ast/astNode";
 import { TokenKind, type Token } from "../../../lexer/token";
 import { ParserBase } from "../../parserBase";
@@ -43,6 +44,16 @@ export class StatementParser extends ParserBase {
 
         if (this.isKeyword("CASE")) {
             return new CaseStatementParser(this.context).parse();
+        }
+
+        // RTOS-UH also permits a declared procedure FREE(...), as used by
+        // the HTTP server. A synchronization operand starts with a name,
+        // never with an opening parenthesis. No symbol lookup is necessary.
+        if (this.isKeyword("FREE") && this.isOperator('(',
+            this.context.stream.peek(this.nextNonTriviaOffset()))) {
+            const identifier = this.acceptIdentifier()!;
+            return new IdentifierStatementTailParser(this.context)
+                .parseAfterIdentifier(identifier);
         }
 
         if (this.isKeyword(["REQUEST", "RELEASE", "ENTER", "LEAVE", "RESERVE", "FREE"])) {
@@ -134,6 +145,17 @@ export class StatementParser extends ParserBase {
         return undefined;
     }
 
+    /** Offset of the first token following the current keyword and trivia. */
+    private nextNonTriviaOffset(): number {
+        let offset = 1;
+        while (true) {
+            const token = this.context.stream.peek(offset);
+            if (token.kind !== TokenKind.Newline && token.kind !== TokenKind.Comment)
+                return offset;
+            offset++;
+        }
+    }
+
     /** Distinguish the old READ(...)/WRITE(...) calls from transfer syntax.
      *
      * The lexer intentionally keeps these names usable as identifiers because
@@ -144,18 +166,17 @@ export class StatementParser extends ParserBase {
      */
     private isBinaryTransferCompatibilityCall(): boolean {
         const stream = this.context.stream;
-        let offset = 1;
+        let offset = this.nextNonTriviaOffset();
         const peek = (): Token => stream.peek(offset);
         const isTrivia = (token: Token): boolean =>
             token.kind === TokenKind.Newline || token.kind === TokenKind.Comment;
 
-        while (isTrivia(peek())) offset++;
         if (!this.isOperator('(', peek())) return false;
 
         let depth = 0;
         while (true) {
             const token = peek();
-            if (token.kind === TokenKind.EOF) return true; // incomplete call
+            if (isLookaheadBoundary(token)) return true; // incomplete call
             if (this.isOperator('(', token)) depth++;
             else if (this.isOperator(')', token)) {
                 depth--;
@@ -164,7 +185,7 @@ export class StatementParser extends ParserBase {
                     while (isTrivia(peek())) offset++;
                     const next = peek();
                     return this.isOperator(';', next)
-                        || next.kind === TokenKind.EOF
+                        || isLookaheadBoundary(next)
                         || this.isKeyword(['END', 'MODEND', 'FIN', 'ELSE', 'ALT', 'OUT'], next);
                 }
             }
@@ -176,7 +197,7 @@ export class StatementParser extends ParserBase {
         while (!this.eof()) {
             this.skipTrivia();
 
-            if (this.eof() || this.isKeyword([
+            if (this.eof() || this.isCompilerDirective() || this.isKeyword([
                 "END", "MODEND", "THEN", "ELSE", "ALT", "OUT", "FIN"
             ])) {
                 return;

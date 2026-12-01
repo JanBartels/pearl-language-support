@@ -6,12 +6,17 @@ import { TranslationUnitNode } from "../../ast/module/translationUnitNode";
 import { ModuleParser } from "./moduleParser";
 import { CompilerControlParser } from "./compilerControlParser";
 import { TokenKind } from '../../lexer/token';
+import type { ModuleSettingNode } from '../../ast/module/moduleSettingNode';
+
+import { CompilerDirectiveParser } from "../preproc/compilerDirectiveParser";
 
 export class TranslationUnitParser extends ParserBase {
 
     parse(): TranslationUnitNode {
 
         const root = new TranslationUnitNode();
+        const pending: ModuleSettingNode[] = [];
+        const directives = new CompilerDirectiveParser(this.context);
 
         while (!this.eof()) {
 
@@ -19,11 +24,13 @@ export class TranslationUnitParser extends ParserBase {
             // optional semicolons belong to the translation-unit preamble.
             this.skipModulePreambleTrivia();
             if (this.eof()) break;
+            if (directives.process('translation-unit', definition => root.addChild(definition))) continue;
 
             const compilerControl = new CompilerControlParser(this.context).parse();
 
             if (compilerControl) {
                 root.addChild(compilerControl);
+                pending.push(compilerControl);
                 continue;
             }
 
@@ -31,8 +38,11 @@ export class TranslationUnitParser extends ParserBase {
             if (this.eof()) break;
 
             if (this.isKeyword(["MODULE", "SHELLMODULE"])) {
-                const module = new ModuleParser(this.context).parse();
-                if (module) root.addChild(module);
+                const module = new ModuleParser(this.context).parse(pending);
+                if (module) {
+                    root.addChild(module);
+                    pending.length = 0;
+                }
                 continue;
             }
 

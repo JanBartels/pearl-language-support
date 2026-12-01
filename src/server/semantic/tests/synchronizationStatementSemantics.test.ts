@@ -19,7 +19,7 @@ import { FileSource } from '../../source/fileSource';
 import type { DocumentRegistry } from '../../utility/documentRegistry';
 import type { Logger } from '../../utility/logging/logger';
 import { SemanticAnalyzer } from '../semanticAnalyzer';
-import { SemanticDiagnosticCode } from '../semanticDiagnostic';
+import { SemanticDiagnosticCode, SemanticDiagnosticSeverity } from '../semanticDiagnostic';
 
 const logger: Logger = { info() {}, warn() {}, error() {} };
 function analyze(code: string) {
@@ -72,4 +72,19 @@ test('missing list operand recovers at semicolon', () => {
     const result = analyze(`DCL S SEMA; Main: TASK; REQUEST S,; RELEASE S; END;`);
     assert.ok(result.syntax.length > 0);
     assert.equal(result.statements.length, 2);
+});
+
+test('FREE procedure and scalar or indexed BOLT synchronization coexist', () => {
+    const result = analyze(`SPC FREE ENTRY(REF STRUCT[] IDENT) GLOBAL;
+        DCL B BOLT; DCL Bs(2) BOLT; DCL Ptr REF STRUCT[];
+        Main: TASK; FREE B; FREE(Ptr); FREE Bs(1), B; END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.statements.map(s => s.keyword.value), ['FREE', 'FREE']);
+    assert.deepEqual(result.statements.map(s => s.operands.length), [1, 2]);
+    assert.deepEqual(result.semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
+    for (const statement of result.statements) {
+        for (const operand of statement.operands) {
+            assert.ok(result.semantic.bindings.has(operand.segments[0]!.identifier));
+        }
+    }
 });

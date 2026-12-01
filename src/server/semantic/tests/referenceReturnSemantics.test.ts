@@ -132,3 +132,33 @@ test('unknown REF return operands do not cascade into return type errors', () =>
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.errors.map(e => e.code), [SemanticDiagnosticCode.UnknownIdentifier]);
 });
+
+test('CHAR literal returns transfer read-only generic and exactly typed storage addresses', () => {
+    const r = analyze(`TYPE TextType CHAR(3); TYPE TextRef REF INV TextType;
+        Generic: PROC RETURNS(REF INV STRUCT[]); RETURN('abc'); END;
+        Typed: PROC RETURNS(REF INV CHAR(3)); RETURN(('abc')); END;
+        Alias: PROC RETURNS(TextRef); RETURN('a''b'); END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.errors, []);
+});
+
+test('CHAR literal returns reject writable references and mismatched target types', () => {
+    const r = analyze(`Generic: PROC RETURNS(REF STRUCT[]); RETURN('abc'); END;
+        Typed: PROC RETURNS(REF CHAR(3)); RETURN('abc'); END;
+        LongRef: PROC RETURNS(REF INV CHAR(4)); RETURN('abc'); END;
+        ShortRef: PROC RETURNS(REF INV CHAR(2)); RETURN('abc'); END;
+        NumberRef: PROC RETURNS(REF INV FIXED); RETURN('abc'); END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.errors.map(e => e.code), Array(5).fill(invalidReturn));
+});
+
+test('computed values and non-CHAR literals are still not reference return addresses', () => {
+    const r = analyze(`Good: PROC RETURNS(CHAR(2)); RETURN('a' CAT 'b'); END;
+        CatRef: PROC RETURNS(REF INV STRUCT[]); RETURN('a' CAT 'b'); END;
+        TypedCat: PROC RETURNS(REF INV CHAR(2)); RETURN(('a' CAT 'b')); END;
+        NumberRef: PROC RETURNS(REF INV FIXED); RETURN(42); END;
+        GenericNumber: PROC RETURNS(REF INV STRUCT[]); RETURN(42); END;
+        BitRef: PROC RETURNS(REF INV STRUCT[]); RETURN('1'B1); END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.errors.map(e => e.code), Array(5).fill(invalidReturn));
+});

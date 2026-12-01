@@ -3,12 +3,16 @@
 
 import { ParserBase } from "../parserBase";
 
+import { AstKind } from "../../ast/astKind";
 import { ProblemPartNode } from "../../ast/problem/problemPartNode";
 
 import { TypeDeclarationParser } from "./declarations/typeDeclarationParser";
 import { DclDeclarationParser } from "./declarations/dclDeclarationParser";
 import { SpcDeclarationParser } from "./specifications/spcDeclarationParser";
+import { OperatorDeclarationParser } from "./declarations/operatorDeclarationParser";
 import { ProblemNamedDeclarationParser } from "./declarations/problemNamedDeclarationParser";
+
+import { CompilerDirectiveParser } from "../preproc/compilerDirectiveParser";
 
 export class ProblemPartParser extends ParserBase {
 
@@ -38,9 +42,11 @@ export class ProblemPartParser extends ParserBase {
             ]);
         }
 
+        const directives = new CompilerDirectiveParser(this.context);
         while (!this.eof()) {
 
             this.skipTrivia();
+            if (directives.process('problem', definition => node.addChild(definition))) continue;
 
             if (this.isKeyword("MODEND")) {
                 break;
@@ -59,6 +65,7 @@ export class ProblemPartParser extends ParserBase {
 
             if (typeDeclaration) {
                 node.addChild(typeDeclaration);
+                this.context.semanticEvents?.processNode(typeDeclaration);
                 continue;
             }
 
@@ -69,6 +76,7 @@ export class ProblemPartParser extends ParserBase {
 
             if (dclDeclaration) {
                 node.addChild(dclDeclaration);
+                this.context.semanticEvents?.processNode(dclDeclaration);
                 continue;
             }
 
@@ -79,6 +87,13 @@ export class ProblemPartParser extends ParserBase {
 
             if (spcDeclaration) {
                 node.addChild(spcDeclaration);
+                this.context.semanticEvents?.processNode(spcDeclaration);
+                continue;
+            }
+
+            const operator = new OperatorDeclarationParser(this.context).parse();
+            if (operator) {
+                node.addChild(operator);
                 continue;
             }
 
@@ -90,6 +105,9 @@ export class ProblemPartParser extends ParserBase {
 
                 if (namedDeclaration) {
                     node.addChild(namedDeclaration);
+                    if (namedDeclaration.kind === AstKind.FormatDeclaration) {
+                        this.context.semanticEvents?.processNode(namedDeclaration);
+                    }
                 }
 
                 continue;
@@ -109,10 +127,11 @@ export class ProblemPartParser extends ParserBase {
              * noch nicht geparsten TASK oder PROC fälschlich als
              * Deklaration auf Modulebene erkannt werden könnten.
              */
-            this.synchronize([
-                "MODEND"
-            ]);
-
+            // Dispatch directives reached by recovery, but preserve the
+            // conservative synchronization target for unknown productions.
+            do {
+                this.synchronize(["MODEND"]);
+            } while (directives.process('problem', definition => node.addChild(definition)));
             break;
         }
 

@@ -4,7 +4,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { ProblemCollection } from '../../core/problemCollection';
-import { ArrayTokenStream } from '../../lexer/arrayTokenStream';
+import { LexerTokenStream } from '../../lexer/lexerTokenStream';
 import { Lexer } from '../../lexer/lexer';
 import { Parser } from '../../parser/parser';
 import { ConditionalStack } from '../../preproc/conditionalStack';
@@ -35,11 +35,13 @@ function analyze(text: string) {
         originalTokens, source, context, problems, [],
         new PreprocessorConditionalBlockCollection(), logger
     );
-    const compilerTokens = new Lexer(expanded.source, problems, logger).tokenize();
+    const lexicalProblems = new ProblemCollection();
+    const stream = new LexerTokenStream(expanded.source, lexicalProblems, logger);
     const ast = new Parser(
-        new ArrayTokenStream(compilerTokens, expanded.source), problems, logger
+        stream, problems, logger
     ).parse();
-    const compilerComments = collectBlockComments(compilerTokens);
+    problems.addAll(lexicalProblems);
+    const compilerComments = collectBlockComments(stream.comments);
     const semantic = new SemanticAnalyzer().analyze(ast, compilerComments);
     const diagnostics = new CompilerControlAnalyzer().analyze(ast, compilerComments, semantic);
     return { problems: problems.toArray(), diagnostics, compilerComments,

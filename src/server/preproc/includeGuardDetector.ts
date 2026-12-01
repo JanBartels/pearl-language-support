@@ -42,6 +42,7 @@ export function detectIncludeGuard(tokens: readonly Token[]): Location | undefin
     for (let line = nextLine(); line; line = nextLine()) {
         // Directives embedded in ordinary source are not a canonical guard.
         if (line.slice(1).some(token => token.kind === TokenKind.PreprocessorDirective ||
+            token.kind === TokenKind.CompilerDirective ||
             token.kind === TokenKind.InvalidDirective)) return undefined;
         if (isDirective(line[0], '#ifdef') || isDirective(line[0], '#ifndef')) {
             if (line.length !== 2 || line[1]?.kind !== TokenKind.Identifier) return undefined;

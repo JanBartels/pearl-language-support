@@ -34,7 +34,7 @@ classes.sort((a, b) => a.kind.localeCompare(b.kind));
 // or constructor representation. This prevents silent loss of compiler state.
 const extras = {
     TranslationUnitNode: new Set(['children']),
-    ModuleNode: new Set(['shellCommands', 'systemPart', 'problemPart', 'modendKeyword', 'debugKeyword']),
+    ModuleNode: new Set(['headerChildren', 'systemPart', 'problemPart', 'modendKeyword', 'debugKeyword']),
     ProblemPartNode: new Set(['children']),
     SystemPartNode: new Set(['children'])
 };
@@ -125,7 +125,7 @@ for (const s of specialNames) {
     line(`import type { ${s} } from '${rel}';`);
 }
 line('');
-line('export const AST_GRAPH_TRANSPORT_VERSION = 1 as const;');
+line('export const AST_GRAPH_TRANSPORT_VERSION = 3 as const;');
 line("export type AstFieldWire = string | number | boolean | null | {readonly tag:'missing'} | {readonly tag:'node' | 'value'; readonly id:number} | {readonly tag:'array'; readonly elements:readonly AstFieldWire[]} | {readonly tag:'record'; readonly fields: Readonly<Record<string, AstFieldWire>>};");
 line('export interface AstNodeWire {readonly id:number; readonly kind:AstKind; readonly fields:readonly AstFieldWire[]; readonly extras?: Readonly<Record<string, AstFieldWire>>;}');
 line('export interface AstGraphWire {readonly version:typeof AST_GRAPH_TRANSPORT_VERSION; readonly rootId:number; readonly nodes:readonly AstNodeWire[]; readonly sourceValues:SourceValueGraphWire;}');
@@ -177,7 +177,7 @@ line('    switch(node.kind){');
 line('      case AstKind.TranslationUnit: record={...record,extras:{children:arrayRef((node as TranslationUnitNode).children,nodeRef)}};break;');
 line('      case AstKind.SystemPart: record={...record,extras:{children:arrayRef((node as SystemPartNode).children,nodeRef)}};break;');
 line('      case AstKind.ProblemPart: record={...record,extras:{children:arrayRef((node as ProblemPartNode).children,nodeRef)}};break;');
-line('      case AstKind.Module: {const n=node as ModuleNode;record={...record,extras:{shellCommands:arrayRef(n.shellCommands,nodeRef),systemPart:n.systemPart?nodeRef(n.systemPart):absent,problemPart:n.problemPart?nodeRef(n.problemPart):absent,modendKeyword:n.modendKeyword?valueRef(n.modendKeyword):absent,debugKeyword:n.debugKeyword?valueRef(n.debugKeyword):absent}};break;}');
+line('      case AstKind.Module: {const n=node as ModuleNode;record={...record,extras:{headerChildren:arrayRef(n.headerChildren,nodeRef),systemPart:n.systemPart?nodeRef(n.systemPart):absent,problemPart:n.problemPart?nodeRef(n.problemPart):absent,modendKeyword:n.modendKeyword?valueRef(n.modendKeyword):absent,debugKeyword:n.debugKeyword?valueRef(n.debugKeyword):absent}};break;}');
 line('    }');
 line('    this.records[id-1]=record;return id; }');
 line('  finish(root:AstNode,sources:readonly Source[]=[]):AstGraphWire {const rootId=this.encode(root);return {version:AST_GRAPH_TRANSPORT_VERSION,rootId,nodes:[...this.records],sourceValues:this.sourceValues.finish(sources)};}');
@@ -214,7 +214,7 @@ line('    const extras=record.extras;switch(record.kind){');
 line('      case AstKind.TranslationUnit: {if(!extras)throw new Error("Missing translation-unit children");for(const child of decodeArray(extras.children!,decodeNodeRef))(n as TranslationUnitNode).addChild(child);break;}');
 line('      case AstKind.ProblemPart: {if(!extras)throw new Error("Missing problem-part children");for(const child of decodeArray(extras.children!,decodeNodeRef))(n as ProblemPartNode).addChild(child);break;}');
 line('      case AstKind.SystemPart: {if(!extras)throw new Error("Missing system-part children");for(const child of decodeArray(extras.children!,decodeNodeRef))(n as SystemPartNode).addChild(child);break;}');
-line('      case AstKind.Module: {if(!extras)throw new Error("Missing module fields");const m=n as ModuleNode;for(const child of decodeArray(extras.shellCommands!,decodeNodeRef)){m.shellCommands.push(m.adopt(child as ShellCommandNode));}if(!isAbsent(extras.systemPart!))m.systemPart=m.adopt(decodeNodeRef(extras.systemPart!) as SystemPartNode);if(!isAbsent(extras.problemPart!))m.problemPart=m.adopt(decodeNodeRef(extras.problemPart!) as ProblemPartNode);if(!isAbsent(extras.modendKeyword!))m.modendKeyword=decodeValueRef(extras.modendKeyword!) as SourceValue<string>;if(!isAbsent(extras.debugKeyword!))m.debugKeyword=decodeValueRef(extras.debugKeyword!) as SourceValue<string>;break;}');
+line('      case AstKind.Module: {if(!extras)throw new Error("Missing module fields");const m=n as ModuleNode;for(const child of decodeArray(extras.headerChildren!,decodeNodeRef)){m.addHeaderChild(child as ShellCommandNode | DefineDeclarationNode);}if(!isAbsent(extras.systemPart!))m.systemPart=m.adopt(decodeNodeRef(extras.systemPart!) as SystemPartNode);if(!isAbsent(extras.problemPart!))m.problemPart=m.adopt(decodeNodeRef(extras.problemPart!) as ProblemPartNode);if(!isAbsent(extras.modendKeyword!))m.modendKeyword=decodeValueRef(extras.modendKeyword!) as SourceValue<string>;if(!isAbsent(extras.debugKeyword!))m.debugKeyword=decodeValueRef(extras.debugKeyword!) as SourceValue<string>;break;}');
 line('    }');
 line('    decoded.set(id,n);return n;}finally{visiting.delete(id);}}');
 line('  const root=resolve(wire.rootId);for(const id of records.keys())resolve(id);return {root,sourceValues:values,resolve};');

@@ -141,7 +141,7 @@ export class Preprocessor {
         // legacy argument, and ordinary macro uses through its result builder.
         // Both are represented exactly once in expanded.macroReferences.
         macroReferences.push(...expanded.macroReferences);
-        const compilerTokens = new Lexer(expanded.source, problems, logger).tokenize();
+        const compilerTokens = new Lexer(expanded.source, problems, logger, 'compiler').tokenize();
         return new ArrayTokenStream(compilerTokens, expanded.source);
     }
 
@@ -216,9 +216,8 @@ export class Preprocessor {
 
             if (!this.context.conditionals.isActive()) {
                 if (token.kind === TokenKind.PreprocessorDirective) {
-                    // External #directives are case-sensitive, even in inactive
-                    // conditional branches. The uppercase RTOS-UH compiler
-                    // directives belong to a different language layer.
+                    // Only external directives can change the external
+                    // conditional stack, including in inactive branches.
                     switch (stream.tokenText(token)) {
                     case "#ifdef":
                     case "#ifndef":
@@ -242,6 +241,10 @@ export class Preprocessor {
             case TokenKind.PreprocessorDirective:
                 this.handleDirective(token);
                 continue;
+            case TokenKind.CompilerDirective:
+                // Preserve the directive through ordinary text emission.
+                // Subsequent tokens still undergo normal macro expansion.
+                break;
             case TokenKind.InvalidDirective:
                 this.handleInvalidDirective(token);
                 continue;

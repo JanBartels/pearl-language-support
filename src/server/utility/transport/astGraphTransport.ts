@@ -32,6 +32,7 @@ import { CaseIndexRangeNode } from '../../ast/problem/statements/caseIndexRangeN
 import { CaseOutNode } from '../../ast/problem/statements/caseOutNode';
 import { CaseStatementNode } from '../../ast/problem/statements/caseStatementNode';
 import { ClockConstantNode } from '../../ast/problem/expressions/clockConstantNode';
+import { CompilerConstantExpressionNode } from '../../ast/preproc/compilerConstantExpressionNode';
 import { CompilerModeNode } from '../../ast/module/compilerModeNode';
 import { ConstantFixedExpressionNode } from '../../ast/problem/expressions/constantFixedExpressionNode';
 import { ConstantFixedFactorNode } from '../../ast/problem/expressions/constantFixedFactorNode';
@@ -41,6 +42,7 @@ import { DationControlStatementNode } from '../../ast/problem/statements/dationC
 import { DclDationAttributeNode } from '../../ast/problem/declarations/dclDationAttributeNode';
 import { DclDeclarationNode } from '../../ast/problem/declarations/dclDeclarationNode';
 import { DclDeclarationSentenceNode } from '../../ast/problem/declarations/dclDeclarationSentenceNode';
+import { DefineDeclarationNode } from '../../ast/preproc/defineDeclarationNode';
 import { DimensionAttributeNode } from '../../ast/problem/dimensions/dimensionAttributeNode';
 import { DimensionBoundariesNode } from '../../ast/problem/dimensions/dimensionBoundariesNode';
 import { DurationConstantNode } from '../../ast/problem/expressions/durationConstantNode';
@@ -71,6 +73,7 @@ import { NamedTypeNode } from '../../ast/problem/types/namedTypeNode';
 import { NameExpressionNode } from '../../ast/problem/expressions/nameExpressionNode';
 import { NameSegmentNode } from '../../ast/problem/expressions/nameSegmentNode';
 import { OneIdentifierOrListNode } from '../../ast/problem/identifiers/oneIdentifierOrListNode';
+import { OperatorDeclarationNode } from '../../ast/problem/declarations/operatorDeclarationNode';
 import { ParenthesizedExpressionNode } from '../../ast/problem/expressions/parenthesizedExpressionNode';
 import { ProblemDataAttributeNode } from '../../ast/problem/declarations/problemDataAttributeNode';
 import { ProblemPartNode } from '../../ast/problem/problemPartNode';
@@ -126,7 +129,7 @@ import type { DurationConstantComponent } from '../../ast/problem/expressions/du
 import type { ConstantFixedFactorOperand } from '../../ast/problem/expressions/constantFixedFactorNode';
 import type { SignedConstantExpressionOperand } from '../../ast/problem/expressions/signedConstantExpressionNode';
 import type { InitElementValue } from '../../ast/problem/declarations/initElementNode';
-export const AST_GRAPH_TRANSPORT_VERSION = 1 as const;
+export const AST_GRAPH_TRANSPORT_VERSION = 3 as const;
 export type AstFieldWire = string | number | boolean | null | {
     readonly tag: 'missing';
 } | {
@@ -316,6 +319,11 @@ export class AstGraphEncoder {
                 record = { id, kind: node.kind, fields: [valueRef(n.hours), valueRef(n.minutes), valueRef(n.seconds)] };
                 break;
             }
+            case AstKind.CompilerConstantExpression: {
+                const n = node as CompilerConstantExpressionNode;
+                record = { id, kind: node.kind, fields: [nodeRef(n.left), (n.operator === undefined ? absent : valueRef(n.operator)), (n.right === undefined ? absent : nodeRef(n.right))] };
+                break;
+            }
             case AstKind.CompilerMode: {
                 const n = node as CompilerModeNode;
                 record = { id, kind: node.kind, fields: [valueRef(n.keyword), valueRef(n.mode)] };
@@ -359,6 +367,11 @@ export class AstGraphEncoder {
             case AstKind.DclDeclarationSentence: {
                 const n = node as DclDeclarationSentenceNode;
                 record = { id, kind: node.kind, fields: [nodeRef(n.identifiers), (n.dimension === undefined ? absent : nodeRef(n.dimension)), (n.attribute === undefined ? absent : nodeRef(n.attribute))] };
+                break;
+            }
+            case AstKind.DefineDeclaration: {
+                const n = node as DefineDeclarationNode;
+                record = { id, kind: node.kind, fields: [valueRef(n.keyword), valueRef(n.name), (n.equals === undefined ? absent : valueRef(n.equals)), nodeRef(n.expression), (n.semicolon === undefined ? absent : valueRef(n.semicolon))] };
                 break;
             }
             case AstKind.DimensionAttribute: {
@@ -509,6 +522,11 @@ export class AstGraphEncoder {
             case AstKind.OneIdentifierOrList: {
                 const n = node as OneIdentifierOrListNode;
                 record = { id, kind: node.kind, fields: [bool(n.parenthesized), arrayRef(n.identifiers, (x) => valueRef(x))] };
+                break;
+            }
+            case AstKind.OperatorDeclaration: {
+                const n = node as OperatorDeclarationNode;
+                record = { id, kind: node.kind, fields: [valueRef(n.keyword), (n.operator === undefined ? absent : valueRef(n.operator)), arrayRef(n.parameters, (x) => nodeRef(x)), (n.returnsKeyword === undefined ? absent : valueRef(n.returnsKeyword)), (n.resultType === undefined ? absent : nodeRef(n.resultType)), arrayRef(n.body, (x) => nodeRef(x)), (n.endKeyword === undefined ? absent : valueRef(n.endKeyword))] };
                 break;
             }
             case AstKind.ParenthesizedExpression: {
@@ -765,7 +783,7 @@ export class AstGraphEncoder {
                 break;
             case AstKind.Module: {
                 const n = node as ModuleNode;
-                record = { ...record, extras: { shellCommands: arrayRef(n.shellCommands, nodeRef), systemPart: n.systemPart ? nodeRef(n.systemPart) : absent, problemPart: n.problemPart ? nodeRef(n.problemPart) : absent, modendKeyword: n.modendKeyword ? valueRef(n.modendKeyword) : absent, debugKeyword: n.debugKeyword ? valueRef(n.debugKeyword) : absent } };
+                record = { ...record, extras: { headerChildren: arrayRef(n.headerChildren, nodeRef), systemPart: n.systemPart ? nodeRef(n.systemPart) : absent, problemPart: n.problemPart ? nodeRef(n.problemPart) : absent, modendKeyword: n.modendKeyword ? valueRef(n.modendKeyword) : absent, debugKeyword: n.debugKeyword ? valueRef(n.debugKeyword) : absent } };
                 break;
             }
         }
@@ -943,6 +961,12 @@ export function decodeAstGraph(wire: AstGraphWire): DecodedAstGraph {
                     n = new ClockConstantNode((decodeValueRef(f[0]!) as SourceValue<string>), (decodeValueRef(f[1]!) as SourceValue<string>), (decodeValueRef(f[2]!) as SourceValue<string>));
                     break;
                 }
+                case AstKind.CompilerConstantExpression: {
+                    if (f.length !== 3)
+                        throw new Error("AST CompilerConstantExpressionNode argument count");
+                    n = new CompilerConstantExpressionNode((decodeNodeRef(f[0]!) as ConstantFixedExpressionNode), ((isAbsent(f[1]!) ? undefined : decodeValueRef(f[1]!)) as SourceValue<string> | undefined), ((isAbsent(f[2]!) ? undefined : decodeNodeRef(f[2]!)) as ConstantFixedExpressionNode | undefined));
+                    break;
+                }
                 case AstKind.CompilerMode: {
                     if (f.length !== 2)
                         throw new Error("AST CompilerModeNode argument count");
@@ -995,6 +1019,12 @@ export function decodeAstGraph(wire: AstGraphWire): DecodedAstGraph {
                     if (f.length !== 3)
                         throw new Error("AST DclDeclarationSentenceNode argument count");
                     n = new DclDeclarationSentenceNode((decodeNodeRef(f[0]!) as OneIdentifierOrListNode), ((isAbsent(f[1]!) ? undefined : decodeNodeRef(f[1]!)) as DimensionAttributeNode | undefined), ((isAbsent(f[2]!) ? undefined : decodeNodeRef(f[2]!)) as DclAttributeNode | undefined));
+                    break;
+                }
+                case AstKind.DefineDeclaration: {
+                    if (f.length !== 5)
+                        throw new Error("AST DefineDeclarationNode argument count");
+                    n = new DefineDeclarationNode((decodeValueRef(f[0]!) as SourceValue<string>), (decodeValueRef(f[1]!) as SourceValue<string>), ((isAbsent(f[2]!) ? undefined : decodeValueRef(f[2]!)) as SourceValue<string> | undefined), (decodeNodeRef(f[3]!) as CompilerConstantExpressionNode), ((isAbsent(f[4]!) ? undefined : decodeValueRef(f[4]!)) as SourceValue<string> | undefined));
                     break;
                 }
                 case AstKind.DimensionAttribute: {
@@ -1175,6 +1205,12 @@ export function decodeAstGraph(wire: AstGraphWire): DecodedAstGraph {
                     if (f.length !== 2)
                         throw new Error("AST OneIdentifierOrListNode argument count");
                     n = new OneIdentifierOrListNode((decodeBool(f[0]!) as boolean), (decodeArray(f[1]!, (x) => decodeValueRef(x)) as readonly SourceValue<string>[]));
+                    break;
+                }
+                case AstKind.OperatorDeclaration: {
+                    if (f.length !== 7)
+                        throw new Error("AST OperatorDeclarationNode argument count");
+                    n = new OperatorDeclarationNode((decodeValueRef(f[0]!) as SourceValue<string>), ((isAbsent(f[1]!) ? undefined : decodeValueRef(f[1]!)) as SourceValue<string> | undefined), (decodeArray(f[2]!, (x) => decodeNodeRef(x)) as readonly FormalParameterNode[]), ((isAbsent(f[3]!) ? undefined : decodeValueRef(f[3]!)) as SourceValue<string> | undefined), ((isAbsent(f[4]!) ? undefined : decodeNodeRef(f[4]!)) as ProblemDataTypeNode | undefined), (decodeArray(f[5]!, (x) => decodeNodeRef(x)) as readonly AstNode[]), ((isAbsent(f[6]!) ? undefined : decodeValueRef(f[6]!)) as SourceValue<string> | undefined));
                     break;
                 }
                 case AstKind.ParenthesizedExpression: {
@@ -1494,8 +1530,8 @@ export function decodeAstGraph(wire: AstGraphWire): DecodedAstGraph {
                     if (!extras)
                         throw new Error("Missing module fields");
                     const m = n as ModuleNode;
-                    for (const child of decodeArray(extras.shellCommands!, decodeNodeRef)) {
-                        m.shellCommands.push(m.adopt(child as ShellCommandNode));
+                    for (const child of decodeArray(extras.headerChildren!, decodeNodeRef)) {
+                        m.addHeaderChild(child as ShellCommandNode | DefineDeclarationNode);
                     }
                     if (!isAbsent(extras.systemPart!))
                         m.systemPart = m.adopt(decodeNodeRef(extras.systemPart!) as SystemPartNode);

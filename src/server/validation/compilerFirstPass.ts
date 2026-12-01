@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jan Bartels
+
+import { ProblemCollection } from '../core/problemCollection';
+import { Lexer } from '../lexer/lexer';
+import { LexerTokenStream } from '../lexer/lexerTokenStream';
+import { Parser } from '../parser/parser';
+import { ConditionalStack } from '../preproc/conditionalStack';
+import { CompilerIncludeManager } from '../preproc/compilerIncludeManager';
+import { createPredefinedMacroTable } from '../preproc/createPredefinedMacroTable';
+import type { IncludeSourceResolver } from '../preproc/includeSourceResolver';
+import { InternalPreprocessor } from '../preproc/internalPreprocessor';
+import { Preprocessor } from '../preproc/preprocessor';
+import { PreprocessorContext } from '../preproc/preprocessorContext';
+import { PreprocessorConditionalBlockCollection } from '../preproc/preprocessorConditionalBlockCollection';
+import { PreprocessorConditionalBlockStack } from '../preproc/preprocessorConditionalBlockStack';
+import { EarlySemanticPass } from '../semantic/earlySemanticPass';
+import { SemanticAnalysisState } from '../semantic/semanticAnalysisState';
+import type { PearlSettings } from '../settings/pearlSettings';
+import { CompilerSource } from '../source/compilerSource';
+import type { ExpandedSource } from '../source/expandedSource';
+import type { FileSource } from '../source/fileSource';
+import type { Logger } from '../utility/logging/logger';
+import { collectBlockComments } from './analysis';
+
+/** Complete the external phase exactly once per run, before compiler input exists. */
+export function preprocessCompilerInput(fileSource: FileSource, settings: PearlSettings,
+    resolver: IncludeSourceResolver, problems: ProblemCollection, logger: Logger) {
+    const tokens = new Lexer(fileSource, problems, logger).tokenize();
+    const context = new PreprocessorContext(resolver, createPredefinedMacroTable(settings),
+        new ConditionalStack(), new PreprocessorConditionalBlockStack());
+    const preprocessorConditionalBlocks = new PreprocessorConditionalBlockCollection();
+    const expanded = Preprocessor.createExpanded(tokens, fileSource, context, problems,
+        [], preprocessorConditionalBlocks, logger);
+    return { tokens, context, expanded, preprocessorConditionalBlocks };
+}
+
+/** Conservative negative test on the COMPLETE externally expanded text.
+ * False positives (e.g. comments) only cost a parse. Never infer which paths
+ * are active here. A nested internal include requires a first root INCLUDE. */
+export function mayContainCompilerIncludes(source: ExpandedSource): boolean {
+    return source.text.includes('#INCLUDE');
+}
+
+/** Shared first compiler pass for validation and snapshot discovery. No LSP,
+ * registry or complete semantic traversal. All resolver requests are real. */
+export function runCompilerFirstPass(input: ReturnType<typeof preprocessCompilerInput>,
+    settings: PearlSettings, resolver: IncludeSourceResolver, logger: Logger) {
+    const { expanded, context } = input;
+    const lexicalProblems = new ProblemCollection();
+    const parserProblems = new ProblemCollection();
+    const early = new EarlySemanticPass(new SemanticAnalysisState({
+        warnOnCharTruncation: settings.warnOnCharTruncation !== false,
+        compilerFamily: settings.compilerFamily === '68k' ? '68k' : 'powerpc'
+    }));
+    // Keep the existing immutable source and its coordinates on the fast path.
+    const compilerSource = mayContainCompilerIncludes(expanded.source)
+        ? new CompilerSource(expanded.source) : undefined;
+    const source = compilerSource ?? expanded.source;
+    const includes = compilerSource
+        ? new CompilerIncludeManager(compilerSource, resolver, parserProblems, context) : undefined;
+    const internal = new InternalPreprocessor(early, parserProblems, logger, includes);
+    const stream = new LexerTokenStream(source, lexicalProblems, logger, internal);
+    const ast = new Parser(stream, parserProblems, logger, early, internal).parse();
+    internal.finish();
+    const state = early.finish();
+    compilerSource?.seal();
+    const metadata = includes?.result ?? {
+        includedSourceUris: [...context.includedSourceUris],
+        includeOccurrences: context.includeOccurrences,
+        watchedIncludeUris: [...context.watchedIncludeUris]
+    };
+    return { ast, state, source, metadata, lexicalProblems, parserProblems,
+        compilerBlockComments: collectBlockComments(stream.comments) };
+}

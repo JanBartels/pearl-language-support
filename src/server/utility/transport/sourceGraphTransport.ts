@@ -4,6 +4,7 @@
 import type { Location } from '../../core/location';
 import type { Span } from '../../core/span';
 import { ExpandedSource, type ExpandedFragment } from '../../source/expandedSource';
+import { CompilerSource } from '../../source/compilerSource';
 import { FileSource } from '../../source/fileSource';
 import { MacroSource } from '../../source/macroSource';
 import type { Source } from '../../source/source';
@@ -18,7 +19,7 @@ import type { Source } from '../../source/source';
  * Numeric IDs are local to one transfer; never cache or persist them across
  * analyses. The transport is suitable for structuredClone/postMessage/JSON.
  */
-export const SOURCE_GRAPH_TRANSPORT_VERSION = 1 as const;
+export const SOURCE_GRAPH_TRANSPORT_VERSION = 2 as const;
 
 export interface SourceLocationWire {
     readonly sourceId: number;
@@ -34,7 +35,7 @@ export interface SourceFragmentWire {
 export type SourceNodeWire =
     | { readonly kind: 'file'; readonly id: number; readonly uri: string; readonly text: string }
     | { readonly kind: 'macro'; readonly id: number; readonly text: string; readonly expansion: SourceLocationWire }
-    | { readonly kind: 'expanded'; readonly id: number; readonly rootId: number; readonly fragments: readonly SourceFragmentWire[] };
+    | { readonly kind: 'expanded' | 'compiler'; readonly id: number; readonly rootId: number; readonly fragments: readonly SourceFragmentWire[] };
 
 export interface SourceGraphWire {
     readonly version: typeof SOURCE_GRAPH_TRANSPORT_VERSION;
@@ -58,6 +59,9 @@ export class SourceGraphEncoder {
     private readonly nodes: SourceNodeWire[] = [];
 
     encodeSource(source: Source): number {
+        if (source instanceof CompilerSource && !source.isSealed) {
+            throw new Error('Cannot transport an unsealed CompilerSource.');
+        }
         const existing = this.ids.get(source);
         if (existing !== undefined) return existing;
 
@@ -76,9 +80,9 @@ export class SourceGraphEncoder {
                 kind: 'macro', id, text: source.text,
                 expansion: this.encodeLocation(source.expansionLocation)
             };
-        } else if (source instanceof ExpandedSource) {
+        } else if (source instanceof ExpandedSource || source instanceof CompilerSource) {
             node = {
-                kind: 'expanded', id,
+                kind: source instanceof CompilerSource ? 'compiler' : 'expanded', id,
                 rootId: this.encodeSource(source.rootSource),
                 fragments: source.originalFragments.map(fragment => ({
                     text: fragment.text,
@@ -116,7 +120,7 @@ export function encodeSourceGraph(roots: readonly Source[]): SourceGraphWire {
 }
 
 /**
- * Materialize FileSource, MacroSource and ExpandedSource using their real
+ * Materialize FileSource, MacroSource, ExpandedSource and CompilerSource using their real
  * constructors. Never assign prototypes to structured-cloned objects.
  */
 export function decodeSourceGraph(wire: SourceGraphWire): DecodedSourceGraph {
@@ -153,7 +157,8 @@ export function decodeSourceGraph(wire: SourceGraphWire): DecodedSourceGraph {
                 case 'macro':
                     source = new MacroSource(decodeLocation(record.expansion), record.text);
                     break;
-                case 'expanded': {
+                case 'expanded':
+                case 'compiler': {
                     const root = resolve(record.rootId);
                     const fragments: ExpandedFragment[] = record.fragments.map(fragment => {
                         if (fragment.mapping !== 'direct' && fragment.mapping !== 'generated') {
@@ -171,7 +176,12 @@ export function decodeSourceGraph(wire: SourceGraphWire): DecodedSourceGraph {
                             origin
                         };
                     });
-                    source = new ExpandedSource(root, fragments);
+                    if (record.kind === 'compiler') {
+                        if (!(root instanceof ExpandedSource)) throw new Error('CompilerSource requires an ExpandedSource root.');
+                        source = CompilerSource.fromFinalFragments(root, fragments);
+                    } else {
+                        source = new ExpandedSource(root, fragments);
+                    }
                     break;
                 }
                 default: {

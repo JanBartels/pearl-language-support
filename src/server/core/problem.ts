@@ -35,6 +35,16 @@ export class Problem {
     this.includeOccurrenceId = options?.includeOccurrenceId;
   }
 
+  /** Add proven include provenance without changing location, severity or code. */
+  withIncludeOccurrenceId(id: string): Problem {
+    if (this.includeOccurrenceId !== undefined) return this;
+    return new Problem(this.location, this.message, this.severity, {
+      ...(this.code !== undefined && { code: this.code }),
+      ...(this.tags !== undefined && { tags: this.tags }),
+      includeOccurrenceId: id
+    });
+  }
+
   private static create(
     location: Location,
     message: string,

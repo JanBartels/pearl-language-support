@@ -2,12 +2,12 @@
 // Copyright (C) 2026 Jan Bartels
 
 import { AnalysisResult } from './analysisResult';
-import { Analysis, collectBlockComments } from './analysis';
+import { Analysis } from './analysis';
+import { preprocessCompilerInput, runCompilerFirstPass } from './compilerFirstPass';
 import { FileSource } from '../source/fileSource';
-import { Lexer } from '../lexer/lexer';
-import { ArrayTokenStream } from '../lexer/arrayTokenStream';
 
 import { ProblemCollection } from '../core/problemCollection';
+import type { Location } from '../core/location';
 import { ProblemTag } from '../core/problemTag';
 import { PreprocessorInactiveRegionCollector } from '../preproc/preprocessorInactiveRegionCollector';
 import { findIncludeOccurrenceIdAt, type IncludeOccurrence } from '../preproc/includeOccurrence';
@@ -16,21 +16,12 @@ import type { Source } from '../source/source';
 import { MacroOccurrenceIndex } from '../preproc/macroOccurrenceIndex';
 import { UnusedMacroAnalyzer, UNUSED_MACRO_DIAGNOSTIC_CODE } from '../preproc/unusedMacroAnalyzer';
 
-import { Preprocessor } from '../preproc/preprocessor';
-import { PreprocessorContext } from '../preproc/preprocessorContext';
-import { createPredefinedMacroTable } from '../preproc/createPredefinedMacroTable';
-import { MacroReference } from '../preproc/macroReference';
-import { PreprocessorConditionalBlockStack } from '../preproc/preprocessorConditionalBlockStack';
-import { PreprocessorConditionalBlockCollection } from '../preproc/preprocessorConditionalBlockCollection';
-
-import { Parser } from '../parser/parser';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { PearlSettings } from '../settings/pearlSettings';
 import { WorkspaceManager } from '../utility/workspace';
 import { DocumentRegistry } from '../utility/documentRegistry';
 import type { IncludeSourceResolver } from '../preproc/includeSourceResolver';
 import { Logger } from '../utility/logging/logger';
-import { ConditionalStack } from '../preproc/conditionalStack';
 
 import { AstDumper } from '../ast/astDumper';
 
@@ -83,51 +74,9 @@ export class Validator {
         this.logger.debug?.('[pearl] settings = ' + JSON.stringify(settings));
 
         const problems = new ProblemCollection();
-        const macroReferences: MacroReference[] = [];
-        const preprocessorConditionalBlocks = new PreprocessorConditionalBlockCollection();
-
-        // ----------------------------
-        // vordefinierte Macros anlegen
-        // ----------------------------
-
-        const macroTable = createPredefinedMacroTable(settings);
-
-        // ----------------------------
-        // Lexer
-        // ----------------------------
-
         const fileSource = FileSource.fromDocument(document);
-
-        const lexer = new Lexer(
-            fileSource,
-            problems,
-            this.logger
-        );
-
-        const tokens = lexer.tokenize();
-
-        // ----------------------------
-        // Preprocessor + Parser
-        // ----------------------------
-
-        const context = new PreprocessorContext(
-            resolver,
-            macroTable,
-            new ConditionalStack(),
-            new PreprocessorConditionalBlockStack()
-        );
-
-        // External preprocessing produces text; the compiler lexer must see the
-        // complete result so that macro-generated comment delimiters can pair.
-        const expanded = Preprocessor.createExpanded(
-            tokens,
-            fileSource,
-            context,
-            problems,
-            macroReferences,
-            preprocessorConditionalBlocks,
-            this.logger
-        );
+        const input = preprocessCompilerInput(fileSource, settings, resolver, problems, this.logger);
+        const { tokens, context, expanded, preprocessorConditionalBlocks } = input;
 
         // The expanded result owns macro navigation metadata. The legacy array
         // passed to createExpanded only serves the old preprocessor code path.
@@ -159,19 +108,10 @@ export class Validator {
             });
         }
 
-        const compilerTokens = new Lexer(
-            expanded.source,
-            problems,
-            this.logger
-        ).tokenize();
-
-        const parser = new Parser(
-            new ArrayTokenStream(compilerTokens, expanded.source),
-            problems,
-            this.logger
-        );
-
-        const ast = parser.parse();
+        const first = runCompilerFirstPass(input, settings, resolver, this.logger);
+        const { ast, compilerBlockComments, metadata } = first;
+        this.addCompilerProblems(problems, first.lexicalProblems, metadata.includeOccurrences);
+        this.addCompilerProblems(problems, first.parserProblems, metadata.includeOccurrences);
 
         if (DUMP_AST) {
             this.logger.debug?.(
@@ -190,14 +130,9 @@ export class Validator {
         // ----------------------------
 
         const semanticAnalyzer = new SemanticAnalyzer();
-        // Compiler-side comments share ExpandedSource offsets with the AST.
-        // Original comments remain available through Analysis.tokens for editor features.
-        const compilerBlockComments = collectBlockComments(compilerTokens);
-        let semanticContext = semanticAnalyzer.analyze(ast, compilerBlockComments, {
-            warnOnCharTruncation: settings.warnOnCharTruncation !== false
-        });
+        let semanticContext = semanticAnalyzer.analyzeWithState(ast, first.state, compilerBlockComments);
 
-        // Inactive branches are already absent from compilerTokens; macro-generated
+        // Inactive branches are already absent from the compiler input; macro-generated
         // comments are present and share their Source with parsed AST locations.
         const compilerControls = new CompilerControlAnalyzer().analyzeWithEntryPoints(
             ast,
@@ -230,7 +165,7 @@ export class Validator {
         );
         semanticContext = semanticContext.withSymbolUsages(unused.usages, unused.diagnostics);
 
-        this.addSemanticDiagnostics(problems, semanticContext.diagnostics, expanded.source, context.includeOccurrences);
+        this.addSemanticDiagnostics(problems, semanticContext.diagnostics, first.source, metadata.includeOccurrences);
 
         // Compiler-side classifications only: no duplicate lexical highlighting
         // of keywords and literals already covered by the TextMate grammar.
@@ -268,33 +203,50 @@ export class Validator {
         return AnalysisResult.create(
             analysis,
             [analysis],
-            [...context.includedSourceUris],
-            context.includeOccurrences,
-            [...context.watchedIncludeUris]
+            metadata.includedSourceUris,
+            metadata.includeOccurrences,
+            metadata.watchedIncludeUris
         );
     }
 
 
+    /** Exact physical Source identity is sufficient when a parser/semantic
+     * diagnostic no longer carries its lexical location. URI alone is not. */
+    private occurrenceIdForLocation(location: Location, occurrences: readonly IncludeOccurrence[]): string | undefined {
+        const source = mapToOriginalLocation(location).source;
+        const matches = occurrences.filter(occurrence => occurrence.source === source);
+        return matches.length === 1 ? matches[0]!.id : undefined;
+    }
+
+    private addCompilerProblems(target: ProblemCollection, input: ProblemCollection,
+        occurrences: readonly IncludeOccurrence[]): void {
+        for (const problem of input) {
+            const id = this.occurrenceIdForLocation(problem.location, occurrences);
+            target.add(id === undefined ? problem : problem.withIncludeOccurrenceId(id));
+        }
+    }
+
     private addSemanticDiagnostics(
         problems: ProblemCollection,
         diagnostics: readonly SemanticDiagnostic[],
-        expandedSource: Source,
+        compilerSource: Source,
         includeOccurrences: readonly IncludeOccurrence[]
     ): void {
 
         for (const diagnostic of diagnostics) {
-            // SourceValue keeps the lexical token position before mapping to
-            // the physical editor location. Only that position distinguishes
-            // separate executions of the same physical declaration.
+            // A physical FileSource instance identifies its execution. If
+            // identity is unavailable, the lexical position can distinguish
+            // executions in the actual compiler coordinate space.
             const lexical = diagnostic.lexicalLocation;
-            const occurrenceId = lexical?.source === expandedSource
+            const occurrenceId = this.occurrenceIdForLocation(diagnostic.location, includeOccurrences)
+                ?? (lexical?.source === compilerSource
                 ? findIncludeOccurrenceIdAt(
                     includeOccurrences,
                     mapToOriginalLocation(diagnostic.location).source.uri,
                     lexical.span
-                ) : undefined;
+                ) : undefined);
             const options = {
-                tags: diagnostic.tags,
+                ...(diagnostic.tags !== undefined && { tags: diagnostic.tags }),
                 // The LSP publisher may consolidate only this precise category.
                 // Do not infer unused declarations from localized message text.
                 ...(diagnostic.code === SemanticDiagnosticCode.UnusedSymbol && { code: diagnostic.code }),

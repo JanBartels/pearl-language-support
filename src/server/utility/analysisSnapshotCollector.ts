@@ -2,15 +2,9 @@
 // Copyright (C) 2026 Jan Bartels
 
 import type { IncludeSourceDocument, IncludeSourceResolver } from '../preproc/includeSourceResolver';
-import { createPredefinedMacroTable } from '../preproc/createPredefinedMacroTable';
-import { ConditionalStack } from '../preproc/conditionalStack';
-import { Preprocessor } from '../preproc/preprocessor';
-import { PreprocessorContext } from '../preproc/preprocessorContext';
-import { PreprocessorConditionalBlockCollection } from '../preproc/preprocessorConditionalBlockCollection';
-import { PreprocessorConditionalBlockStack } from '../preproc/preprocessorConditionalBlockStack';
 import { ProblemCollection } from '../core/problemCollection';
-import { Lexer } from '../lexer/lexer';
 import { FileSource } from '../source/fileSource';
+import { preprocessCompilerInput, mayContainCompilerIncludes, runCompilerFirstPass } from '../validation/compilerFirstPass';
 import type { PearlSettings } from '../settings/pearlSettings';
 import type { Logger } from './logging/logger';
 import type {
@@ -103,8 +97,9 @@ class RecordingIncludeSourceResolver implements IncludeSourceResolver {
 }
 
 /**
- * Discovers the complete set of executed #include lookups using the existing
- * lexer and preprocessor. The expensive parser and semantic passes are NOT
+ * Discovers executed external and internal include lookups using the same
+ * pipeline as Validator. Only when the external output may contain a compiler
+ * INCLUDE is the first compiler pass required; the full semantic pass is not
  * run during capture. A subsequent executor may replay the closed-world input
  * without consulting editor documents or the filesystem.
  *
@@ -122,19 +117,10 @@ export class AnalysisSnapshotCollector {
         const recorder = new RecordingIncludeSourceResolver(this.provider, root);
         const problems = new ProblemCollection();
         const source = new FileSource(root.uri, root.text);
-        const context = new PreprocessorContext(
-            recorder,
-            createPredefinedMacroTable(settings),
-            new ConditionalStack(),
-            new PreprocessorConditionalBlockStack()
-        );
-        // This is the same preprocessing entry point used by Validator. Inactive
-        // branches and macro-dependent paths are therefore handled identically.
-        Preprocessor.createExpanded(
-            new Lexer(source, problems, this.logger).tokenize(),
-            source, context, problems, [],
-            new PreprocessorConditionalBlockCollection(), this.logger
-        );
+        const input = preprocessCompilerInput(source, settings, recorder, problems, this.logger);
+        if (mayContainCompilerIncludes(input.expanded.source)) {
+            runCompilerFirstPass(input, settings, recorder, this.logger);
+        }
         return recorder.snapshot(root.uri);
     }
 

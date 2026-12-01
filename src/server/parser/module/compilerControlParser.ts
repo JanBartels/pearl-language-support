@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
-import { AstNode } from '../../ast/astNode';
+import type { ModuleSettingNode } from '../../ast/module/moduleSettingNode';
 import { ParserBase } from '../parserBase';
 import { CompilerModeParser } from './compilerModeParser';
 import { ProcessorSettingParser } from './processorSettingParser';
@@ -11,7 +11,7 @@ import { MaxErrorSettingParser } from './maxErrorSettingParser';
 
 /** LL(1) dispatch for RTOS-UH compiler controls before MODULE/SHELLMODULE. */
 export class CompilerControlParser extends ParserBase {
-    override parse(): AstNode | undefined {
+    override parse(): ModuleSettingNode | undefined {
         this.skipTrivia();
 
         if (this.isKeyword('MODE')) {

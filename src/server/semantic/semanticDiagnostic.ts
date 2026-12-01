@@ -113,6 +113,8 @@ export enum SemanticDiagnosticCode {
     UnsupportedSemaArrayPreset = 'semantic.unsupported-sema-array-preset',
     InvalidSemaPresetValue = 'semantic.invalid-sema-preset-value',
     SemaPresetElementCount = 'semantic.sema-preset-element-count',
+    CompilerConstantUnavailable = 'semantic.compiler-constant-unavailable',
+    CompilerConstantOutOfRange = 'semantic.compiler-constant-out-of-range',
     ConstantExpressionNotEvaluable = 'semantic.constant-expression-not-evaluable',
     UnknownIdentifier = 'semantic.unknown-identifier',
     ExpectedNamedFixedConstant = 'semantic.expected-named-fixed-constant',

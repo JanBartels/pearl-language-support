@@ -104,13 +104,13 @@ test('source graph is a genuinely data-only transferable payload', () => {
     const wire = encodeSourceGraph([sample().expanded]);
     assert.deepEqual(structuredClone(wire), wire);
     assert.deepEqual(JSON.parse(JSON.stringify(wire)), wire);
-    assert.equal(wire.version, 1);
+    assert.equal(wire.version, 2);
     assert.ok(wire.nodes.some(item => item.kind === 'macro'));
 });
 
 test('decoder rejects unsupported versions and missing or duplicate references', () => {
     const sampleWire = encodeSourceGraph([new FileSource('file:///a', 'abc')]);
-    assert.throws(() => decodeSourceGraph({ ...sampleWire, version: 2 as 1 }), /version/);
+    assert.throws(() => decodeSourceGraph({ ...sampleWire, version: 1 as 2 }), /version/);
     assert.throws(() => decodeSourceGraph({ ...sampleWire, roots: [100] }), /Missing SourceGraph node/);
     assert.throws(() => decodeSourceGraph({ ...sampleWire, nodes: [...sampleWire.nodes, sampleWire.nodes[0]!] }), /Duplicate/);
     assert.throws(() => decodeSourceGraph({ ...sampleWire, roots: [-1] }), /Invalid SourceGraph reference/);
@@ -118,13 +118,13 @@ test('decoder rejects unsupported versions and missing or duplicate references',
 
 test('decoder rejects cyclic source mapping and invalid direct fragments', () => {
     const cyclic: SourceGraphWire = {
-        version: 1, roots: [1], nodes: [
+        version: 2, roots: [1], nodes: [
             { id: 1, kind: 'expanded', rootId: 1, fragments: [] }
         ]
     };
     assert.throws(() => decodeSourceGraph(cyclic), /Cyclic SourceGraph/);
     const malformed: SourceGraphWire = {
-        version: 1, roots: [2], nodes: [
+        version: 2, roots: [2], nodes: [
             { id: 1, kind: 'file', uri: 'file:///a', text: 'abc' },
             { id: 2, kind: 'expanded', rootId: 1, fragments: [
                 { text: 'no', mapping: 'direct', origin: { sourceId: 1, span: span(0, 2) } }

@@ -3,35 +3,28 @@
 
 import { procedureAddressType } from './procedureAddressType';
 import { AstKind } from '../ast/astKind';
+import type { DefineDeclarationNode } from '../ast/preproc/defineDeclarationNode';
 import type { AstNode } from '../ast/astNode';
 import { SourceValue } from '../core/sourceValue';
-import type { Location } from '../core/location';
 import type { CommentToken } from '../lexer/token';
 import type { ModuleNode } from '../ast/module/moduleNode';
-import type { ShellCommandNode } from '../ast/module/shellCommandNode';
-import { AlphicDationSystemDeclarationNode } from '../ast/system/declarations/alphicDationSystemDeclationNode';
-import { BasicDationSystemDeclarationNode } from '../ast/system/declarations/basicDationSystemDeclarationNode';
-import { InterruptSystemDeclarationNode } from '../ast/system/declarations/interruptSystemDeclarationNode';
 import { TypeDeclarationNode } from '../ast/problem/declarations/typeDeclarationNode';
 import { DclDeclarationNode } from '../ast/problem/declarations/dclDeclarationNode';
-import { DclDeclarationSentenceNode } from '../ast/problem/declarations/dclDeclarationSentenceNode';
 import { TaskDeclarationNode } from '../ast/problem/declarations/taskDeclarationNode';
+import { OperatorDeclarationNode } from '../ast/problem/declarations/operatorDeclarationNode';
 import { ProcedureDeclarationNode } from '../ast/problem/declarations/procedureDeclarationNode';
 import { SpcProcedureAttributeNode } from '../ast/problem/specifications/spcProcedureAttributeNode';
 import { ReturnStatementNode } from '../ast/problem/statements/returnStatementNode';
 import { AssignmentNode } from '../ast/problem/statements/assignmentNode';
 import { IfStatementNode } from '../ast/problem/statements/ifStatementNode';
 import { CaseStatementNode } from '../ast/problem/statements/caseStatementNode';
-import { CaseIndexRangeNode } from '../ast/problem/statements/caseIndexRangeNode';
 import { LiteralExpressionNode } from '../ast/problem/expressions/literalExpressionNode';
 import { NameExpressionNode } from '../ast/problem/expressions/nameExpressionNode';
 import { ParenthesizedExpressionNode } from '../ast/problem/expressions/parenthesizedExpressionNode';
 import type { ExpressionNode } from '../ast/problem/expressions/expressionNode';
-import { ExpressionTypeResolver, ExpressionTypeResolverContext } from './expressionTypeResolver';
-import { classifyObjectExpressionInfo, expressionSource } from './expressionObject';
+import { classifyObjectExpressionInfo, classifyReferenceTransferSourceInfo, expressionSource } from './expressionObject';
 import { NameAccessProtectionCollector } from './nameAccessProtectionCollector';
 import { validateProcedureActualParameters, validateBuiltinIdentificationParameters } from './procedureActualParameterValidator';
-import type { CharacterTransferDiagnosticContext } from './procedureActualParameterValidator';
 import { matchBuiltinSignature } from './builtins/builtinSignature';
 import { ProcedureParameterNameIndex } from './procedureParameterNameIndex';
 import { SynchronizationStatementNode } from '../ast/problem/statements/synchronizationStatementNode';
@@ -45,8 +38,6 @@ import { DationControlStatementValidator } from './dationControlStatementValidat
 import { BinaryTransferStatementNode } from '../ast/problem/statements/binaryTransferStatementNode';
 import { BasicTransferStatementNode } from '../ast/problem/statements/basicTransferStatementNode';
 import { FormattedIoStatementNode } from '../ast/problem/statements/formattedIoStatementNode';
-import type { FormatListNode } from '../ast/problem/statements/formatListNode';
-import type { FormatReferenceNode } from '../ast/problem/statements/formatReferenceNode';
 import { FormatDeclarationNode } from '../ast/problem/declarations/formatDeclarationNode';
 import { FormattedIoStatementValidator } from './formattedIoStatementValidator';
 import { BinaryTransferStatementValidator } from './binaryTransferStatementValidator';
@@ -54,11 +45,6 @@ import { BasicTransferStatementValidator } from './basicTransferStatementValidat
 import { CallStatementNode } from '../ast/problem/statements/callStatementNode';
 import { RepetitionNode } from '../ast/problem/statements/repetitionNode';
 import { RepetitionExpressionClauseNode } from '../ast/problem/statements/repetitionExpressionClauseNode';
-import { ProblemDataAttributeNode } from '../ast/problem/declarations/problemDataAttributeNode';
-import { DclDationAttributeNode } from '../ast/problem/declarations/dclDationAttributeNode';
-import { SemaAttributeNode } from '../ast/problem/declarations/semaAttributeNode';
-import { BoltAttributeNode } from '../ast/problem/declarations/boltAttributeNode';
-import type { GlobalAttributeNode } from '../ast/problem/declarations/globalAttributeNode';
 import { SpcTaskAttributeNode } from "../ast/problem/specifications/spcTaskAttributeNode";
 import { SpcDeclarationNode } from '../ast/problem/specifications/spcDeclarationNode';
 import { SpcDeclarationSentenceNode } from '../ast/problem/specifications/spcDeclarationSentenceNode';
@@ -68,1512 +54,78 @@ import { SpcBoltAttributeNode } from '../ast/problem/specifications/spcBoltAttri
 import { SpcDationAttributeNode } from '../ast/problem/specifications/spcDationAttributeNode';
 import { SpcInterruptAttributeNode } from '../ast/problem/specifications/spcInterruptAttributeNode';
 import type { OneIdentifierOrListNode } from '../ast/problem/identifiers/oneIdentifierOrListNode';
-import type { ClockConstantNode } from '../ast/problem/expressions/clockConstantNode';
-import { ConstantFixedExpressionNode } from '../ast/problem/expressions/constantFixedExpressionNode';
-import type { DurationConstantNode } from '../ast/problem/expressions/durationConstantNode';
-import type { SignedConstantExpressionNode } from '../ast/problem/expressions/signedConstantExpressionNode';
 import { DimensionAttributeNode } from '../ast/problem/dimensions/dimensionAttributeNode';
 import type { VirtualDimensionListNode } from '../ast/problem/dimensions/virtualDimensionListNode';
-import { DimensionBoundariesNode } from '../ast/problem/dimensions/dimensionBoundariesNode';
+import { createEnvironment, introduceSymbol } from './environment';
 import type { Environment } from './environment';
 import { SemanticContext } from './semanticContext';
 import { validateShellProcedures } from './shellProcedureValidator';
 import { resolveLabels } from './labelResolver';
-import { DEFAULT_TIME_RESOLUTION } from './moduleConfiguration';
 import { resolveModuleControls } from './moduleControlResolver';
-import type { ModuleConfiguration, TimeResolution } from './moduleConfiguration';
-import { SemanticConstantKind } from './semanticConstantValue';
-import type {
-    ClockConstantValue,
-    DurationConstantValue,
-    FixedConstantValue,
-    SemanticConstantValue,
-    SemanticInitialValue,
-    TimeConstantValue
-} from './semanticConstantValue';
-import type { SemanticDiagnostic } from './semanticDiagnostic';
 import {
     SemanticDiagnosticCode,
     SemanticDiagnosticSeverity
 } from './semanticDiagnostic';
 import {
-    DationClass,
-    DationDirection,
     SemanticType,
     ProcedureType,
     SemanticTypeKind
 } from './semanticType';
 import {
     DataObjectSymbol,
-    FormatSymbol,
     GlobalSymbolAttribute,
-    LoopControlVariableSymbol,
     ParameterSymbol,
     ProcedureSymbol,
     SemanticSymbol,
-    TaskSymbol,
-    TypeSymbol
+    TaskSymbol
 } from './symbol';
 import { SymbolKind } from './symbolKind';
-import { resolveSymbol } from './symbolResolver';
-import { dationCreationCompatible } from './dationCapabilities';
+import { resolveSymbol, resolveSymbolInCurrentScope } from './symbolResolver';
 import { lookupBuiltin } from './builtins/builtinCatalog';
 import {
-    semanticTypeEquals, procedureSignaturesEqual, isProcedureSignatureResolved,
-    isValueTransferCompatible, isAssignmentValueCompatible, characterTruncationForValueTransfer,
-    isNilAssignableTo, isReferenceTransferCompatible, isReferenceTargetCompatible,
+    isValueTransferCompatible,
+    isAssignmentValueCompatible,
+    characterTruncationForValueTransfer,
+    isNilAssignableTo,
+    isReferenceTransferCompatible,
     resolveReferenceTransferType
 } from './semanticTypeComparison';
-import type { BuiltinDefinition } from './builtins/builtinSignature';
 import { acceptsBuiltinArity, builtinExpectedArity } from './builtins/builtinSignature';
+import { ScopeKind } from './scope';
+import type { MutableScope, Scope } from './scope';
+import { DeclarationIndexer } from './declarationIndexer';
+import { validateDataDeclarationShadowing, validateLoopControlVariables } from './declarationConflictValidator';
+import { SemanticAnalysisState } from './semanticAnalysisState';
+import type { SemanticAnalysisOptions } from './semanticAnalysisState';
 import {
-    Scope,
-    ScopeKind
-} from './scope';
-import { DeclarationIndex, IndexedDeclaration } from './declarationIndex';
-import type { LocalSpecificationRelation } from './localSpecificationRelation';
-import { TypeIndex } from './typeIndex';
-import { SystemObjectDeclaration, SystemObjectIndex } from './systemObjectIndex';
-import {
-    SemanticTypeResolver,
-    SemanticTypeResolverContext
-} from './semanticTypeResolver';
-import {
-    ConstantFixedExpressionEvaluator,
-    ConstantFixedExpressionEvaluatorContext
-} from './constantFixedExpressionEvaluator';
-import {
-    InitializationResolver,
-    InitializationResolverContext
-} from './initializationResolver';
-import {
-    TimeConstantEvaluator,
-    TimeConstantEvaluatorContext
-} from './timeConstantEvaluator';
-
-export interface SemanticAnalysisOptions {
-    /** Enabled by default. Warn only when a CHAR value is copied to a shorter target. */
-    readonly warnOnCharTruncation?: boolean;
-}
-
-interface MutableScope {
-    readonly kind: ScopeKind;
-    readonly parent: Scope | undefined;
-    readonly symbols: SemanticSymbol[];
-}
-
-class SemanticAnalysisState implements
-    SemanticTypeResolverContext,
-    ConstantFixedExpressionEvaluatorContext,
-    InitializationResolverContext,
-    TimeConstantEvaluatorContext,
-    ExpressionTypeResolverContext {
-    readonly parameterNames: ProcedureParameterNameIndex;
-
-    constructor(root: AstNode, comments: readonly CommentToken[],
-        options: SemanticAnalysisOptions) {
-        this.parameterNames = new ProcedureParameterNameIndex(root, comments);
-        this.warnOnCharTruncation = options.warnOnCharTruncation !== false;
-    }
-
-    readonly warnOnCharTruncation: boolean;
-
-    readonly typeDefinitions = new Map<TypeSymbol, SemanticType>();
-    readonly expressionTypes = new Map<ExpressionNode, SemanticType>();
-    readonly procedureReturnTypeStack: (SemanticType | undefined)[] = [];
-    readonly bindings = new Map<SourceValue<string>, SemanticSymbol>();
-    readonly builtinBindings = new Map<SourceValue<string>, BuiltinDefinition>();
-    readonly monadicOperatorBindings = new Set<SourceValue<string>>();
-    readonly diagnostics: SemanticDiagnostic[] = [];
-
-    /** SourceValue may be synthetic (not backed by source text). Such values
-     * cannot produce an LSP diagnostic. Keep SemanticDiagnostic.location
-     * required and include secondary locations only when they exist. */
-    private addDiagnostic(diagnostic: {
-        readonly code: SemanticDiagnosticCode;
-        readonly severity: SemanticDiagnosticSeverity;
-        readonly location: Location | undefined;
-        readonly message: string;
-        readonly relatedLocations?: readonly {
-            readonly location: Location | undefined;
-            readonly message: string;
-        }[] | undefined;
-    }): void {
-        if (!diagnostic.location) return;
-        const relatedLocations = diagnostic.relatedLocations?.filter(
-            (entry): entry is { readonly location: Location; readonly message: string } =>
-                entry.location !== undefined
-        );
-        this.diagnostics.push({
-            code: diagnostic.code,
-            severity: diagnostic.severity,
-            location: diagnostic.location,
-            message: diagnostic.message,
-            ...(relatedLocations?.length ? { relatedLocations } : {})
-        });
-    }
-
-    readonly constantFixedExpressionValues = new Map<ConstantFixedExpressionNode, FixedConstantValue>();
-    readonly constantFixedValues = new Map<AstNode, FixedConstantValue>();
-    readonly namedConstantValues = new Map<DataObjectSymbol, SemanticConstantValue>();
-    readonly initialValues = new Map<DataObjectSymbol, SemanticInitialValue>();
-    readonly timeConstantValues = new Map<AstNode, TimeConstantValue>();
-    readonly semaPresetValues = new Map<DataObjectSymbol, readonly FixedConstantValue[]>();
-    readonly moduleConfigurations = new Map<ModuleNode, ModuleConfiguration>();
-    readonly shellCommandsByProcedure = new Map<ProcedureDeclarationNode, ShellCommandNode>();
-    readonly moduleConfigurationsByScope = new Map<Scope, ModuleConfiguration>();
-    readonly declarationIndex = new DeclarationIndex();
-    readonly typeIndex = new TypeIndex();
-    readonly systemObjectIndex = new SystemObjectIndex();
-    readonly scopes = new Map<AstNode, Scope>();
-    readonly typeSymbols = new Map<TypeDeclarationNode, TypeSymbol>();
-    readonly taskSymbols = new Map<TaskDeclarationNode, TaskSymbol>();
-    readonly procedureSymbols = new Map<ProcedureDeclarationNode, ProcedureSymbol>();
-    readonly formatSymbols = new Map<SourceValue<string>, FormatSymbol>();
-    readonly formatListsByName = new Map<SourceValue<string>, FormatListNode | undefined>();
-    readonly localSpecificationRelations = new Map<SourceValue<string>, LocalSpecificationRelation>();
-    readonly parameterSymbols = new Map<SourceValue<string>, ParameterSymbol>();
-    readonly loopControlSymbols = new Map<RepetitionNode, LoopControlVariableSymbol>();
-    readonly loopControlScopes = new Map<SourceValue<string>, Scope>();
-    readonly rejectedLoopControlVariables = new Set<SourceValue<string>>();
-    readonly dataDeclarationScopes = new Map<SourceValue<string>, Scope>();
-    readonly rejectedDataDeclarations = new Set<SourceValue<string>>();
-    readonly unresolvedReferenceTargets = new Map<Scope, Map<string, TypeSymbol>>();
-    readonly forwardReferences = new Map<TypeSymbol, SourceValue<string>[]>();
-    readonly typeResolver = new SemanticTypeResolver(this);
-    readonly constantFixedExpressionEvaluator = new ConstantFixedExpressionEvaluator(this);
-    readonly referenceInitializerIdentifiers = new Set<SourceValue<string>>();
-    nameAccessProtections: ReadonlyMap<SourceValue<string>, boolean> = new Map();
-    readonly initializationResolver = new InitializationResolver(this);
-    readonly timeConstantEvaluator = new TimeConstantEvaluator(this);
-    readonly expressionTypeResolver = new ExpressionTypeResolver(this);
-
-    /** Resolve R(name) in indexed lexical scopes (including forward declarations). */
-    resolveFormatReference(name: SourceValue<string>, env: Environment): void {
-        let scope: Scope | undefined = env.scope;
-        while (scope) {
-            const declaration = this.declarationIndex.lookupInScope(scope, name.value);
-            if (declaration) {
-                const format = declaration.kind === SymbolKind.Format
-                    ? this.formatSymbols.get(declaration.name) : undefined;
-                if (format) this.bind(name, format);
-                else this.reportFormatReference(name, 'R(...) erwartet eine FORMAT-Deklaration.');
-                return;
-            }
-            scope = scope.parent;
-        }
-        this.reportFormatReference(name, `Unbekannte FORMAT-Deklaration '${name.value}'.`);
-    }
-
-    /** Resolve R(...) in the lexical scope of the actual AST reference.
-     * A FORMAT declaration can be used in another task's scope, and can
-     * itself contain R(...) references. The call site must not shadow them. */
-    lookupFormatList(reference: FormatReferenceNode, env: Environment): FormatListNode | undefined {
-        let scope: Scope | undefined = this.indexedEnvironmentFor(reference, env).scope;
-        while (scope) {
-            const declaration = this.declarationIndex.lookupInScope(scope, reference.identifier.value);
-            if (declaration) return declaration.kind === SymbolKind.Format
-                ? this.formatListsByName.get(declaration.name) : undefined;
-            scope = scope.parent;
-        }
-        return undefined;
-    }
-
-    /** The repeat operand in R(FORMAT) belongs to the declaration's scope,
-     * not to the environment of the statement currently using that format. */
-    tryEvaluateFormatRepeat(expression: ExpressionNode, env: Environment): bigint | undefined {
-        return this.tryEvaluateFixedExpression(expression, this.indexedEnvironmentFor(expression, env));
-    }
-
-    private indexedEnvironmentFor(node: AstNode, fallback: Environment): Environment {
-        let current: AstNode | undefined = node;
-        while (current) {
-            const scope = this.scopes.get(current);
-            if (scope) return this.indexedEnvironmentFromScope(scope);
-            current = current.parent;
-        }
-        return fallback;
-    }
-
-    private indexedEnvironmentFromScope(scope: Scope): Environment {
-        return { scope, introducedSymbols: scope.symbols, previous: undefined,
-            outer: scope.parent ? this.indexedEnvironmentFromScope(scope.parent) : undefined };
-    }
-
-    private reportFormatReference(name: SourceValue<string>, message: string): void {
-        if (name.location) this.diagnostics.push({
-            code: SemanticDiagnosticCode.InvalidFormatReference,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location, message
-        });
-    }
-
-    createContext(): SemanticContext {
-        return new SemanticContext(
-            this.typeDefinitions,
-            this.bindings,
-            this.diagnostics,
-            this.constantFixedExpressionValues,
-            this.namedConstantValues,
-            this.initialValues,
-            this.constantFixedValues,
-            this.timeConstantValues,
-            this.semaPresetValues,
-            this.moduleConfigurations,
-            this.shellCommandsByProcedure,
-            this.builtinBindings,
-            this.localSpecificationRelations,
-            this.expressionTypes,
-            undefined,
-            this.monadicOperatorBindings,
-            this.referenceInitializerIdentifiers,
-            this.nameAccessProtections
-        );
-    }
-
-    tryEvaluateFixedExpression(expression: ExpressionNode, environment: Environment): bigint | undefined {
-        return this.constantFixedExpressionEvaluator.tryEvaluateExpression(expression, environment);
-    }
-
-    tryResolveConstantFixedIdentifier(
-        identifier: SourceValue<string>, environment: Environment
-    ): bigint | undefined {
-        const symbol = resolveSymbol(environment, identifier.value);
-        if (!symbol || symbol.kind !== SymbolKind.DataObject) return undefined;
-        const value = this.namedConstantValues.get(symbol);
-        return value?.kind === SemanticConstantKind.Fixed ? value.value : undefined;
-    }
-
-    recordExpressionType(expression: ExpressionNode, type: SemanticType): void {
-        this.expressionTypes.set(expression, type);
-    }
-
-    reportInvalidExpressionOperands(source: SourceValue<string>): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidExpressionOperands,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Unzulässige Operandentypen für Operator '${source.value}'.`
-        });
-    }
-
-    reportUnsupportedContExpression(source: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.UnsupportedContExpression,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: 'CONT ist in RTOS-UH nur links in einer Zuweisung zulässig.'
-        });
-    }
-
-    reportUnsupportedBitConcatenation(source: SourceValue<string>): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.UnsupportedBitConcatenation,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `BIT-Verkettung mit '${source.value}' ist in RTOS-UH nicht implementiert.`
-        });
-    }
-
-    reportInvalidFunctionArgumentType(
-        source: SourceValue<string>, functionName: SourceValue<string>, position: number,
-        expected: SemanticType, actual: SemanticType
-    ): void {
-        if (!source.location) return;
-        const symbol = this.bindings.get(functionName);
-        const formalName = symbol
-            ? this.parameterNames.nameForSymbol(symbol, position - 1, this)?.name.value
-            : undefined;
-        const label = `Aktualparameter ${position}`
-            + (formalName ? ` ('${formalName}')` : '');
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidCallArgumentType,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `${label} von '${functionName.value}': `
-                + `erwartet ${this.diagnosticTypeName(expected)}, `
-                + `erhalten ${this.diagnosticTypeName(actual)}.`
-        });
-    }
-
-    reportReferenceTargetProtectionLoss(
-        source: SourceValue<string>, target: SourceValue<string>, position: number
-    ): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.ReferenceTargetProtectionLoss,
-            severity: SemanticDiagnosticSeverity.Warning,
-            location: source.location,
-            message: `Aktualparameter ${position} von '${target.value}': `
-                + 'REF INV wird an REF STRUCT[] IDENT übergeben; '
-                + 'der Schutz des referenzierten Objekts ist damit nicht gewährleistet.'
-        });
-    }
-
-    reportMutableReferenceToCharacterLiteral(
-        source: SourceValue<string>, target: SourceValue<string>, position: number
-    ): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.MutableReferenceToCharacterLiteral,
-            severity: SemanticDiagnosticSeverity.Warning,
-            location: source.location,
-            message: `Aktualparameter ${position} von '${target.value}': `
-                + 'Ein CHARACTER-Literal wird als veränderliche REF STRUCT[] übergeben; '
-                + 'ein Schreibzugriff auf den Literalspeicher ist nicht sicher.'
-        });
-    }
-
-    reportInvalidIdentificationArgument(
-        source: SourceValue<string>, target: SourceValue<string>,
-        position: number, formalName?: string, reason?: 'protected'
-    ): void {
-        if (!source.location) return;
-        const symbol = this.bindings.get(target);
-        const name = formalName ?? (symbol
-            ? this.parameterNames.nameForSymbol(symbol, position - 1, this)?.name.value
-            : undefined);
-        const label = `Aktualparameter ${position}` + (name ? ` ('${name}')` : '');
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidIdentificationArgument,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: reason === 'protected'
-                ? `${label} von '${target.value}' ist INV-geschützt und darf nicht an einen veränderbaren IDENT-Formalparameter übergeben werden.`
-                : `${label} von '${target.value}' muss ein identifizierbares Objekt (IDENT) sein.`
-        });
-    }
-
-    reportCharacterTruncation(
-        source: SourceValue<string>, targetLength: number, sourceLength: number,
-        context: CharacterTransferDiagnosticContext
-    ): void {
-        if (!this.warnOnCharTruncation) return;
-        let label: string;
-        switch (context.kind) {
-            case 'assignment': label = 'Zuweisung'; break;
-            case 'return': label = 'RETURN'; break;
-            case 'argument': {
-                const symbol = this.bindings.get(context.target);
-                const formalName = symbol
-                    ? this.parameterNames.nameForSymbol(symbol, context.position - 1, this)?.name.value
-                    : undefined;
-                label = `Aktualparameter ${context.position}`
-                    + (formalName ? ` ('${formalName}')` : '')
-                    + ` von '${context.target.value}'`;
-                break;
-            }
-        }
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.PossibleCharacterTruncation,
-            severity: SemanticDiagnosticSeverity.Warning,
-            location: source.location,
-            message: `${label}: CHAR(${sourceLength}) wird auf CHAR(${targetLength}) `
-                + 'gek\u00fcrzt (m\u00f6glicher Zeichenverlust).'
-        });
-    }
-
-    private diagnosticTypeName(type: SemanticType): string {
-        switch (type.kind) {
-            case SemanticTypeKind.Fixed:
-            case SemanticTypeKind.Float:
-                return `${SemanticTypeKind[type.kind].toUpperCase()}`
-                    + (type.precision === undefined ? '' : `(${type.precision})`);
-            case SemanticTypeKind.Bit:
-            case SemanticTypeKind.Character:
-                return `${type.kind === SemanticTypeKind.Bit ? 'BIT' : 'CHAR'}`
-                    + (type.length === undefined ? '' : `(${type.length})`);
-            case SemanticTypeKind.Reference:
-                return `REF ${type.targetInvariant ? 'INV ' : ''}`
-                    + this.diagnosticTypeName(type.target);
-            case SemanticTypeKind.VoidReference:
-                return `REF ${type.targetInvariant ? 'INV ' : ''}STRUCT[]`;
-            case SemanticTypeKind.Struct:
-                // An anonymous STRUCT has no TYPE name. Show its components
-                // instead of displaying two indistinguishable STRUCT[...] labels.
-                return `STRUCT[${type.components.map(component =>
-                    `${component.name.value} ${this.diagnosticTypeName(component.type)}`
-                ).join(', ')}]`;
-            case SemanticTypeKind.Array:
-                return `ARRAY(${type.dimensions.map(dimension =>
-                    `${dimension.lowerBound}:${dimension.upperBound}`).join(', ')}) OF `
-                    + this.diagnosticTypeName(type.elementType);
-            case SemanticTypeKind.VirtualArray:
-                return `VIRTUAL ARRAY(rank ${type.rank}) OF `
-                    + this.diagnosticTypeName(type.elementType);
-            case SemanticTypeKind.Dation:
-                return `DATION${type.direction ? ` ${type.direction}` : ''} ${type.dationClass}`;
-            case SemanticTypeKind.Named: {
-                // Keep the declared name of composite types (notably STRUCT).
-                // For aliases of scalar types retain the previous diagnostic
-                // spelling, e.g. TYPE MyInt FIXED is reported as FIXED.
-                const resolved = this.resolveUnderlyingType(type);
-                if (!resolved || resolved.kind === SemanticTypeKind.Struct
-                    || resolved.kind === SemanticTypeKind.Array
-                    || resolved.kind === SemanticTypeKind.VirtualArray
-                    || resolved.kind === SemanticTypeKind.Reference
-                    || resolved.kind === SemanticTypeKind.VoidReference) {
-                    return type.symbol.name.value;
-                }
-                return this.diagnosticTypeName(resolved);
-            }
-            default:
-                return SemanticTypeKind[type.kind].toUpperCase();
-        }
-    }
-
-    reportInvalidAssignmentTarget(source: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidAssignmentTarget,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Zuweisungsziel '${source.value}' bezeichnet kein beschreibbares Objekt.`
-        });
-    }
-
-    reportAssignmentToInvariant(source: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.AssignmentToInvariant,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Zuweisungsziel '${source.value}' ist INV-geschützt.`
-        });
-    }
-
-    reportInvalidAssignmentValueType(
-        source: SourceValue<string>, target: SemanticType, actual: SemanticType
-    ): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidAssignmentValueType,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Zuweisung: erwartet ${this.diagnosticTypeName(target)}, `
-                + `erhalten ${this.diagnosticTypeName(actual)}.`
-        });
-    }
-
-    reportInvalidNilAssignment(source: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidAssignmentValueType,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: 'NIL darf nur einem REF-Zuweisungsziel zugewiesen werden.'
-        });
-    }
-
-    reportInvalidContAssignmentTarget(source: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidContAssignmentTarget,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: 'CONT erwartet links ein Zuweisungsziel vom Typ REF.'
-        });
-    }
-
-    reportInvalidArrayAssignment(source: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidArrayAssignment,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: 'Die Zuweisung eines gesamten Feldes ist in RTOS-UH nicht zulässig.'
-        });
-    }
-
-    reportInvalidArrayIndexCount(source: SourceValue<string>, expected: number, actual: number): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidArrayIndexCount,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Feld '${source.value}' erwartet ${expected} Indizes, erhalten: ${actual}.`
-        });
-    }
-
-    reportConstantIndexOutOfBounds(
-        source: SourceValue<string>, owner: SourceValue<string>, dimension: number | undefined,
-        index: bigint, lower: bigint, upper: bigint | undefined
-    ): void {
-        if (!source.location) return;
-        const description = dimension === undefined
-            ? `Selektor '.${owner.value}'` : `Feld '${owner.value}', Dimension ${dimension}`;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.ConstantIndexOutOfBounds,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Konstanter Index ${index} für ${description} liegt außerhalb der Grenzen `
-                + `${lower}:${upper === undefined ? '?' : upper}.`
-        });
-    }
-
-    reportInvalidStringSelectorIndexType(source: SourceValue<string>): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidStringSelectorIndexType,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Index für '.${source.value}' muss vom Typ FIXED sein.`
-        });
-    }
-
-    reportInvalidStringSelectorIndexCount(source: SourceValue<string>, actual: number): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidStringSelectorIndexCount,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Selektor '.${source.value}' erwartet genau einen Index, erhalten: ${actual}.`
-        });
-    }
-
-    reportInvalidArrayBoundDimension(
-        source: SourceValue<string>, operator: SourceValue<string>, dimension: bigint, rank: number
-    ): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidArrayBoundDimension,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Dimension ${dimension} bei '${operator.value}' liegt außerhalb des Feldrangs 1:${rank}.`
-        });
-    }
-
-    reportInvalidArrayIndexType(source: SourceValue<string>): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidArrayIndexType,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Feldindizes für '${source.value}' müssen vom Typ FIXED sein.`
-        });
-    }
-
-    reportInvalidNameSuffix(source: SourceValue<string>): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidNameSuffix,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `'${source.value}' bezeichnet weder ein Feld noch eine aufrufbare Prozedur.`
-        });
-    }
-
-    reportInvalidStructureSelection(source: SourceValue<string>): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidStructureSelection,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Strukturselektion '.${source.value}' erfordert einen STRUCT-Typ.`
-        });
-    }
-
-    reportUnknownStructureComponent(source: SourceValue<string>): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.UnknownStructureComponent,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Strukturkomponente '${source.value}' ist nicht deklariert.`
-        });
-    }
-
-    reportInvalidFunctionExpression(source: SourceValue<string>): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidFunctionExpression,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Prozedur '${source.value}' liefert keinen Wert für einen Ausdruck.`
-        });
-    }
-
-    reportCaseProblem(
-        code: SemanticDiagnosticCode, source: SourceValue<string>, message: string
-    ): void {
-        if (!source.location) return;
-        this.addDiagnostic({ code, severity: SemanticDiagnosticSeverity.Error,
-            location: source.location, message });
-    }
-
-    reportOverlappingCaseAlternative(
-        source: SourceValue<string>, previous: SourceValue<string>, message: string
-    ): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.OverlappingCaseAlternative,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message,
-            relatedLocations: previous.location ? [{
-                location: previous.location,
-                message: 'Dieser Auswahlwert ist bereits hier abgedeckt.'
-            }] : undefined
-        });
-    }
-
-    /** Only named invariant objects, not mutable variables with INIT, are constants. */
-    tryEvaluateCaseCharacter(expression: ExpressionNode, environment: Environment): string | undefined {
-        if (expression.kind === AstKind.ParenthesizedExpression) {
-            const inner = (expression as ParenthesizedExpressionNode).expression;
-            return inner ? this.tryEvaluateCaseCharacter(inner, environment) : undefined;
-        }
-        if (expression.kind === AstKind.LiteralExpression) {
-            const spelling = (expression as LiteralExpressionNode).literal.value;
-            return /^'(?:[^']|'')*'$/.test(spelling)
-                ? spelling.slice(1, -1).replace(/''/g, "'") : undefined;
-        }
-        if (expression.kind === AstKind.NameExpression) {
-            const name = expression as NameExpressionNode;
-            if (name.segments.length !== 1 || name.segments[0].suffix) return undefined;
-            const symbol = resolveSymbol(environment, name.segments[0].identifier.value);
-            if (symbol?.kind !== SymbolKind.DataObject) return undefined;
-            const value = this.namedConstantValues.get(symbol);
-            return value?.kind === SemanticConstantKind.Character ? value.value : undefined;
-        }
-        return undefined;
-    }
-
-    reportInvalidIfCondition(source: SourceValue<string>): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidIfCondition,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: 'Die IF-Bedingung muss den Typ BIT(1) besitzen.'
-        });
-    }
-
-    reportInvalidWhileCondition(source: SourceValue<string>): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidWhileCondition,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: 'Die WHILE-Bedingung muss den Typ BIT(1) besitzen.'
-        });
-    }
-
-    reportInvalidRepetitionFixedExpression(source: SourceValue<string>, clause: 'FROM' | 'BY' | 'TO'): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidRepetitionFixedExpression,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Die ${clause}-Angabe muss vom Typ FIXED sein.`
-        });
-    }
-
-    reportInvalidBuiltinArgumentType(source: SourceValue<string>, builtinName: string): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidBuiltinArgumentType,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Die Aktualparameter von '${builtinName}' entsprechen keiner zulässigen Einbaufunktionssignatur.`
-        });
-    }
-
-    reportInvalidReturnType(source: SourceValue<string>): void {
-        if (!source.location) return;
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidReturnType,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: 'Der Ausdruckstyp ist mit dem Rückgabetyp der Prozedur nicht kompatibel.'
-        });
-    }
-
-    bind(source: SourceValue<string>, symbol: SemanticSymbol): void {
-        this.bindings.set(source, symbol);
-    }
-
-    bindBuiltin(source: SourceValue<string>, builtin: BuiltinDefinition): void {
-        this.builtinBindings.set(source, builtin);
-    }
-
-    bindMonadicOperator(source: SourceValue<string>): void {
-        this.monadicOperatorBindings.add(source);
-    }
-
-    linkLocalSpecification(
-        kind: 'PROC' | 'TASK',
-        specification: SourceValue<string>,
-        definition: SourceValue<string>
-    ): void {
-        const relation: LocalSpecificationRelation = { kind, specification, definition };
-        this.localSpecificationRelations.set(specification, relation);
-        this.localSpecificationRelations.set(definition, relation);
-    }
-
-    evaluateConstantFixedExpression(
-        expression: ConstantFixedExpressionNode,
-        environment: Environment
-    ): bigint | undefined {
-        return this.constantFixedExpressionEvaluator.evaluate(expression, environment);
-    }
-
-    evaluateClockConstant(
-        constant: ClockConstantNode,
-        environment: Environment
-    ): ClockConstantValue | undefined {
-        return this.timeConstantEvaluator.evaluateClock(constant, environment);
-    }
-
-    evaluateDurationConstant(
-        constant: DurationConstantNode,
-        environment: Environment
-    ): DurationConstantValue | undefined {
-        return this.timeConstantEvaluator.evaluateDuration(constant, environment);
-    }
-
-    evaluateSignedDurationConstantExpression(
-        expression: SignedConstantExpressionNode,
-        environment: Environment
-    ): DurationConstantValue | undefined {
-        return this.timeConstantEvaluator.evaluateSignedDurationConstantExpression(
-            expression,
-            environment
-        );
-    }
-
-    recordConstantFixedValue(
-        node: AstNode,
-        value: bigint
-    ): void {
-        const constantValue: FixedConstantValue = {
-            kind: SemanticConstantKind.Fixed,
-            value
-        };
-
-        this.constantFixedValues.set(node, constantValue);
-
-        if (node.kind === AstKind.ConstantFixedExpression) {
-            this.constantFixedExpressionValues.set(
-                node as ConstantFixedExpressionNode,
-                constantValue
-            );
-        }
-    }
-
-    resolveConstantFixedIdentifier(
-        identifier: SourceValue<string>,
-        environment: Environment
-    ): bigint | undefined {
-        const symbol = resolveSymbol(environment, identifier.value);
-
-        if (!symbol) {
-            this.reportUnknownIdentifier(identifier);
-            return undefined;
-        }
-
-        this.bind(identifier, symbol);
-
-        if (symbol.kind !== SymbolKind.DataObject) {
-            this.reportExpectedNamedFixedConstant(identifier);
-            return undefined;
-        }
-
-        const value = this.namedConstantValues.get(symbol as DataObjectSymbol);
-
-        if (!value || value.kind !== SemanticConstantKind.Fixed) {
-            this.reportExpectedNamedFixedConstant(identifier);
-            return undefined;
-        }
-
-        return value.value;
-    }
-
-    resolveDimensionedType(
-        elementType: SemanticType,
-        dimension: DimensionAttributeNode,
-        environment: Environment
-    ): SemanticType | undefined {
-        const dimensions: {
-            lowerBound: bigint;
-            upperBound: bigint;
-        }[] = [];
-
-        for (const child of dimension.getChildren()) {
-            if (child.kind !== AstKind.DimensionBoundaries) {
-                throw new Error(`Unexpected AST kind in dimension attribute: ${child.kind}`);
-            }
-
-            const boundaries = child as DimensionBoundariesNode;
-            const lower = boundaries.lowerBoundary
-                ? this.evaluateConstantFixedExpression(boundaries.lowerBoundary, environment)
-                : BigInt(1);
-            const upper = this.evaluateConstantFixedExpression(boundaries.upperBoundary, environment);
-
-            if (lower === undefined || upper === undefined) {
-                return undefined;
-            }
-
-            if (upper < lower) {
-                return undefined;
-            }
-
-            dimensions.push({
-                lowerBound: lower,
-                upperBound: upper
-            });
-        }
-
-        return {
-            kind: SemanticTypeKind.Array,
-            elementType,
-            dimensions
-        };
-    }
-
-    resolveVirtualDimensionedType(
-        elementType: SemanticType,
-        dimensions: VirtualDimensionListNode
-    ): SemanticType {
-        return {
-            kind: SemanticTypeKind.VirtualArray,
-            elementType,
-            rank: dimensions.rank
-        };
-    }
-
-    registerNamedConstant(symbol: DataObjectSymbol, value: SemanticConstantValue): void {
-        this.namedConstantValues.set(symbol, value);
-    }
-
-    registerInitialValues(symbol: DataObjectSymbol, value: SemanticInitialValue): void {
-        this.initialValues.set(symbol, value);
-    }
-
-    timeResolution(environment: Environment): TimeResolution {
-        let scope: Scope | undefined = environment.scope;
-
-        while (scope) {
-            const configuration = this.moduleConfigurationsByScope.get(scope);
-
-            if (configuration) {
-                return configuration.timeResolution;
-            }
-
-            scope = scope.parent;
-        }
-
-        return DEFAULT_TIME_RESOLUTION;
-    }
-
-    recordTimeConstantValue(
-        node: AstNode,
-        value: TimeConstantValue
-    ): void {
-        this.timeConstantValues.set(node, value);
-    }
-
-    resolveUnderlyingType(type: SemanticType, visited: Set<TypeSymbol> = new Set()): SemanticType | undefined {
-        if (type.kind !== SemanticTypeKind.Named) {
-            return type;
-        }
-
-        if (visited.has(type.symbol)) {
-            return undefined;
-        }
-
-        visited.add(type.symbol);
-
-        const definition = this.typeDefinitions.get(type.symbol);
-        return definition === undefined
-            ? undefined
-            : this.resolveUnderlyingType(definition, visited);
-    }
-
-    resolveNamedConstantIdentifier(
-        identifier: SourceValue<string>,
-        environment: Environment,
-        expectedKind: SemanticConstantKind,
-        expectedTypeName: string
-    ): SemanticConstantValue | undefined {
-        const symbol = resolveSymbol(environment, identifier.value);
-
-        if (!symbol) {
-            this.reportUnknownIdentifier(identifier);
-            return undefined;
-        }
-
-        this.bind(identifier, symbol);
-
-        if (symbol.kind !== SymbolKind.DataObject) {
-            this.reportExpectedNamedConstant(identifier, expectedTypeName);
-            return undefined;
-        }
-
-        const value = this.namedConstantValues.get(symbol as DataObjectSymbol);
-
-        if (!value || value.kind !== expectedKind) {
-            this.reportExpectedNamedConstant(identifier, expectedTypeName);
-            return undefined;
-        }
-
-        return value;
-    }
-
-    resolveReferenceInitializer(
-        identifier: SourceValue<string>,
-        expectedTargetType: SemanticType | undefined,
-        targetInvariant: boolean,
-        environment: Environment
-    ): DataObjectSymbol | TaskSymbol | ProcedureSymbol | undefined {
-        const symbol = resolveSymbol(environment, identifier.value);
-
-        if (!symbol) {
-            this.reportUnknownIdentifier(identifier);
-            return undefined;
-        }
-
-        this.bind(identifier, symbol);
-
-        // A TASK is a referenceable object, but not a data object.
-        if (symbol.kind === SymbolKind.Task) {
-            if (expectedTargetType?.kind !== SemanticTypeKind.Task) {
-                this.reportInvalidInitialization(identifier, 'REF');
-                return undefined;
-            }
-
-            this.referenceInitializerIdentifiers.add(identifier);
-            return symbol;
-        }
-
-        if (symbol.kind === SymbolKind.Procedure) {
-            if (expectedTargetType?.kind !== SemanticTypeKind.Procedure
-                || !symbol.signature || !semanticTypeEquals(expectedTargetType, symbol.signature)) {
-                this.reportInvalidInitialization(identifier, 'REF PROC');
-                return undefined;
-            }
-            this.referenceInitializerIdentifiers.add(identifier);
-            return symbol;
-        }
-
-        if (symbol.kind !== SymbolKind.DataObject) {
-            this.reportInvalidInitialization(identifier, 'REF');
-            return undefined;
-        }
-
-        // INIT names designate addressable objects, not REF values. Use the
-        // same directional target compatibility as REF assignment: a virtual
-        // field target matches arrays by rank and element type, not bounds.
-        if (expectedTargetType && !isReferenceTargetCompatible(expectedTargetType, symbol.type)) {
-            this.reportInvalidInitialization(identifier, 'REF');
-            return undefined;
-        }
-
-        // An INV object must not be writable through an ordinary REF.
-        // REF INV may also refer to an ordinary (writable) object.
-        if (symbol.assignmentProtected && !targetInvariant) {
-            this.reportInvalidInitialization(identifier, 'REF');
-            return undefined;
-        }
-
-        this.referenceInitializerIdentifiers.add(identifier);
-        return symbol;
-    }
-
-    lookupForwardType(name: string, environment: Environment): TypeSymbol | undefined {
-        /*
-         * resolveSymbol() has already searched all symbols which are currently visible, including outer
-         * environments. A forward lookup must therefore only inspect the complete declaration set of the
-         * current scope. Searching parent scopes here would make declarations visible before their source
-         * position.
-         */
-        return this.typeIndex.lookupInScope(environment.scope, name);
-    }
-
-    getOrCreateUnresolvedReferenceTarget(name: SourceValue<string>, environment: Environment): TypeSymbol {
-        let targets = this.unresolvedReferenceTargets.get(environment.scope);
-
-        if (!targets) {
-            targets = new Map<string, TypeSymbol>();
-            this.unresolvedReferenceTargets.set(environment.scope, targets);
-        }
-
-        const existing = targets.get(name.value);
-
-        if (existing) {
-            return existing;
-        }
-
-        const symbol: TypeSymbol = {
-            kind: SymbolKind.Type,
-            name
-        };
-
-        targets.set(name.value, symbol);
-
-        return symbol;
-    }
-
-    markForwardReference(symbol: TypeSymbol, source: SourceValue<string>): void {
-        let references = this.forwardReferences.get(symbol);
-
-        if (!references) {
-            references = [];
-            this.forwardReferences.set(symbol, references);
-        }
-
-        references.push(source);
-    }
-
-    replaceSymbolBindings(previous: SemanticSymbol, replacement: SemanticSymbol): void {
-        for (const [source, symbol] of this.bindings) {
-            if (symbol === previous) {
-                this.bindings.set(source, replacement);
-            }
-        }
-    }
-
-    reportUnknownType(name: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.UnknownType,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `Unbekannter Typ '${name.value}'.`
-        });
-    }
-
-    reportExpectedType(name: SourceValue<string>, symbol: SemanticSymbol): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.ExpectedType,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `'${name.value}' bezeichnet keinen Typ.`
-        });
-
-        void symbol;
-    }
-
-    reportDuplicateType(name: SourceValue<string>, existing: IndexedDeclaration): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.DuplicateType,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `Der Typ '${name.value}' ist in diesem Gültigkeitsbereich bereits definiert.`,
-            relatedLocations: [{
-                location: existing.name.location,
-                message: 'Die erste Definition befindet sich hier.'
-            }]
-        });
-    }
-
-    reportSecondModuleInTranslationUnit(keyword: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.MultipleModulesInTranslationUnit,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: keyword.location,
-            message: 'RTOS-UH erlaubt nur ein MODULE pro Übersetzungseinheit.'
-        });
-    }
-
-    reportDeclarationAfterProcedureOrTask(keyword: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.DeclarationAfterProcedureOrTask,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: keyword.location,
-            message: 'Eine DCL-Deklaration auf Modulebene muss vor der ersten PROC- oder TASK-Definition stehen.'
-        });
-    }
-
-    reportDuplicateDeclaration(name: SourceValue<string>, existing: IndexedDeclaration): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.DuplicateDeclaration,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `Der Bezeichner '${name.value}' ist in diesem Gültigkeitsbereich bereits vereinbart.`,
-            relatedLocations: [{
-                location: existing.name.location,
-                message: 'Die erste Deklaration befindet sich hier.'
-            }]
-        });
-    }
-
-    reportMissingLocalDefinition(name: SourceValue<string>, kind: 'PROC' | 'TASK'): void {
-        this.addDiagnostic({
-            code: kind === 'PROC'
-                ? SemanticDiagnosticCode.MissingLocalProcedureDefinition
-                : SemanticDiagnosticCode.MissingLocalTaskDefinition,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `Die lokale SPC-Spezifikation '${name.value}' erwartet eine ${kind}-Definition `
-                + 'im selben Modul (MISSING PROC/TASK).'
-        });
-    }
-
-    reportLocalProcedureSpecificationMismatch(
-        definition: SourceValue<string>,
-        specification: SourceValue<string>
-    ): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.LocalProcedureSpecificationMismatch,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: definition.location,
-            message: `Die Signatur von PROC '${definition.value}' stimmt nicht mit der `
-                + 'vorherigen SPC-Spezifikation überein.',
-            relatedLocations: [{
-                location: specification.location,
-                message: 'Die vorherige SPC-Spezifikation befindet sich hier.'
-            }]
-        });
-    }
-
-    procedureSignaturesConflict(specification: ProcedureType, definition: ProcedureType): boolean {
-        if (!isProcedureSignatureResolved(specification)
-            || !isProcedureSignatureResolved(definition)) {
-            return false;
-        }
-        return !procedureSignaturesEqual(specification, definition);
-    }
-
-    reportInvalidCallTarget(name: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidCallTarget,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `'${name.value}' ist keine aufrufbare Prozedur.`
-        });
-    }
-
-    reportInvalidBuiltinCallArity(name: SourceValue<string>, expected: string, actual: number): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidCallArity,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `Einbaufunktion '${name.value}' erwartet ${expected} Aktualparameter, erhalten: ${actual}.`
-        });
-    }
-
-    reportInvalidCallArity(name: SourceValue<string>, expected: number, actual: number): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidCallArity,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `Prozedur '${name.value}' erwartet ${expected} Aktualparameter, erhalten: ${actual}.`
-        });
-    }
-
-    reportDataSpecificationRequiresGlobal(name: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.DataSpecificationRequiresGlobal,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `Die SPC-Spezifikation '${name.value}' für ein Datenobjekt benötigt in RTOS-UH GLOBAL.`
-        });
-    }
-
-    reportMissingDeclarationForSpecification(name: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.MissingDeclarationForSpecification,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `Für die lokale SPC-Spezifikation '${name.value}' fehlt eine DCL-Deklaration `
-                + 'im selben Modul.'
-        });
-    }
-
-    reportSystemSpecificationMismatch(
-        name: SourceValue<string>,
-        systemDeclaration: SystemObjectDeclaration
-    ): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.SystemSpecificationMismatch,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `Die SPC-Spezifikation '${name.value}' stimmt nicht mit der SYSTEM-Vereinbarung überein.`,
-            relatedLocations: [{
-                location: systemDeclaration.name.location,
-                message: 'Die zugehörige SYSTEM-Vereinbarung befindet sich hier.'
-            }]
-        });
-    }
-
-    reportMissingSystemDeclarationForSpecification(name: SourceValue<string>, typeName: string): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.MissingSystemDeclarationForSpecification,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `Für die lokale ${typeName}-Spezifikation '${name.value}' fehlt eine Vereinbarung im SYSTEM-Teil.`
-        });
-    }
-
-    reportLocalSynchronizationObject(name: SourceValue<string>, typeName: string, parameter: boolean): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.LocalSynchronizationObject,
-            severity: SemanticDiagnosticSeverity.Warning,
-            location: name.location,
-            message: parameter
-                ? `Wertparameter '${name.value}' enthält ${typeName}; für taskübergreifende Synchronisation REF oder IDENT verwenden.`
-                : `Lokales Objekt '${name.value}' enthält ${typeName} und ist für andere Tasks nicht erreichbar.`
-        });
-    }
-
-    reportInvalidDeclarationScope(keyword: SourceValue<string>, typeName: string): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidDeclarationScope,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: keyword.location,
-            message: `${typeName}-Variablen dürfen nur auf Modulebene vereinbart werden.`
-        });
-    }
-
-    reportGlobalDeclarationOutsideModule(keyword: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.GlobalDeclarationOutsideModule,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: keyword.location,
-            message: 'Das GLOBAL-Attribut ist nur für Vereinbarungen auf Modulebene zulässig.'
-        });
-    }
-
-    reportInvalidTaskPriority(
-        source: SourceValue<string>,
-        value: bigint
-    ): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidTaskPriority,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `Die Task-Priorität ${value} liegt außerhalb des zulässigen Bereichs 1..32767.`
-        });
-    }
-
-    reportConstantExpressionNotEvaluable(keyword: SourceValue<string>, contextName: string): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.ConstantExpressionNotEvaluable,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: keyword.location,
-            message: `${contextName} erwartet einen auswertbaren konstanten FIXED-Ausdruck.`
-        });
-    }
-
-    reportInvalidDationCreationSource(name: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidDationCreationSource,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `CREATED(${name.value}) erwartet eine spezifizierte System-DATION.`
-        });
-    }
-
-    reportIncompatibleDationCreation(
-        name: SourceValue<string>,
-        system: DataObjectSymbol
-    ): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.IncompatibleDationCreation,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: name.location,
-            message: `Die Eigenschaften der DATION in CREATED(${name.value}) sind mit der Deklaration nicht verträglich.`,
-            relatedLocations: [{
-                location: system.name.location,
-                message: 'Eigenschaften der spezifizierten System-DATION.'
-            }]
-        });
-    }
-
-    reportUnknownIdentifier(identifier: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.UnknownIdentifier,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: identifier.location,
-            message: `Unbekannter Bezeichner '${identifier.value}'.`
-        });
-    }
-
-    reportExpectedNamedFixedConstant(identifier: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.ExpectedNamedFixedConstant,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: identifier.location,
-            message: `'${identifier.value}' ist keine benannte FIXED-Konstante.`
-        });
-    }
-
-    reportInvalidInvariantSynchronizationObject(inv: SourceValue<string>, typeName: 'SEMA' | 'BOLT'): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidInvariantSynchronizationObject,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: inv.location,
-            message: `INV ist für ${typeName}-Objekte nicht zulässig: Synchronisationsobjekte müssen veränderlich sein.`
-        });
-    }
-
-    reportUnsupportedSemaArrayPreset(keyword: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.UnsupportedSemaArrayPreset,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: keyword.location,
-            message: 'RTOS-UH unterstützt PRESET nicht für SEMA-Felder; PRESET ist nur für einzelne SEMA-Variablen zulässig.'
-        });
-    }
-
-    reportInvariantWithoutInitialization(identifier: SourceValue<string>): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvariantWithoutInitialization,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: identifier.location,
-            message: `Das INV-Objekt '${identifier.value}' benötigt ein INIT; nach der Deklaration kann ihm `
-                + 'kein Wert mehr zugewiesen werden.'
-        });
-    }
-
-    reportInvalidSemaPresetValue(keyword: SourceValue<string>, value: bigint): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidSemaPresetValue,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: keyword.location,
-            message: `SEMA-PRESET-Werte dürfen nicht negativ sein (Wert ${value}).`
-        });
-    }
-
-    reportSemaPresetElementCount(keyword: SourceValue<string>, expected: bigint, actual: number): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.SemaPresetElementCount,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: keyword.location,
-            message: `PRESET enthält ${actual} Werte, für die deklarierten SEMA-Variablen `
-                + `werden ${expected} Werte benötigt.`
-        });
-    }
-
-    reportExpectedNamedConstant(identifier: SourceValue<string>, expectedTypeName: string): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.ExpectedNamedConstant,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: identifier.location,
-            message: `'${identifier.value}' ist keine benannte ${expectedTypeName}-Konstante.`
-        });
-    }
-
-    reportInitializationElementCount(
-        keyword: SourceValue<string>,
-        typeName: string,
-        expected: number,
-        actual: number
-    ): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InitializationElementCount,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: keyword.location,
-            message: `INIT enthält ${actual} Werte, für die deklarierten ${typeName}-Objekte `
-                + `werden ${expected} Werte benötigt.`
-        });
-    }
-
-    reportTooManyInitializationElements(
-        keyword: SourceValue<string>,
-        typeName: string,
-        available: bigint,
-        actual: number
-    ): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InitializationElementCount,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: keyword.location,
-            message: `INIT enthält ${actual} Werte, für die deklarierten ${typeName}-Felder stehen nur `
-                + `${available} Feldelemente zur Verfügung.`
-        });
-    }
-
-    reportInvalidInitialization(keyword: SourceValue<string>, typeName: string): void {
-        const message = typeName === 'FIXED'
-            ? 'FIXED-Objekte müssen mit konstanten FIXED-Ausdrücken initialisiert werden.'
-            : `${typeName}-Objekte enthalten einen nicht kompatiblen INIT-Wert.`;
-
-        this.addDiagnostic({
-            code: typeName === 'FIXED'
-                ? SemanticDiagnosticCode.InvalidFixedInitialization
-                : SemanticDiagnosticCode.InvalidInitialization,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: keyword.location,
-            message
-        });
-    }
-
-    reportInitializationValueTooLong(
-        source: SourceValue<string>,
-        typeName: string,
-        maximumLength: number,
-        actualLength: number
-    ): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InitializationValueTooLong,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `${typeName}-Initialwert hat Länge ${actualLength}; der Zieltyp erlaubt höchstens `
-                + `${maximumLength}.`
-        });
-    }
-
-    reportInvalidClockConstant(
-        source: SourceValue<string>,
-        message: string
-    ): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.InvalidClockConstant,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message
-        });
-    }
-
-    reportTimeResolutionLoss(
-        source: SourceValue<string>,
-        typeName: 'CLOCK' | 'DURATION',
-        resolution: TimeResolution
-    ): void {
-        this.addDiagnostic({
-            code: SemanticDiagnosticCode.TimeResolutionLoss,
-            severity: SemanticDiagnosticSeverity.Error,
-            location: source.location,
-            message: `${typeName}-Wert ist mit der Modul-Zeitauflösung ${this.formatTimeResolution(resolution)} `
-                + 'nicht exakt darstellbar.'
-        });
-    }
-
-    private formatTimeResolution(resolution: TimeResolution): string {
-        if (resolution.numerator === BigInt(1) && resolution.denominator === BigInt(1000)) {
-            return '1 ms';
-        }
-
-        if (resolution.numerator === BigInt(1) && resolution.denominator === BigInt(20_000)) {
-            return '50 us';
-        }
-
-        return `${resolution.numerator}/${resolution.denominator} s`;
-    }
-
-    finalize(): void {
-        for (const targets of this.unresolvedReferenceTargets.values()) {
-            for (const symbol of targets.values()) {
-                const references = this.forwardReferences.get(symbol);
-
-                if (!references) {
-                    this.reportUnknownType(symbol.name);
-                    continue;
-                }
-
-                for (const reference of references) {
-                    this.reportUnknownType(reference);
-                }
-            }
-        }
-    }
-}
+    DeclarationAnalyzer,
+    containedSynchronizationType,
+    dationClassFromValue,
+    dationDirectionFromValue,
+    globalSymbolAttribute
+} from './declarationAnalyzer';
+
+export type { SemanticAnalysisOptions } from './semanticAnalysisState';
 
 export class SemanticAnalyzer {
+    private readonly declarationAnalyzer = new DeclarationAnalyzer();
+    private readonly declarationIndexer = new DeclarationIndexer();
+
     analyze(root: AstNode, comments: readonly CommentToken[] = [],
         options: SemanticAnalysisOptions = {}): SemanticContext {
-        const state = new SemanticAnalysisState(root, comments, options);
+        return this.analyzeWithState(root, new SemanticAnalysisState(options), comments);
+    }
 
-        this.indexNode(root, undefined, state);
-        this.validateDataDeclarationShadowing(state);
-        this.validateLoopControlVariables(state);
+    /** Complete a compilation with the same state and AST identities used by an
+     * optional earlier pass. The state is consumed once, not reused across edits. */
+    analyzeWithState(root: AstNode, state: SemanticAnalysisState,
+        comments: readonly CommentToken[] = []): SemanticContext {
+        state.beginCompletion();
+        state.setProcedureParameterNameIndex(new ProcedureParameterNameIndex(root, comments));
+
+        this.indexNode(root, state.translationUnitScope, state);
+        validateDataDeclarationShadowing(state);
+        validateLoopControlVariables(state);
         // Labels share the DeclarationIndex with other names, but their GOTO
         // references are resolved after indexing to permit forward jumps.
         const labels = resolveLabels(root, state.scopes, state.declarationIndex);
@@ -1582,7 +134,7 @@ export class SemanticAnalyzer {
         this.collectModuleConfigurations(root, state);
         this.validateModuleDeclarationOrder(root, state);
         this.validateSingleModulePerTranslationUnit(root, state);
-        this.analyzeNode(root, undefined, state);
+        this.analyzeNode(root, state.initialTranslationUnitEnvironment, state);
         this.validateShellModules(root, state);
         state.finalize();
         // Bound access paths are analyzed here, not by the LSP. The same
@@ -1662,7 +214,7 @@ export class SemanticAnalyzer {
     }
 
     private collectModuleConfigurations(root: AstNode, state: SemanticAnalysisState): void {
-        const resolved = resolveModuleControls(root);
+        const resolved = resolveModuleControls(root, state.earlyModuleHeaders);
         state.diagnostics.push(...resolved.diagnostics);
 
         for (const [module, configuration] of resolved.configurations) {
@@ -1673,351 +225,9 @@ export class SemanticAnalyzer {
     }
 
     private indexNode(node: AstNode, parentScope: Scope | undefined, state: SemanticAnalysisState): void {
-        if (node.kind === AstKind.ProcedureDeclaration) {
-            if (!parentScope) {
-                throw new Error('PROC declaration outside semantic scope.');
-            }
-            this.indexProcedureDeclaration(node as ProcedureDeclarationNode, parentScope, state);
-        }
-
-        if (node.kind === AstKind.TaskDeclaration) {
-            if (!parentScope) {
-                throw new Error('TASK declaration outside semantic scope.');
-            }
-
-            this.indexTaskDeclaration(
-                node as TaskDeclarationNode,
-                parentScope,
-                state
-            );
-        }
-
-        let scope = parentScope;
-        const scopeKind = this.scopeKindFor(node);
-
-        if (scopeKind !== undefined) {
-            scope = {
-                kind: scopeKind,
-                parent: parentScope,
-                symbols: []
-            };
-
-            state.scopes.set(node, scope);
-        }
-
-        if (node.kind === AstKind.ProcedureDeclaration && scope) {
-            this.indexFormalParameters(node as ProcedureDeclarationNode, scope, state);
-        }
-
-        if (node.kind === AstKind.Repetition) {
-            if (!scope) {
-                throw new Error('REPEAT declaration outside semantic scope.');
-            }
-
-            this.indexLoopControlVariable(node as RepetitionNode, scope, state);
-        }
-
-        if (node.kind === AstKind.FormatDeclaration) {
-            if (!scope) throw new Error('FORMAT declaration outside semantic scope.');
-            const format = node as FormatDeclarationNode;
-            const existing = state.declarationIndex.index(scope,
-                { kind: SymbolKind.Format, name: format.name });
-            if (existing) state.reportDuplicateDeclaration(format.name, existing);
-            else {
-                const symbol: FormatSymbol = { kind: SymbolKind.Format, name: format.name,
-                    definition: format.name };
-                state.formatSymbols.set(format.name, symbol);
-                state.formatListsByName.set(format.name, format.formats);
-                (scope as MutableScope).symbols.push(symbol);
-            }
-        }
-
-        if (node.kind === AstKind.TypeDeclaration) {
-            if (!scope) {
-                throw new Error('TYPE declaration outside semantic scope.');
-            }
-
-            this.indexTypeDeclaration(node as TypeDeclarationNode, scope, state);
-        }
-
-        if (node.kind === AstKind.DclDeclaration) {
-            if (!scope) {
-                throw new Error('DCL declaration outside semantic scope.');
-            }
-
-            this.indexDclDeclaration(node as DclDeclarationNode, scope, state);
-        }
-
-        if (node.kind === AstKind.AlphicDationSystemDeclaration
-            || node.kind === AstKind.BasicDationSystemDeclaration
-            || node.kind === AstKind.InterruptSystemDeclaration) {
-            if (!scope) {
-                throw new Error('SYSTEM declaration outside semantic scope.');
-            }
-
-            this.indexSystemObject(node, scope, state);
-        }
-
+        const scope = this.declarationIndexer.indexNode(node, parentScope, state);
         for (const child of node.getChildren()) {
             this.indexNode(child, scope, state);
-        }
-    }
-
-    private indexTypeDeclaration(node: TypeDeclarationNode, scope: Scope, state: SemanticAnalysisState): void {
-        const declaration: IndexedDeclaration = {
-            kind: SymbolKind.Type,
-            name: node.name
-        };
-
-        const existingDeclaration = state.declarationIndex.index(scope, declaration);
-
-        const symbol: TypeSymbol = {
-            kind: SymbolKind.Type,
-            name: node.name,
-            definition: node.name
-        };
-
-        state.typeSymbols.set(node, symbol);
-
-        if (existingDeclaration) {
-            if (existingDeclaration.kind === SymbolKind.Type) {
-                state.reportDuplicateType(node.name, existingDeclaration);
-            } else {
-                state.reportDuplicateDeclaration(node.name, existingDeclaration);
-            }
-
-            return;
-        }
-
-        const existingType = state.typeIndex.index(scope, symbol);
-
-        if (existingType) {
-            throw new Error(
-                `TYPE '${node.name.value}' was accepted by the declaration index but already exists in the type index.`
-            );
-        }
-
-        (scope as MutableScope).symbols.push(symbol);
-    }
-
-    private indexDclDeclaration(node: DclDeclarationNode, scope: Scope, state: SemanticAnalysisState): void {
-        for (const sentence of node.declarations) {
-            for (const identifier of sentence.identifiers.identifiers) {
-                const declaration: IndexedDeclaration = { kind: SymbolKind.DataObject, name: identifier };
-                const existing = state.declarationIndex.index(scope, declaration);
-
-                if (existing) {
-                    state.reportDuplicateDeclaration(identifier, existing);
-                    continue;
-                }
-
-                state.dataDeclarationScopes.set(identifier, scope);
-            }
-        }
-    }
-
-    private indexTaskDeclaration(
-        node: TaskDeclarationNode,
-        scope: Scope,
-        state: SemanticAnalysisState
-    ): void {
-        const declaration: IndexedDeclaration = {
-            kind: SymbolKind.Task,
-            name: node.name
-        };
-
-        const existing = state.declarationIndex.index(scope, declaration);
-
-        const symbol: TaskSymbol = {
-            kind: SymbolKind.Task,
-            name: node.name,
-            definition: node.name,
-            global: this.globalSymbolAttribute(node.global),
-            main: node.mainKeyword !== undefined
-        };
-
-        state.taskSymbols.set(node, symbol);
-
-        if (existing) {
-            state.reportDuplicateDeclaration(node.name, existing);
-            return;
-        }
-
-        (scope as MutableScope).symbols.push(symbol);
-    }
-
-    private indexProcedureDeclaration(
-        node: ProcedureDeclarationNode,
-        scope: Scope,
-        state: SemanticAnalysisState
-    ): void {
-        const declaration: IndexedDeclaration = { kind: SymbolKind.Procedure, name: node.name };
-        const existing = state.declarationIndex.index(scope, declaration);
-        const symbol: ProcedureSymbol = {
-            kind: SymbolKind.Procedure,
-            name: node.name,
-            definition: node.name,
-            global: this.globalSymbolAttribute(node.global)
-        };
-        state.procedureSymbols.set(node, symbol);
-        if (existing) {
-            state.reportDuplicateDeclaration(node.name, existing);
-        } else {
-            (scope as MutableScope).symbols.push(symbol);
-        }
-    }
-
-    private indexFormalParameters(
-        node: ProcedureDeclarationNode,
-        scope: Scope,
-        state: SemanticAnalysisState
-    ): void {
-        for (const parameter of node.parameters) {
-            for (const name of parameter.identifiers?.identifiers ?? []) {
-                const kind = parameter.identKeyword
-                    ? SymbolKind.Identification : SymbolKind.Parameter;
-                const existing = state.declarationIndex.index(scope, { kind, name });
-                if (existing) {
-                    state.reportDuplicateDeclaration(name, existing);
-                    continue;
-                }
-                const symbol: ParameterSymbol = {
-                    kind, name, definition: name,
-                    byIdentification: !!parameter.identKeyword,
-                    assignmentProtected: !!parameter.invKeyword
-                };
-                state.parameterSymbols.set(name, symbol);
-                (scope as MutableScope).symbols.push(symbol);
-            }
-        }
-    }
-
-    private indexLoopControlVariable(
-        node: RepetitionNode,
-        scope: Scope,
-        state: SemanticAnalysisState
-    ): void {
-        const identifier = node.forClause?.variable;
-        if (!identifier) {
-            return;
-        }
-
-        const declaration: IndexedDeclaration = {
-            kind: SymbolKind.LoopControlVariable,
-            name: identifier
-        };
-        const existing = state.declarationIndex.index(scope, declaration);
-        if (existing) {
-            state.reportDuplicateDeclaration(identifier, existing);
-            return;
-        }
-
-        const symbol: LoopControlVariableSymbol = {
-            kind: SymbolKind.LoopControlVariable,
-            name: identifier,
-            definition: identifier,
-            type: { kind: SemanticTypeKind.Fixed, precision: undefined }
-        };
-
-        state.loopControlSymbols.set(node, symbol);
-        state.loopControlScopes.set(identifier, scope);
-        (scope as MutableScope).symbols.push(symbol);
-    }
-
-    private validateLoopControlVariables(state: SemanticAnalysisState): void {
-        // A FOR variable is implicitly declared in the repetition scope. It must not
-        // redeclare a name from an enclosing scope, just like an ordinary local DCL.
-        for (const [identifier, scope] of state.loopControlScopes) {
-            const outer = state.declarationIndex.lookupInOuterScopes(scope, identifier.value);
-            if (!outer) {
-                continue;
-            }
-
-            state.reportDuplicateDeclaration(identifier, outer);
-            state.rejectedLoopControlVariables.add(identifier);
-        }
-    }
-
-    private validateDataDeclarationShadowing(state: SemanticAnalysisState): void {
-        /*
-         * RTOS-UH rejects ordinary DCL shadowing across scope boundaries.
-         * Keep this rule on DCL declarations instead of making DeclarationIndex
-         * globally shadowing-free: procedure parameters may later shadow outer
-         * names, while a DCL in the same or a nested scope must still conflict
-         * with that parameter. Labels use a separate namespace.
-         */
-        for (const [identifier, scope] of state.dataDeclarationScopes) {
-            const outer = state.declarationIndex.lookupInOuterScopes(
-                scope,
-                identifier.value
-            );
-
-            if (!outer) {
-                continue;
-            }
-
-            state.reportDuplicateDeclaration(identifier, outer);
-            state.rejectedDataDeclarations.add(identifier);
-        }
-    }
-
-    private indexSystemObject(node: AstNode, scope: Scope, state: SemanticAnalysisState): void {
-        let declaration: SystemObjectDeclaration;
-
-        switch (node.kind) {
-            case AstKind.AlphicDationSystemDeclaration: {
-                const dation = node as AlphicDationSystemDeclarationNode;
-                declaration = {
-                    name: dation.name,
-                    type: {
-                        kind: SemanticTypeKind.Dation,
-                        direction: this.systemDationDirection(dation.direction.value),
-                        dationClass: 'ALPHIC'
-                    }
-                };
-                break;
-            }
-
-            case AstKind.BasicDationSystemDeclaration: {
-                const dation = node as BasicDationSystemDeclarationNode;
-                declaration = {
-                    name: dation.name,
-                    type: {
-                        kind: SemanticTypeKind.Dation,
-                        direction: this.systemDationDirection(dation.direction.value),
-                        dationClass: 'BASIC'
-                    }
-                };
-                break;
-            }
-
-            case AstKind.InterruptSystemDeclaration: {
-                const interrupt = node as InterruptSystemDeclarationNode;
-                declaration = {
-                    name: interrupt.name,
-                    type: { kind: SemanticTypeKind.Interrupt }
-                };
-                break;
-            }
-
-            default:
-                throw new Error(`Unexpected SYSTEM object AST kind: ${node.kind}`);
-        }
-
-        const existing = state.systemObjectIndex.index(scope, declaration);
-        if (existing) {
-            state.reportDuplicateDeclaration(declaration.name, { kind: SymbolKind.DataObject, name: existing.name });
-        }
-    }
-
-    private systemDationDirection(direction: string): DationDirection {
-        switch (direction) {
-            case '<-':
-                return 'IN';
-            case '->':
-                return 'OUT';
-            default:
-                return 'INOUT';
         }
     }
 
@@ -2033,6 +243,17 @@ export class SemanticAnalyzer {
             return this.analyzeProcedureDeclaration(
                 node as ProcedureDeclarationNode, environment, state
             );
+        }
+
+        if (node.kind === AstKind.OperatorDeclaration) {
+            if (!environment) throw new Error('OPERATOR declaration without semantic environment.');
+            const operator = node as OperatorDeclarationNode;
+            const scope = state.scopes.get(operator);
+            if (!scope) throw new Error('OPERATOR declaration without semantic scope.');
+            const resultType = operator.resultType ? state.typeResolver.resolve(operator.resultType, environment) : undefined;
+            const parameterTypes = this.resolveFormalParameterTypes(operator.parameters, environment, state);
+            this.analyzeCallableBody(operator, scope, environment, parameterTypes, resultType, state);
+            return environment;
         }
 
         if (node.kind === AstKind.TaskDeclaration) {
@@ -2153,7 +374,7 @@ export class SemanticAnalyzer {
         const scope = state.scopes.get(node);
 
         if (scope) {
-            const innerEnvironment = this.createEnvironment(scope, environment);
+            const innerEnvironment = createEnvironment(scope, environment);
             this.analyzeChildren(node, innerEnvironment, state);
 
             /*
@@ -2164,19 +385,23 @@ export class SemanticAnalyzer {
         }
 
         switch (node.kind) {
+            case AstKind.DefineDeclaration:
+                if (!environment) throw new Error('DEFINE declaration without semantic environment.');
+                return this.declarationAnalyzer.analyzeDefineDeclaration(node as DefineDeclarationNode, environment, state);
+
             case AstKind.TypeDeclaration:
                 if (!environment) {
                     throw new Error('TYPE declaration without semantic environment.');
                 }
 
-                return this.analyzeTypeDeclaration(node as TypeDeclarationNode, environment, state);
+                return this.declarationAnalyzer.analyzeTypeDeclaration(node as TypeDeclarationNode, environment, state);
 
             case AstKind.DclDeclaration:
                 if (!environment) {
                     throw new Error('DCL declaration without semantic environment.');
                 }
 
-                return this.analyzeDclDeclaration(node as DclDeclarationNode, environment, state);
+                return this.declarationAnalyzer.analyzeDclDeclaration(node as DclDeclarationNode, environment, state);
 
             case AstKind.SpcDeclaration:
                 if (!environment) {
@@ -2393,7 +618,7 @@ export class SemanticAnalyzer {
         const accepted = indexed?.kind === SymbolKind.Task
             && indexed.name === node.name;
 
-        const previous = this.resolveSymbolInCurrentScope(environment, node.name.value);
+        const previous = resolveSymbolInCurrentScope(environment, node.name.value);
         let outerEnvironment = environment;
 
         if (accepted) {
@@ -2403,10 +628,10 @@ export class SemanticAnalyzer {
             } else if (previous) {
                 state.reportDuplicateDeclaration(node.name, { kind: previous.kind, name: previous.name });
             }
-            outerEnvironment = this.introduceSymbol(environment, symbol);
+            outerEnvironment = introduceSymbol(environment, symbol);
         }
 
-        const taskEnvironment = this.createEnvironment(
+        const taskEnvironment = createEnvironment(
             taskScope,
             outerEnvironment
         );
@@ -2435,26 +660,7 @@ export class SemanticAnalyzer {
         const resultType = node.resultType
             ? state.typeResolver.resolve(node.resultType, environment)
             : undefined;
-        const parameterTypes = new Map(node.parameters.map(parameter => {
-            let type = state.typeResolver.resolveProcedureParameterType(parameter.type, environment);
-            if (type && parameter.dimension) {
-                type = parameter.dimension.kind === AstKind.VirtualDimensionList
-                    ? { kind: SemanticTypeKind.VirtualArray as const,
-                        elementType: type, rank: (parameter.dimension as VirtualDimensionListNode).rank }
-                    : state.resolveDimensionedType(type,
-                        parameter.dimension as DimensionAttributeNode, environment);
-            }
-            return [parameter, type] as const;
-        }));
-        for (const parameter of node.parameters) {
-            if (parameter.identKeyword) continue;
-            const type = parameterTypes.get(parameter);
-            const synchronizationType = type && this.containedSynchronizationType(type, state);
-            if (!synchronizationType) continue;
-            for (const name of parameter.identifiers?.identifiers ?? []) {
-                state.reportLocalSynchronizationObject(name, synchronizationType, true);
-            }
-        }
+        const parameterTypes = this.resolveFormalParameterTypes(node.parameters, environment, state);
         const signature: ProcedureType = {
             kind: SemanticTypeKind.Procedure,
             parameters: node.parameters.flatMap(parameter =>
@@ -2482,7 +688,7 @@ export class SemanticAnalyzer {
 
         let outerEnvironment = environment;
         if (accepted) {
-            const previous = this.resolveSymbolInCurrentScope(environment, node.name.value);
+            const previous = resolveSymbolInCurrentScope(environment, node.name.value);
             if (previous?.kind === SymbolKind.Procedure && previous.definition === node.name) {
                 // A preceding SPC (local or GLOBAL for a GLOBAL PROC) is not
                 // a second declaration. Its signature must match the definition.
@@ -2503,10 +709,50 @@ export class SemanticAnalyzer {
                     kind: previous.kind, name: previous.name
                 });
             }
-            outerEnvironment = this.introduceSymbol(environment, symbol);
+            outerEnvironment = introduceSymbol(environment, symbol);
         }
 
-        let procedureEnvironment = this.createEnvironment(scope, outerEnvironment);
+        this.analyzeCallableBody(node, scope, outerEnvironment, parameterTypes, resultType, state);
+        return outerEnvironment;
+    }
+
+    private resolveFormalParameterTypes(
+        parameters: ProcedureDeclarationNode['parameters'],
+        environment: Environment,
+        state: SemanticAnalysisState
+    ) {
+        const parameterTypes = new Map(parameters.map(parameter => {
+            let type = state.typeResolver.resolveProcedureParameterType(parameter.type, environment);
+            if (type && parameter.dimension) {
+                type = parameter.dimension.kind === AstKind.VirtualDimensionList
+                    ? { kind: SemanticTypeKind.VirtualArray as const,
+                        elementType: type, rank: (parameter.dimension as VirtualDimensionListNode).rank }
+                    : state.resolveDimensionedType(type,
+                        parameter.dimension as DimensionAttributeNode, environment);
+            }
+            return [parameter, type] as const;
+        }));
+        for (const parameter of parameters) {
+            if (parameter.identKeyword) continue;
+            const type = parameterTypes.get(parameter);
+            const synchronizationType = type && containedSynchronizationType(type, state);
+            if (!synchronizationType) continue;
+            for (const name of parameter.identifiers?.identifiers ?? []) {
+                state.reportLocalSynchronizationObject(name, synchronizationType, true);
+            }
+        }
+        return parameterTypes;
+    }
+
+    private analyzeCallableBody(
+        node: ProcedureDeclarationNode | OperatorDeclarationNode,
+        scope: Scope,
+        outerEnvironment: Environment,
+        parameterTypes: ReturnType<SemanticAnalyzer['resolveFormalParameterTypes']>,
+        resultType: SemanticType | undefined,
+        state: SemanticAnalysisState
+    ): void {
+        let procedureEnvironment = createEnvironment(scope, outerEnvironment);
         for (const parameter of node.parameters) {
             const type = parameterTypes.get(parameter);
             for (const name of parameter.identifiers?.identifiers ?? []) {
@@ -2520,9 +766,14 @@ export class SemanticAnalyzer {
                     ...(type !== undefined ? { type } : {})
                 };
                 state.parameterSymbols.set(name, resolved);
+                // A failed early constant expression may already be bound to
+                // this parameter. Keep its binding on the final typed symbol.
+                if (state.earlyDeclarations.size !== 0) {
+                    state.replaceSymbolBindings(original, resolved);
+                }
                 this.replaceScopeSymbol(scope, original, resolved);
                 state.bind(name, resolved);
-                procedureEnvironment = this.introduceSymbol(procedureEnvironment, resolved);
+                procedureEnvironment = introduceSymbol(procedureEnvironment, resolved);
             }
         }
         state.procedureReturnTypeStack.push(resultType);
@@ -2534,7 +785,6 @@ export class SemanticAnalyzer {
         } finally {
             state.procedureReturnTypeStack.pop();
         }
-        return outerEnvironment;
     }
 
     /**
@@ -2691,7 +941,7 @@ export class SemanticAnalyzer {
         const rightSource = expressionSource(node.expression) ?? node.operator;
         if (target.kind === SemanticTypeKind.Reference
             || target.kind === SemanticTypeKind.VoidReference) {
-            const actualObject = classifyObjectExpressionInfo(node.expression, environment,
+            const actualObject = classifyReferenceTransferSourceInfo(node.expression, environment,
                 type => state.resolveUnderlyingType(type));
             if (isReferenceTransferCompatible(target, actual, actualObject) === false) {
                 state.reportInvalidAssignmentValueType(rightSource, targetType, actualType);
@@ -2748,8 +998,9 @@ export class SemanticAnalyzer {
             || target.kind === SemanticTypeKind.VoidReference) {
             // A REF return transfers a reference value or the address of a
             // suitable object. There is NO implicit dereference here.
-            // The same rule is used by REF value parameters.
-            const object = classifyObjectExpressionInfo(node.expression, environment,
+            // Character literal storage is protected; the legacy parameter
+            // exception is intentionally not used for a return.
+            const object = classifyReferenceTransferSourceInfo(node.expression, environment,
                 type => state.resolveUnderlyingType(type));
             if (isReferenceTransferCompatible(target, source, object) === false) {
                 state.reportInvalidReturnType(expressionSource(node.expression) ?? node.keyword);
@@ -2869,7 +1120,7 @@ export class SemanticAnalyzer {
             throw new Error('REPEAT statement has no semantic scope.');
         }
 
-        const innerEnvironment = this.createEnvironment(scope, environment);
+        const innerEnvironment = createEnvironment(scope, environment);
         const symbol = state.loopControlSymbols.get(node);
         const identifier = node.forClause?.variable;
         const accepted = symbol && identifier
@@ -2880,7 +1131,7 @@ export class SemanticAnalyzer {
         }
 
         const bodyEnvironment = accepted
-            ? this.introduceSymbol(innerEnvironment, symbol)
+            ? introduceSymbol(innerEnvironment, symbol)
             : innerEnvironment;
 
         // FROM, BY and TO are evaluated in the enclosing environment, before
@@ -2924,308 +1175,6 @@ export class SemanticAnalyzer {
         }
 
         return current;
-    }
-
-    private analyzeDclDeclaration(
-        node: DclDeclarationNode,
-        environment: Environment,
-        state: SemanticAnalysisState
-    ): Environment {
-        let current = environment;
-
-        for (const sentence of node.declarations) {
-            current = this.analyzeDclDeclarationSentence(sentence, current, state);
-        }
-
-        return current;
-    }
-
-    private analyzeDclDeclarationSentence(
-        node: DclDeclarationSentenceNode,
-        environment: Environment,
-        state: SemanticAnalysisState
-    ): Environment {
-        if (!node.attribute) {
-            return environment;
-        }
-
-        switch (node.attribute.kind) {
-            case AstKind.DclDationAttribute:
-                return this.analyzeDationDeclaration(
-                    node,
-                    node.attribute as DclDationAttributeNode,
-                    environment,
-                    state
-                );
-
-            case AstKind.ProblemDataAttribute:
-                return this.analyzeProblemDataDeclaration(
-                    node,
-                    node.attribute as ProblemDataAttributeNode,
-                    environment,
-                    state
-                );
-
-            case AstKind.SemaAttribute:
-                return this.analyzeSynchronizationDeclaration(
-                    node,
-                    node.attribute as SemaAttributeNode,
-                    { kind: SemanticTypeKind.Sema },
-                    'SEMA',
-                    environment,
-                    state
-                );
-
-            case AstKind.BoltAttribute:
-                return this.analyzeSynchronizationDeclaration(
-                    node,
-                    node.attribute as BoltAttributeNode,
-                    { kind: SemanticTypeKind.Bolt },
-                    'BOLT',
-                    environment,
-                    state
-                );
-
-            default:
-                return environment;
-        }
-    }
-
-    private analyzeDationDeclaration(
-        node: DclDeclarationSentenceNode,
-        attribute: DclDationAttributeNode,
-        environment: Environment,
-        state: SemanticAnalysisState
-    ): Environment {
-        if (attribute.global && environment.scope.kind !== ScopeKind.Module) {
-            state.reportGlobalDeclarationOutsideModule(attribute.global.keyword);
-        }
-
-        const direction = attribute.direction && this.dationDirection(attribute.direction.value);
-        const dationClass = attribute.dationClass && this.dationClass(attribute.dationClass.value);
-        const type = direction && dationClass
-            ? { kind: SemanticTypeKind.Dation as const, direction, dationClass }
-            : undefined;
-
-        // CREATED is a reference to an SPC system DATION, never to another
-        // user DATION. Preserve the binding even for invalid sources so
-        // Definition, Hover and Find References still point to that object.
-        if (attribute.systemDation) {
-            const source = resolveSymbol(environment, attribute.systemDation.value);
-            if (!source) {
-                state.reportUnknownIdentifier(attribute.systemDation);
-            } else {
-                state.bind(attribute.systemDation, source);
-                if (source.kind !== SymbolKind.DataObject
-                    || source.type.kind !== SemanticTypeKind.Dation
-                    || !source.systemDationSpecification) {
-                    state.reportInvalidDationCreationSource(attribute.systemDation);
-                } else if (type && !dationCreationCompatible(type, source.type)) {
-                    state.reportIncompatibleDationCreation(attribute.systemDation, source);
-                }
-            }
-        }
-
-        if (!type) return environment;
-
-        return this.introduceDeclaredDataObjects(
-            node.identifiers,
-            type,
-            false,
-            this.globalSymbolAttribute(attribute.global),
-            environment,
-            state
-        );
-    }
-
-    private analyzeProblemDataDeclaration(
-        node: DclDeclarationSentenceNode,
-        attribute: ProblemDataAttributeNode,
-        environment: Environment,
-        state: SemanticAnalysisState
-    ): Environment {
-        if (!attribute.type) {
-            return environment;
-        }
-
-        let type = state.typeResolver.resolve(attribute.type, environment);
-
-        if (!type) {
-            return environment;
-        }
-
-        if (node.dimension) {
-            type = state.resolveDimensionedType(type, node.dimension, environment);
-
-            if (!type) {
-                return environment;
-            }
-        }
-
-        if (attribute.global && environment.scope.kind !== ScopeKind.Module) {
-            state.reportGlobalDeclarationOutsideModule(attribute.global.keyword);
-        }
-
-        // REF boundaries are intentionally not crossed: INV REF SEMA protects the
-        // reference variable, not the semaphore to which it points.
-        const invariantSynchronizationType = attribute.inv
-            ? this.containedSynchronizationType(type, state) : undefined;
-        if (attribute.inv && invariantSynchronizationType) {
-            state.reportInvalidInvariantSynchronizationObject(attribute.inv, invariantSynchronizationType);
-        } else if (attribute.inv && !attribute.initialization) {
-            for (const identifier of node.identifiers.identifiers) {
-                state.reportInvariantWithoutInitialization(identifier);
-            }
-        }
-
-        const initialization = attribute.initialization;
-        // RTOS-UH: unlike module-level ARRAY presets, a local ARRAY's
-        // INIT list is allocated per declared identifier, not per element.
-        // The original compiler reports "Excessive INIT-data" for the
-        // observed local DCL Feld(1:3) ... INIT(11,22,33).
-        const localArrayExcess = !!initialization
-            && environment.scope.kind !== ScopeKind.Module
-            && type.kind === SemanticTypeKind.Array
-            && initialization.elements.length > node.identifiers.identifiers.length;
-        if (localArrayExcess) {
-            state.reportTooManyInitializationElements(initialization!.keyword,
-                'lokales Feld', BigInt(node.identifiers.identifiers.length),
-                initialization!.elements.length);
-        }
-        const resolvedInitialization = initialization && !localArrayExcess
-            ? state.initializationResolver.resolve(
-                initialization,
-                type,
-                node.identifiers.identifiers.length,
-                environment
-            )
-            : undefined;
-
-        if (environment.scope.kind !== ScopeKind.Module) {
-            const synchronizationType = this.containedSynchronizationType(type, state);
-            if (synchronizationType) {
-                for (const identifier of node.identifiers.identifiers) {
-                    state.reportLocalSynchronizationObject(identifier, synchronizationType, false);
-                }
-            }
-        }
-
-        return this.introduceDeclaredDataObjects(
-            node.identifiers,
-            type,
-            attribute.inv !== undefined,
-            this.globalSymbolAttribute(attribute.global),
-            environment,
-            state,
-            (symbol, index, current) => {
-                resolvedInitialization?.apply(symbol, index, current);
-            },
-            initialization !== undefined
-        );
-    }
-
-    /** Follow value-contained components, but never cross a REF boundary. */
-    private containedSynchronizationType(
-        type: SemanticType,
-        state: SemanticAnalysisState,
-        visited: Set<SemanticType> = new Set()
-    ): 'SEMA' | 'BOLT' | undefined {
-        const actual = state.resolveUnderlyingType(type);
-        if (!actual || visited.has(actual)) return undefined;
-        visited.add(actual);
-        switch (actual.kind) {
-            case SemanticTypeKind.Sema: return 'SEMA';
-            case SemanticTypeKind.Bolt: return 'BOLT';
-            case SemanticTypeKind.Array:
-            case SemanticTypeKind.VirtualArray:
-                return this.containedSynchronizationType(actual.elementType, state, visited);
-            case SemanticTypeKind.Struct:
-                for (const component of actual.components) {
-                    const found = this.containedSynchronizationType(component.type, state, visited);
-                    if (found) return found;
-                }
-                return undefined;
-            default:
-                return undefined;
-        }
-    }
-
-    private analyzeSynchronizationDeclaration(
-        node: DclDeclarationSentenceNode,
-        attribute: SemaAttributeNode | BoltAttributeNode,
-        baseType: SemanticType,
-        typeName: 'SEMA' | 'BOLT',
-        environment: Environment,
-        state: SemanticAnalysisState
-    ): Environment {
-        if (environment.scope.kind !== ScopeKind.Module) {
-            for (const identifier of node.identifiers.identifiers) {
-                state.reportLocalSynchronizationObject(identifier, typeName, false);
-            }
-        }
-
-        let type = baseType;
-
-        if (node.dimension) {
-            const dimensionedType = state.resolveDimensionedType(type, node.dimension, environment);
-
-            if (!dimensionedType) {
-                return environment;
-            }
-
-            type = dimensionedType;
-        }
-
-        let semaPresetValues: readonly FixedConstantValue[] | undefined;
-        let semaValuesPerSymbol: number | undefined;
-
-        if (attribute.kind === AstKind.SemaAttribute) {
-            const semaAttribute = attribute as SemaAttributeNode;
-
-            if (semaAttribute.presetKeyword) {
-                // The language report permits dimensions in SEMA declarations,
-                // but RTOS-UH rejects PRESET on an array (even with a matching
-                // number of elements). Preserve the array symbol for LSP lookup.
-                if (type.kind === SemanticTypeKind.Array) {
-                    state.reportUnsupportedSemaArrayPreset(semaAttribute.presetKeyword);
-                } else {
-                    semaPresetValues = this.evaluateSemaPresetValues(
-                        semaAttribute,
-                        environment,
-                        state
-                    );
-                    const expectedValues = BigInt(node.identifiers.identifiers.length);
-                    if (BigInt(semaAttribute.presetValues.length) !== expectedValues) {
-                        state.reportSemaPresetElementCount(
-                            semaAttribute.presetKeyword,
-                            expectedValues,
-                            semaAttribute.presetValues.length
-                        );
-                        semaPresetValues = undefined;
-                    } else {
-                        semaValuesPerSymbol = 1;
-                    }
-                }
-            }
-        }
-
-        return this.introduceDeclaredDataObjects(
-            node.identifiers,
-            type,
-            false,
-            this.globalSymbolAttribute(attribute.global),
-            environment,
-            state,
-            (symbol, index) => {
-                if (semaPresetValues && semaValuesPerSymbol !== undefined) {
-                    const start = index * semaValuesPerSymbol;
-                    state.semaPresetValues.set(
-                        symbol,
-                        semaPresetValues.slice(start, start + semaValuesPerSymbol)
-                    );
-                }
-            }
-        );
     }
 
     private analyzeSpcDeclaration(
@@ -3323,7 +1272,7 @@ export class SemanticAnalyzer {
         const signature = state.typeResolver.resolveProcedureSignature(attribute.signature, environment);
         let current = environment;
         for (const identifier of node.identifiers.identifiers) {
-            const previous = this.resolveSymbolInCurrentScope(current, identifier.value);
+            const previous = resolveSymbolInCurrentScope(current, identifier.value);
             const indexed = state.declarationIndex.lookupInScope(environment.scope, identifier.value);
             const localSpecification = !attribute.global;
             // An SPC with GLOBAL can also precede a GLOBAL PROC defined in this
@@ -3357,13 +1306,13 @@ export class SemanticAnalyzer {
                 kind: SymbolKind.Procedure,
                 name: identifier,
                 definition: forwardDefinition ?? identifier,
-                global: this.globalSymbolAttribute(attribute.global),
+                global: globalSymbolAttribute(attribute.global),
                 ...(signature.resultType !== undefined ? { resultType: signature.resultType } : {}),
                 signature
             };
             state.bind(identifier, symbol);
             (environment.scope as MutableScope).symbols.push(symbol);
-            current = this.introduceSymbol(current, symbol);
+            current = introduceSymbol(current, symbol);
         }
         return current;
     }
@@ -3380,7 +1329,7 @@ export class SemanticAnalyzer {
 
         let current = environment;
         for (const identifier of node.identifiers.identifiers) {
-            const existing = this.resolveSymbolInCurrentScope(current, identifier.value);
+            const existing = resolveSymbolInCurrentScope(current, identifier.value);
             if (existing) {
                 state.reportDuplicateDeclaration(identifier, { kind: existing.kind, name: existing.name });
                 continue;
@@ -3412,12 +1361,12 @@ export class SemanticAnalyzer {
                 kind: SymbolKind.Task,
                 name: identifier,
                 definition,
-                global: this.globalSymbolAttribute(attribute.global)
+                global: globalSymbolAttribute(attribute.global)
             };
 
             state.bind(identifier, symbol);
             (environment.scope as MutableScope).symbols.push(symbol);
-            current = this.introduceSymbol(current, symbol);
+            current = introduceSymbol(current, symbol);
         }
 
         return current;
@@ -3450,7 +1399,7 @@ export class SemanticAnalyzer {
         // SPC ... INV SEMA/BOLT is grammatically accepted by the general data
         // attribute parser, but cannot represent a usable synchronization object.
         if (attribute.inv) {
-            const synchronizationType = this.containedSynchronizationType(type, state);
+            const synchronizationType = containedSynchronizationType(type, state);
             if (synchronizationType) {
                 state.reportInvalidInvariantSynchronizationObject(attribute.inv, synchronizationType);
             }
@@ -3460,7 +1409,7 @@ export class SemanticAnalyzer {
             node.identifiers,
             type,
             attribute.inv !== undefined,
-            this.globalSymbolAttribute(attribute.global),
+            globalSymbolAttribute(attribute.global),
             true,
             environment,
             state
@@ -3491,7 +1440,7 @@ export class SemanticAnalyzer {
             node.identifiers,
             type,
             false,
-            this.globalSymbolAttribute(attribute.global),
+            globalSymbolAttribute(attribute.global),
             false,
             environment,
             state
@@ -3512,8 +1461,8 @@ export class SemanticAnalyzer {
             return environment;
         }
 
-        const direction = this.dationDirection(attribute.direction.value);
-        const dationClass = this.dationClass(attribute.dationClass.value);
+        const direction = dationDirectionFromValue(attribute.direction.value);
+        const dationClass = dationClassFromValue(attribute.dationClass.value);
 
         if (!direction || !dationClass) {
             return environment;
@@ -3522,7 +1471,7 @@ export class SemanticAnalyzer {
         return this.introduceSpecifiedSystemObjects(
             node.identifiers,
             { kind: SemanticTypeKind.Dation, direction, dationClass },
-            this.globalSymbolAttribute(attribute.global),
+            globalSymbolAttribute(attribute.global),
             'DATION',
             environment,
             state
@@ -3542,110 +1491,11 @@ export class SemanticAnalyzer {
         return this.introduceSpecifiedSystemObjects(
             node.identifiers,
             { kind: SemanticTypeKind.Interrupt },
-            this.globalSymbolAttribute(attribute.global),
+            globalSymbolAttribute(attribute.global),
             'INTERRUPT',
             environment,
             state
         );
-    }
-
-    private dationDirection(value: string): DationDirection | undefined {
-        return value === 'IN' || value === 'OUT' || value === 'INOUT' ? value : undefined;
-    }
-
-    private dationClass(value: string): DationClass | undefined {
-        return value === 'ALPHIC' || value === 'BASIC' || value === 'ALL' ? value : undefined;
-    }
-
-    private evaluateSemaPresetValues(
-        attribute: SemaAttributeNode,
-        environment: Environment,
-        state: SemanticAnalysisState
-    ): readonly FixedConstantValue[] | undefined {
-        if (!attribute.presetKeyword) {
-            return undefined;
-        }
-
-        const values: FixedConstantValue[] = [];
-        let valid = true;
-
-        for (const expression of attribute.presetValues) {
-            const value = state.evaluateConstantFixedExpression(expression, environment);
-
-            if (value === undefined) {
-                state.reportConstantExpressionNotEvaluable(attribute.presetKeyword, 'PRESET');
-                valid = false;
-                continue;
-            }
-
-            if (value < BigInt(0)) {
-                state.reportInvalidSemaPresetValue(attribute.presetKeyword, value);
-                valid = false;
-                continue;
-            }
-
-            values.push({
-                kind: SemanticConstantKind.Fixed,
-                value
-            });
-        }
-
-        return valid ? values : undefined;
-    }
-
-    private introduceDeclaredDataObjects(
-        identifiers: OneIdentifierOrListNode,
-        type: SemanticType,
-        assignmentProtected: boolean,
-        global: GlobalSymbolAttribute | undefined,
-        environment: Environment,
-        state: SemanticAnalysisState,
-        beforeIntroduce?: (symbol: DataObjectSymbol, index: number, current: Environment) => void,
-        hasInitializationAttribute = false
-    ): Environment {
-        let current = environment;
-
-        for (let index = 0; index < identifiers.identifiers.length; index++) {
-            const identifier = identifiers.identifiers[index];
-
-            if (state.rejectedDataDeclarations.has(identifier)) {
-                continue;
-            }
-
-            const indexed = state.declarationIndex.lookupInScope(environment.scope, identifier.value);
-
-            if (!indexed || indexed.name !== identifier || indexed.kind !== SymbolKind.DataObject) {
-                continue;
-            }
-
-            const existing = this.resolveSymbolInCurrentScope(current, identifier.value);
-
-            // RTOS-UH does not complete a data-object SPC with a later DCL.
-            // A same-name symbol is a duplicate, independent of its reference target type.
-            if (existing) {
-                state.reportDuplicateDeclaration(identifier, { kind: existing.kind, name: existing.name });
-                continue;
-            }
-
-            const symbol: DataObjectSymbol = {
-                kind: SymbolKind.DataObject,
-                name: identifier,
-                definition: identifier,
-                type,
-                assignmentProtected,
-                global,
-                declarationScope: environment.scope.kind,
-                ...(hasInitializationAttribute ? { hasInitializationAttribute: true } : {})
-            };
-
-            (environment.scope as MutableScope).symbols.push(symbol);
-
-            state.bind(identifier, symbol);
-            beforeIntroduce?.(symbol, index, current);
-            current = this.introduceSymbol(current, symbol);
-        }
-
-        return current;
     }
 
     private introduceSpecifiedDataObjects(
@@ -3660,7 +1510,7 @@ export class SemanticAnalyzer {
         let current = environment;
 
         for (const identifier of identifiers.identifiers) {
-            const existing = this.resolveSymbolInCurrentScope(current, identifier.value);
+            const existing = resolveSymbolInCurrentScope(current, identifier.value);
 
             if (existing) {
                 state.reportDuplicateDeclaration(identifier, { kind: existing.kind, name: existing.name });
@@ -3685,7 +1535,7 @@ export class SemanticAnalyzer {
 
                 state.bind(identifier, symbol);
                 (environment.scope as MutableScope).symbols.push(symbol);
-                current = this.introduceSymbol(current, symbol);
+                current = introduceSymbol(current, symbol);
                 continue;
             }
 
@@ -3714,7 +1564,7 @@ export class SemanticAnalyzer {
             state.bind(identifier, symbol);
             (environment.scope as MutableScope).symbols.push(symbol);
 
-            current = this.introduceSymbol(current, symbol);
+            current = introduceSymbol(current, symbol);
         }
 
         return current;
@@ -3731,7 +1581,7 @@ export class SemanticAnalyzer {
         let current = environment;
 
         for (const identifier of identifiers.identifiers) {
-            const existing = this.resolveSymbolInCurrentScope(current, identifier.value);
+            const existing = resolveSymbolInCurrentScope(current, identifier.value);
             if (existing) {
                 state.reportDuplicateDeclaration(identifier, { kind: existing.kind, name: existing.name });
                 continue;
@@ -3769,7 +1619,7 @@ export class SemanticAnalyzer {
             }
 
             (environment.scope as MutableScope).symbols.push(symbol);
-            current = this.introduceSymbol(current, symbol);
+            current = introduceSymbol(current, symbol);
         }
 
         return current;
@@ -3795,22 +1645,6 @@ export class SemanticAnalyzer {
         return directionMatches && declaration.dationClass === specification.dationClass;
     }
 
-    private resolveSymbolInCurrentScope(environment: Environment, name: string): SemanticSymbol | undefined {
-        let current: Environment | undefined = environment;
-
-        while (current) {
-            for (const symbol of current.introducedSymbols) {
-                if (symbol.name.value === name) {
-                    return symbol;
-                }
-            }
-
-            current = current.previous;
-        }
-
-        return undefined;
-    }
-
     private replaceScopeSymbol(scope: Scope, previous: SemanticSymbol, replacement: SemanticSymbol): void {
         const symbols = (scope as MutableScope).symbols;
         const index = symbols.indexOf(previous);
@@ -3822,98 +1656,4 @@ export class SemanticAnalyzer {
         }
     }
 
-    private globalSymbolAttribute(
-        attribute: GlobalAttributeNode | undefined
-    ): GlobalSymbolAttribute | undefined {
-        if (!attribute) {
-            return undefined;
-        }
-
-        return { kind: 'global' };
-    }
-
-    private analyzeTypeDeclaration(
-        node: TypeDeclarationNode,
-        environment: Environment,
-        state: SemanticAnalysisState
-    ): Environment {
-        const symbol = state.typeSymbols.get(node);
-
-        if (!symbol) {
-            throw new Error(`TYPE '${node.name.value}' was not indexed.`);
-        }
-
-        state.bind(node.name, symbol);
-
-        const indexed = state.typeIndex.lookupInScope(environment.scope, node.name.value);
-
-        if (indexed !== symbol) {
-            /*
-             * Doppelte Definition im selben Scope. Sie wurde bereits beim Indexieren erkannt und wird nicht
-             * in das Environment eingeführt.
-             */
-            return environment;
-        }
-
-        let type: SemanticType | undefined;
-
-        if (node.type) {
-            type = state.typeResolver.resolve(node.type, environment);
-
-            if (type && node.dimension) {
-                type = state.resolveDimensionedType(type, node.dimension, environment);
-            }
-
-            if (type) {
-                state.typeDefinitions.set(symbol, type);
-            }
-        }
-
-        /*
-         * Erst NACH der Auflösung der Definition sichtbar machen. Dadurch ist TYPE A B; mit einem erst später
-         * definierten B weiterhin ungültig. REF darf dagegen über den TYPE-Index auf das vorindexierte Symbol
-         * zugreifen. Damit funktioniert insbesondere TYPE Node STRUCT[ Next REF Node ];.
-         */
-        return this.introduceSymbol(environment, symbol);
-    }
-
-    private introduceSymbol(environment: Environment, symbol: SemanticSymbol): Environment {
-        return {
-            scope: environment.scope,
-            previous: environment,
-            outer: environment.outer,
-            introducedSymbols: [symbol]
-        };
-    }
-
-    private createEnvironment(scope: Scope, outer: Environment | undefined): Environment {
-        return {
-            scope,
-            previous: undefined,
-            outer,
-            introducedSymbols: []
-        };
-    }
-
-    private scopeKindFor(node: AstNode): ScopeKind | undefined {
-        switch (node.kind) {
-            case AstKind.Module:
-                return ScopeKind.Module;
-
-            case AstKind.TaskDeclaration:
-                return ScopeKind.Task;
-
-            case AstKind.ProcedureDeclaration:
-                return ScopeKind.Procedure;
-
-            case AstKind.Block:
-                return ScopeKind.Block;
-
-            case AstKind.Repetition:
-                return ScopeKind.Repetition;
-
-            default:
-                return undefined;
-        }
-    }
 }

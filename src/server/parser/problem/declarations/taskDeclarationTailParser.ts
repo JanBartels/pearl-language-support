@@ -63,6 +63,8 @@ export class TaskDeclarationTailParser extends TailParser {
             this.acceptSemicolon();
         }
 
+        const mainKeyword = mainToken ? this.tokenValue(mainToken) : undefined;
+        this.context.semanticEvents?.enterTask({ name, global, mainKeyword });
         const body = new BodyParser(this.context).parseBody();
 
         this.skipTrivia();
@@ -77,7 +79,7 @@ export class TaskDeclarationTailParser extends TailParser {
             this.expectSemicolon("Expected ';' after TASK END.");
         }
 
-        return new TaskDeclarationNode(
+        const node = new TaskDeclarationNode(
             name,
             this.tokenValue(taskToken),
             priorityKeywordToken
@@ -87,15 +89,15 @@ export class TaskDeclarationTailParser extends TailParser {
             residentToken
                 ? this.tokenValue(residentToken)
                 : undefined,
-            mainToken
-                ? this.tokenValue(mainToken)
-                : undefined,
+            mainKeyword,
             global,
             body,
             endToken
                 ? this.tokenValue(endToken)
                 : undefined
         );
+        this.context.semanticEvents?.leaveScope(node);
+        return node;
     }
 
     private synchronizeTaskHeader(): void {

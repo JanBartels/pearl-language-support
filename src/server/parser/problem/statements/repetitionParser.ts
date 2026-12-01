@@ -124,6 +124,7 @@ export class RepetitionParser extends ParserBase {
             return undefined;
         }
 
+        this.context.semanticEvents?.enterRepetition(forClause?.variable);
         const body = new BodyParser(this.context).parseBody();
         this.skipTrivia();
         const end = this.acceptKeyword("END");
@@ -139,7 +140,7 @@ export class RepetitionParser extends ParserBase {
             this.expectSemicolon("Expected ';' after repetition END.");
         }
 
-        return new RepetitionNode(
+        const node = new RepetitionNode(
             header,
             forClause,
             fromClause,
@@ -151,10 +152,12 @@ export class RepetitionParser extends ParserBase {
             end ? this.tokenValue(end) : undefined,
             identifier ? this.tokenValue(identifier) : undefined
         );
+        this.context.semanticEvents?.leaveScope(node);
+        return node;
     }
 
     private isHeaderBoundary(): boolean {
-        return this.isKeyword([
+        return this.isCompilerDirective() || this.isKeyword([
             "END", "MODEND", "BEGIN", "FIN", "DCL", "DECLARE", "TYPE", "SPC", "SPECIFY"
         ]) || this.isOperator(";");
     }

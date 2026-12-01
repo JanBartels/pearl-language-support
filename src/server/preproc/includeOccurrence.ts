@@ -18,10 +18,11 @@ export interface IncludeSite {
 }
 
 /**
- * A single execution of #include in one preprocessor run.
+ * A single execution of an external #include or internal #INCLUDE.
  *
  * `expandedSpan` refers to the complete textual expansion of this occurrence
- * in the run's ExpandedSource. Nested occurrences lie inside their parents'
+ * in the owning phase's source: ExpandedSource for the external result,
+ * CompilerSource for the completed compiler result. Nested occurrences lie inside their parents'
  * spans. An empty or conditionally disabled include may have an empty span.
  *
  * The stable identity is deliberately independent of output offsets: output
@@ -50,7 +51,7 @@ export function includeOccurrenceId(sites: readonly IncludeSite[]): string {
  * ambiguous matches are deliberately not guessed.
  *
  * The caller must ensure the lexical location belongs to the same
- * ExpandedSource as the occurrences.
+ * coordinate space as the occurrences (ExpandedSource or CompilerSource).
  */
 export function findIncludeOccurrenceIdAt(
     occurrences: readonly IncludeOccurrence[],

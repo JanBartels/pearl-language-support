@@ -3,7 +3,7 @@
 
 import { SourceValue } from '../../../core/sourceValue';
 import { mapToOriginalLocation } from '../../../core/sourceOffset';
-import { ExpandedSource } from '../../../source/expandedSource';
+import { originalSourceFragments } from '../../../source/source';
 import type { Token } from '../../../lexer/token';
 
 import { ParserBase } from '../../parserBase';
@@ -156,10 +156,10 @@ export class InitElementParser extends ParserBase {
      * boundaries in the AST without changing the lexical interpretation.
      */
     private literalSourceValues(token: Token): SourceValue<string>[] {
-        if (!(token.location.source instanceof ExpandedSource)) {
+        if (!token.location.source.sourceFragments) {
             return [this.tokenValue(token)];
         }
-        const pieces = token.location.source.sourceFragments(token.location);
+        const pieces = originalSourceFragments(token.location);
         if (pieces.length <= 1) return [this.tokenValue(token)];
         return pieces.map(piece => new SourceValue(
             piece.text,

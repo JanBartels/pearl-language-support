@@ -28,7 +28,7 @@ interface GotoReference {
 /** The enclosing task/procedure determines the maximal scope of a GOTO. */
 function executableOwner(scope: Scope): Scope | undefined {
     for (let current: Scope | undefined = scope; current; current = current.parent) {
-        if (current.kind === ScopeKind.Task || current.kind === ScopeKind.Procedure) {
+        if (current.kind === ScopeKind.Task || current.kind === ScopeKind.Procedure || current.kind === ScopeKind.Operator) {
             return current;
         }
     }

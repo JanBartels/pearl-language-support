@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import type { CompilerFamily } from '../semantic/compilerConstants';
+
 export type TraceServerMode = 'off' | 'messages' | 'verbose';
 
 export interface PearlSettings {
@@ -8,6 +10,8 @@ export interface PearlSettings {
   /** Warn when a CHAR value may be truncated during value transfer. */
   warnOnCharTruncation: boolean;
   traceServer: TraceServerMode;
+  /** Compiler executable family, independent of P= in the source. */
+  compilerFamily?: CompilerFamily;
   /**
    * Vordefinierte Präprozessor-Makros.
    *
@@ -23,5 +27,6 @@ export const defaultSettings: PearlSettings = {
   maxNumberOfProblems: 100,
   warnOnCharTruncation: true,
   traceServer: 'off',
+  compilerFamily: 'powerpc',
   macros: {}
 }

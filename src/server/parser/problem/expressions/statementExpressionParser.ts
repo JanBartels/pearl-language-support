@@ -81,9 +81,10 @@ export class StatementExpressionParser extends ParserBase {
     private tokenValues(tokens: readonly Token[], expression?: ExpressionNode): SourceValue<string>[] {
         return tokens.filter(token => token.kind !== TokenKind.Comment
             && token.kind !== TokenKind.Newline).map(token => {
-            const location = token.location.source.mapLocation(token.location);
+            const location = this.location(token);
             const lookup = expression?.lookupSourceValue({
-                uri: location.source.uri, offset: location.span.start
+                uri: location.source.uri, offset: location.span.start,
+                occurrenceSource: location.source, occurrenceSpan: token.location.span
             });
             const value = lookup?.element;
             if (value?.location?.source === location.source
@@ -95,7 +96,7 @@ export class StatementExpressionParser extends ParserBase {
     }
 
     private isStop(terminators: readonly string[]): boolean {
-        return terminators.some(term => this.isKeyword(term) || this.isOperator(term))
+        return this.isCompilerDirective() || terminators.some(term => this.isKeyword(term) || this.isOperator(term))
             || this.isKeyword(['END', 'MODEND', 'FIN', 'ELSE', 'OUT', 'ALT',
                 'BEGIN', 'DCL', 'DECLARE', 'TYPE', 'SPC', 'SPECIFY'])
             || this.isOperator(';');
@@ -107,7 +108,7 @@ export class StatementExpressionParser extends ParserBase {
         // rather than leave their ')' to the enclosing statement parser.
         const brackets: string[] = [];
         for (const token of recorded.tokens) {
-            const text = recorded.tokenText(token);
+            const text = this.syntaxText(token);
             if (text === '(' || text === '[') brackets.push(text);
             else if ((text === ')' || text === ']') && brackets.length) brackets.pop();
         }
@@ -116,11 +117,11 @@ export class StatementExpressionParser extends ParserBase {
             this.skipTrivia();
             // Never consume a controlling statement boundary, even if the
             // malformed expression contains an unclosed parenthesis.
-            if (this.isKeyword(['END', 'MODEND', 'FIN', 'ELSE', 'OUT', 'ALT',
+            if (this.isCompilerDirective() || this.isKeyword(['END', 'MODEND', 'FIN', 'ELSE', 'OUT', 'ALT',
                 'BEGIN', 'REPEAT', 'THEN']) || this.isOperator(';')) break;
             if (brackets.length === 0 && this.isStop(terminators)) break;
             const token = this.current();
-            const value = this.tokenText(token);
+            const value = this.syntaxText(token);
             if (value === '=' || value === ':=') {
                 this.problems.error(this.location(token),
                     `Operator '${value}' ist in einem Ausdruck nicht zulässig.${

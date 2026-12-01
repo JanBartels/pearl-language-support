@@ -623,7 +623,8 @@ export class DocumentRegistry {
       // A unique occurrence within its unit is already unambiguous. Leave
       // existing lexical/macro lookups unchanged in that common case.
       if (!this.hasRepeatedSourceOccurrences(uri, version)) return { uri, offset };
-      return { uri, offset, occurrenceSpan: selected.occurrence.expandedSpan };
+      return { uri, offset, occurrenceSpan: selected.occurrence.expandedSpan,
+          ...(selected.occurrence.source ? { occurrenceSource: selected.occurrence.source } : {}) };
   }
 
   getAnalysisResultForSource(uri: string, version: number): AnalysisResult | undefined {

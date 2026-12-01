@@ -90,3 +90,46 @@ test('actual Worker reports an uncaptured include and successfully handles the n
         executor.dispose();
     }
 });
+
+test('actual Worker replays semantically selected internal includes and their full metadata',
+    { timeout: 30000 }, async () => {
+    const { AnalysisSnapshotCollector } = await import('../analysisSnapshotCollector');
+    const { encodeAnalysisResult } = await import('../transport/analysisResultTransport');
+    const { CompilerSource } = await import('../../source/compilerSource');
+    const uri = 'file:///worker-test/compiler.P';
+    const source = { uri, languageId: 'pearl', version: 1,
+        text: 'MODULE M; PROBLEM;\nDCL Flag INV FIXED INIT(0);\n#IF Flag;\n#INCLUDE Dead;\n#ELSE;\n#INCLUDE sub/Live;\n#FIN;\nDCL Result INV FIXED INIT(Answer);\nMODEND;' };
+    const docs = new Map([
+        [uri, source],
+        ['file:///worker-test/sub/Live', { uri: 'file:///worker-test/sub/Live', languageId: 'pearl', version: 2, text: '#INCLUDE ../Value;\n#DEFINE Answer = N+1;' }],
+        ['file:///worker-test/Value', { uri: 'file:///worker-test/Value', languageId: 'pearl', version: 3, text: '#DEFINE N = 41;' }]
+    ]);
+    const lookups: string[] = [];
+    const provider: import('../analysisSnapshotCollector').SnapshotSourceProvider = {
+        get(target) {
+            const doc=docs.get(target);
+            return doc ? {...doc,getText:()=>doc.text} : null;
+        },
+        resolveIncludeUri(from, includePath) { return new URL(includePath,from).href; },
+        resolveInclude(from, includePath) {
+            lookups.push(includePath);
+            return this.get(this.resolveIncludeUri(from,includePath));
+        }
+    };
+    const capture = new AnalysisSnapshotCollector(provider,quiet).collect(source,settings);
+    assert.deepEqual(lookups,['sub/Live','../Value']);
+    const executor = new WorkerAnalysisExecutor(path.join(__dirname, 'fixtures/analysisWorkerBootstrap.cjs'));
+    try {
+        const local = await new Validator(quiet).analyze(TextDocument.create(uri,'pearl',1,source.text),settings,provider);
+        assert.equal(local.hasErrors(),false,[...local.problems].map(p=>p.message).join('\n'));
+        const result = await executor.execute({source,settings,includeSnapshots:capture});
+        assert.deepEqual(encodeAnalysisResult(result),encodeAnalysisResult(local));
+        const answer = [...result.rootAnalysis.semanticContext!.namedConstantValues].find(([s])=>s.name.value==='Result');
+        assert.ok(answer && 'value' in answer[1]);
+        assert.equal(answer[1].value,42n);
+        const compilerSource=answer[0].name.lexicalLocation!.source;
+        assert.ok(compilerSource instanceof CompilerSource && compilerSource.isSealed);
+        assert.equal(result.includeOccurrences.length,2);
+        await assert.rejects(executor.execute({source,settings,includeSnapshots:{sources:[],resolutions:[]}}),/Uncaptured include lookup/);
+    } finally { executor.dispose(); }
+});
