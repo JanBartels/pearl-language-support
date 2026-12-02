@@ -1,0 +1,12 @@
+! K05: Typed writable reference to a matching character literal
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK05;
+PROBLEM;
+ProbeProc: PROC;
+    DCL TargetPtr REF CHAR(3);
+    TargetPtr = 'abc';
+END;
+MODEND;

@@ -1,0 +1,16 @@
+! M25: Duplicate FIXED values in separate alternatives
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM25;
+PROBLEM;
+ProbeProc: PROC;
+    DCL Choice FIXED;
+    DCL Val FIXED;
+    CASE Choice
+    ALT (10) Val = 1;
+    ALT (10) Val = 2;
+    FIN;
+END;
+MODEND;

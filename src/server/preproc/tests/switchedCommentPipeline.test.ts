@@ -16,6 +16,19 @@ import { SymbolReferenceKind } from '../../semantic/symbolReference';
 import { encodeAnalysisResult, decodeAnalysisResult } from '../../utility/transport/analysisResultTransport';
 import type { Logger } from '../../utility/logging/logger';
 
+import type { AstNode } from '../../ast/astNode';
+import { DclDeclarationNode } from '../../ast/problem/declarations/dclDeclarationNode';
+import { ProblemDataAttributeNode } from '../../ast/problem/declarations/problemDataAttributeNode';
+import { ProcedureDeclarationNode } from '../../ast/problem/declarations/procedureDeclarationNode';
+import { AssignmentNode } from '../../ast/problem/statements/assignmentNode';
+import { DyadicExpressionNode } from '../../ast/problem/expressions/dyadicExpressionNode';
+import { LiteralExpressionNode } from '../../ast/problem/expressions/literalExpressionNode';
+import { CallStatementNode } from '../../ast/problem/statements/callStatementNode';
+
+function allNodes(node: AstNode): AstNode[] {
+    return [node, ...node.getChildren().flatMap(allNodes)];
+}
+
 const logger: Logger = { info() {}, warn() {}, error() {} };
 const header = 'P=MPC603; SC=2000; MODULE M; PROBLEM;\n';
 const uri = 'file:///switched.P';
@@ -191,4 +204,133 @@ DCL AliasFlag INV Short INIT(1), CharFlag INV CHAR INIT('A'), BitFlag INV BIT IN
 MODEND;`);
     assert.deepEqual(f.switchedComments.map(c=>c.result.active),[true,true,false,true]);
     assert.deepEqual([...constants(f).keys()].filter(k=>k.startsWith('From')),['FromAlias','FromChar','FromFamily']);
+});
+
+test('N04: switched declaration continuation preserves INIT only in the active payload', () => {
+    const f = first(header + `#DEFINE On = 1;
+#DEFINE Off = 0;
+DCL A FIXED
+!:On INIT(7)
+;
+DCL B FIXED
+!:Off INIT(9)
+;
+MODEND;`);
+    const declarations = allNodes(f.ast).filter(n => n instanceof DclDeclarationNode);
+    assert.equal(declarations.length, 2);
+    const attributes = declarations.map(d => d.declarations[0]!.attribute as ProblemDataAttributeNode);
+    assert.equal(attributes[0]?.initialization?.elements.length, 1);
+    assert.equal(attributes[1]?.initialization, undefined);
+    assert.deepEqual(f.switchedComments.map(c => [c.position, c.result.active]),
+        [['production', true], ['production', false]]);
+    assert.equal(f.compilerInactiveRegions.length, 1);
+    assert.match(f.original.getText(f.compilerInactiveRegions[0]!.location.span), /INIT\(9\)/);
+});
+
+test('N05: active and inactive expression continuations produce different assignment ASTs', () => {
+    const f = first(header + `#DEFINE On = 1;
+#DEFINE Off = 0;
+ProbeProc: PROC;
+    DCL X FIXED;
+    X = 1
+    !:On + 2
+    ;
+    X = 1
+    !:Off + 2
+    ;
+END;
+MODEND;`);
+    const assignments = allNodes(f.ast).filter(n => n instanceof AssignmentNode);
+    assert.equal(assignments.length, 2);
+    const expression = assignments[0]?.expression;
+    assert.ok(expression instanceof DyadicExpressionNode);
+    assert.equal(expression.operator.value, '+');
+    assert.equal((expression.left as LiteralExpressionNode).literal.value, '1');
+    assert.equal((expression.right as LiteralExpressionNode).literal.value, '2');
+    assert.equal(expression.operator.location!.source, f.original);
+    assert.equal((assignments[1]?.expression as LiteralExpressionNode).literal.value, '1');
+    assert.deepEqual(f.switchedComments.map(c => [c.position, c.result.active]),
+        [['production', true], ['production', false]]);
+});
+
+test('N06: switched continuation of formal parameter list retains the actual parameters', () => {
+    const f = first(header + `#DEFINE On = 1;
+#DEFINE Off = 0;
+ProbeProc: PROC(A FIXED
+!:On , B FIXED
+!:Off , C FIXED
+);
+RETURN;
+END;
+MODEND;`);
+    const proc = allNodes(f.ast).find(n => n instanceof ProcedureDeclarationNode)!;
+    assert.deepEqual(proc.parameters.map(p => p.identifiers?.identifiers[0]?.value), ['A', 'B']);
+    assert.deepEqual(f.switchedComments.map(c => [c.position, c.result.active]),
+        [['production', true], ['production', false]]);
+});
+
+test('switch between declaration tokens uses the committed environment, not the unfinished declaration', () => {
+    const f = first(header + `#DEFINE On = 1;
+DCL Flag INV FIXED
+!:On INIT(1)
+!:Flag , Premature FIXED
+;
+!:Flag DCL Second INV FIXED INIT(2);
+MODEND;`);
+    assert.deepEqual(f.switchedComments.map(c => [c.syntax.identifier.value, c.position, c.result.active]),
+        [['On', 'production', true], ['Flag', 'production', false], ['Flag', 'problem', true]]);
+    assert.ok(constants(f).has('Flag') && constants(f).has('Second'));
+});
+
+test('switches following a procedure header and END use the correct scope', () => {
+    const f = first(header + `
+#DEFINE On = 1;
+P: PROC(A FIXED); !:On DCL Local INV FIXED INIT(1);
+    DCL X FIXED
+    !:Local INIT(3)
+    ;
+END; !:Local DCL Wrong FIXED;
+MODEND;`);
+    assert.deepEqual(f.switchedComments.map(c => [c.syntax.identifier.value, c.position, c.result.active]),
+        [['On', 'body', true], ['Local', 'production', true], ['Local', 'problem', false]]);
+});
+
+for (const [label, directive] of [['N08', '#DEFINE Choice = 1;'], ['N09', '#INCLUDE SWITCH.INC;']] as const) {
+    test(`${label}: directive in enabled switch payload is rejected without side effects`, async () => {
+        const text = header + `#DEFINE On = 1;
+!:On ${directive}
+#IFDEF Choice;
+DCL Wrong FIXED;
+#FIN;
+#IFDEF IncludedFlag;
+DCL Wrong2 FIXED;
+#FIN;
+DCL Last FIXED;
+MODEND;`;
+        let calls = 0;
+        const r = await new Validator(logger).analyze({uri,getText:()=>text} as Parameters<Validator['analyze']>[0],
+            defaultSettings,{resolveInclude(){calls++;return null;}});
+        assert.equal(calls, 0);
+        assert.deepEqual([...r.problems].filter(p => p.severity === 'error').map(p => p.message),
+            ['Compiler directive in switched-comment payload is not allowed.']);
+        const names = r.rootAnalysis.semanticContext!.symbolUsages.all.map(u => u.declaration.value);
+        assert.ok(names.includes('Last'));
+        assert.ok(!names.includes('Choice') && !names.includes('Wrong') && !names.includes('Wrong2'));
+    });
+}
+
+test('active continuation in CALL argument records only PEARL syntax, never a switch prefix', () => {
+    const f = first(header + `#DEFINE On = 1;
+P: PROC(A FIXED); RETURN; END;
+Q: PROC;
+CALL P(1
+!:On + 2
+);
+END;
+MODEND;`);
+    const call = allNodes(f.ast).find(n => n instanceof CallStatementNode)!;
+    assert.ok(call.actualParameters);
+    const arg = call.actualParameters.parameters[0]!;
+    assert.ok(arg.expression instanceof DyadicExpressionNode);
+    assert.deepEqual(arg.tokens.map(v => v.value), ['1', '+', '2']);
 });

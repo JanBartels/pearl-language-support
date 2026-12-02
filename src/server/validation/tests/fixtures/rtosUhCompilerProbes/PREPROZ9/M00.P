@@ -1,0 +1,13 @@
+! M00: ENTRY: mutable structure REF element to writable generic IDENT
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM00;
+PROBLEM;
+TYPE CfgType STRUCT[Ptrs(3) REF STRUCT[]];
+SPC SinkProc ENTRY(REF STRUCT[] IDENT) GLOBAL;
+ProbeProc: PROC(Cfg CfgType IDENT);
+    SinkProc(Cfg.Ptrs(1));
+END;
+MODEND;

@@ -1,0 +1,16 @@
+! N04: Declaration continuation
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPN04;
+PROBLEM;
+#DEFINE On = 1;
+#DEFINE Off = 0;
+DCL A FIXED
+!:On INIT(7)
+;
+DCL B FIXED
+!:Off INIT(9)
+;
+MODEND;

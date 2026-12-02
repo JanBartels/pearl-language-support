@@ -45,7 +45,7 @@ export class ProcedureParameterDocumentationCollector {
 
     nameFor(parameter: ProcedureSpecificationParameterNode): DocumentaryParameterName | undefined {
         // Real names take precedence and are handled by CallSignatureIndex.
-        if (parameter.name) return undefined;
+        if (parameter.identifiers) return undefined;
         const firstTypeToken = parameter.type instanceof NamedTypeNode
             ? parameter.type.name : parameter.type.keyword;
         // The AST's public location is mapped to the original file for LSP

@@ -1,0 +1,14 @@
+! M31: CHAR literal actual parameter to REF INV CHAR(3)
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM31;
+PROBLEM;
+SinkProc: PROC(Arg REF INV CHAR(3));
+    RETURN;
+END;
+ProbeProc: PROC;
+    SinkProc('abc');
+END;
+MODEND;

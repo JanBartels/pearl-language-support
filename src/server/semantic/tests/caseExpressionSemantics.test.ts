@@ -205,7 +205,7 @@ test('overlaps are detected inside one ALT and for overlapping FIXED ranges', ()
         SemanticDiagnosticCode.RedundantCaseSelection, SemanticDiagnosticCode.OverlappingCaseAlternative]);
     const diagnostics = r.semantic.diagnostics.filter(d => (r.codes as readonly SemanticDiagnosticCode[]).includes(d.code));
     assert.deepEqual(diagnostics.map(d => d.severity), [SemanticDiagnosticSeverity.Warning,
-        SemanticDiagnosticSeverity.Warning, SemanticDiagnosticSeverity.Error]);
+        SemanticDiagnosticSeverity.Warning, SemanticDiagnosticSeverity.Warning]);
 });
 
 test('named FIXED constants and arithmetic expressions compare by evaluated values', () => {
@@ -347,6 +347,29 @@ test('competing ALT takes priority even when an earlier range in the same ALT ov
     assert.deepEqual(r.codes, [SemanticDiagnosticCode.RedundantCaseSelection,
         SemanticDiagnosticCode.OverlappingCaseAlternative]);
     const d = r.semantic.diagnostics.find(d => d.code === SemanticDiagnosticCode.OverlappingCaseAlternative)!;
-    assert.equal(d.severity, SemanticDiagnosticSeverity.Error);
+    assert.equal(d.severity, SemanticDiagnosticSeverity.Warning);
     assert.equal(d.relatedLocations?.[0]?.location.span.start, r.source.text.indexOf('1:2'));
+});
+
+
+test('RTOS-UH M23-M28: repeated values and overlapping ranges in FIXED and CHAR CASE remain warnings', () => {
+    const r = analyze(`DCL C CHAR(1);
+        CASE I ALT (10, 10) RETURN; FIN;
+        CASE I ALT (1:5, 3:8) RETURN; FIN;
+        CASE I ALT (10) RETURN; ALT (10) RETURN; FIN;
+        CASE I ALT (1:5) RETURN; ALT (3:8) RETURN; FIN;
+        CASE C ALT ('A':'D', 'C':'F') RETURN; FIN;
+        CASE C ALT ('A':'D') RETURN; ALT ('C':'F') RETURN; FIN;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.codes, [
+        SemanticDiagnosticCode.RedundantCaseSelection,
+        SemanticDiagnosticCode.RedundantCaseSelection,
+        SemanticDiagnosticCode.OverlappingCaseAlternative,
+        SemanticDiagnosticCode.OverlappingCaseAlternative,
+        SemanticDiagnosticCode.RedundantCaseSelection,
+        SemanticDiagnosticCode.OverlappingCaseAlternative
+    ]);
+    const overlaps = r.semantic.diagnostics.filter(d => (r.codes as readonly SemanticDiagnosticCode[]).includes(d.code));
+    assert.equal(overlaps.length, 6);
+    assert.ok(overlaps.every(d => d.severity === SemanticDiagnosticSeverity.Warning && d.relatedLocations?.length === 1));
 });

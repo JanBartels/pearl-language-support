@@ -1,0 +1,14 @@
+! M07: MID with FIXED(31) in all index positions
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM07;
+PROBLEM;
+ProbeProc: PROC;
+    DCL (Txt,Pat,Res) CHAR(20);
+    DCL (Lo,Hi) FIXED(31);
+    DCL Num FIXED(15);
+    Res = MID(Txt, Lo, Hi);
+END;
+MODEND;

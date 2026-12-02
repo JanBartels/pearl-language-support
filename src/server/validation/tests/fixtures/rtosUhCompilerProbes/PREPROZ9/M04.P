@@ -1,0 +1,15 @@
+! M04: Direct INV reference variable to writable REF STRUCT[] IDENT
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM04;
+PROBLEM;
+SinkProc: PROC(Arg REF STRUCT[] IDENT);
+    Arg = NIL;
+END;
+ProbeProc: PROC;
+    DCL Ptr INV REF STRUCT[] INIT(NIL);
+    SinkProc(Ptr);
+END;
+MODEND;

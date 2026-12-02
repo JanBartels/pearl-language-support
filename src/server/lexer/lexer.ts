@@ -85,6 +85,7 @@ export class Lexer {
   private inactiveDirectiveArguments = false;
   private inCompilerIncludeDirective = false;
   private pendingSwitchedComment = false;
+  private enabledSwitchedCommentEnd = -1;
   private readonly skippedConditionalLocations: Location[] = [];
 
   /** Actual skipped compiler text, excluding structural directive frames. */
@@ -259,6 +260,16 @@ export class Lexer {
 
     // External preprocessor or internal compiler directive
     if (ch === 35 /* # */) {
+      if (this.phase === 'compiler' && this.stream.offset < this.enabledSwitchedCommentEnd) {
+        const start = this.stream.mark();
+        // N08/N09: directives cannot be activated by !:Name. Recover
+        // through the physical line, without entering directive modes.
+        while (!this.stream.eof() && this.stream.peek() !== 10 && this.stream.peek() !== 13) {
+          this.stream.next();
+        }
+        this.problems.error(this.location(start), 'Compiler directive in switched-comment payload is not allowed.');
+        return this.nextToken();
+      }
       return this.lexPreprocessorDirective();
     }
 
@@ -308,6 +319,10 @@ export class Lexer {
   enableSwitchedComment(): void {
     if (!this.pendingSwitchedComment) throw new Error('No pending switched comment.');
     this.pendingSwitchedComment = false;
+    const text = this.stream.getSource().text;
+    let end = this.stream.offset;
+    while (end < text.length && text[end] !== '\n' && text[end] !== '\r') end++;
+    this.enabledSwitchedCommentEnd = end;
   }
 
   /** Scan the inactive compiler source without lexing ordinary PEARL.
@@ -318,6 +333,7 @@ export class Lexer {
   nextInactiveToken(): Token {
     if (this.inactiveDirectiveArguments) return this.lexInactiveDirectiveArgument();
     this.pendingSwitchedComment = false;
+    this.enabledSwitchedCommentEnd = -1;
 
     // No external lexical mode may survive an inactive compiler region.
     this.inDefineDirective = false;

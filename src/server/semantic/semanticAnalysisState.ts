@@ -375,6 +375,34 @@ export class SemanticAnalysisState implements
         });
     }
 
+    reportNilIdentificationArgument(
+        source: SourceValue<string>, target: SourceValue<string>, position: number
+    ): void {
+        if (!source.location) return;
+        this.addDiagnostic({
+            code: SemanticDiagnosticCode.NilIdentificationArgument,
+            severity: SemanticDiagnosticSeverity.Warning,
+            location: source.location,
+            message: `Aktualparameter ${position} von '${target.value}': `
+                + 'NIL wird an einen IDENT-Formalparameter übergeben; '
+                + 'ein Zugriff im Prozedurrumpf kann zur Dereferenzierung der Adresse 0 führen.'
+        });
+    }
+
+    reportReferenceVariableProtectionLoss(
+        source: SourceValue<string>, target: SourceValue<string>, position: number
+    ): void {
+        if (!source.location) return;
+        this.addDiagnostic({
+            code: SemanticDiagnosticCode.ReferenceVariableProtectionLoss,
+            severity: SemanticDiagnosticSeverity.Warning,
+            location: source.location,
+            message: `Aktualparameter ${position} von '${target.value}': `
+                + 'Eine INV-geschützte Referenzvariable wird an REF STRUCT[] IDENT übergeben; '
+                + 'der Schutz der Referenzvariablen ist damit nicht gewährleistet.'
+        });
+    }
+
     reportReferenceTargetProtectionLoss(
         source: SourceValue<string>, target: SourceValue<string>, position: number
     ): void {
@@ -386,6 +414,24 @@ export class SemanticAnalysisState implements
             message: `Aktualparameter ${position} von '${target.value}': `
                 + 'REF INV wird an REF STRUCT[] IDENT übergeben; '
                 + 'der Schutz des referenzierten Objekts ist damit nicht gewährleistet.'
+        });
+    }
+
+    reportReferenceComponentProtectionLoss(source: SourceValue<string>): void {
+        this.addDiagnostic({
+            code: SemanticDiagnosticCode.ReferenceComponentProtectionLoss,
+            severity: SemanticDiagnosticSeverity.Warning,
+            location: source.location,
+            message: 'Die Adresse einer INV-geschützten Strukturkomponente wird als veränderbare REF übertragen; der INV-Schutz ist damit nicht gewährleistet.'
+        });
+    }
+
+    reportProtectedReferenceVariableTransfer(source: SourceValue<string>): void {
+        this.addDiagnostic({
+            code: SemanticDiagnosticCode.ProtectedReferenceVariableTransfer,
+            severity: SemanticDiagnosticSeverity.Error,
+            location: source.location,
+            message: 'Eine INV-geschützte Referenzvariable darf in RTOS-UH nicht als veränderbare REF übertragen werden.'
         });
     }
 
@@ -682,8 +728,8 @@ export class SemanticAnalysisState implements
         this.addDiagnostic({
             code: sameAlternative ? SemanticDiagnosticCode.RedundantCaseSelection
                 : SemanticDiagnosticCode.OverlappingCaseAlternative,
-            severity: sameAlternative ? SemanticDiagnosticSeverity.Warning
-                : SemanticDiagnosticSeverity.Error,
+            // RTOS-UH M23-M28 accepts overlaps even between alternatives.
+            severity: SemanticDiagnosticSeverity.Warning,
             location: source.location,
             message,
             relatedLocations: previous.location ? [{
@@ -752,6 +798,16 @@ export class SemanticAnalysisState implements
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
             message: `Die Aktualparameter von '${builtinName}' entsprechen keiner zulässigen Einbaufunktionssignatur.`
+        });
+    }
+
+    reportInvariantReferenceResult(source: SourceValue<string>): void {
+        if (!source.location) return;
+        this.addDiagnostic({
+            code: SemanticDiagnosticCode.InvariantReferenceResult,
+            severity: SemanticDiagnosticSeverity.Error,
+            location: source.location,
+            message: 'REF INV ist als Prozedurrückgabetyp in RTOS-UH nicht zulässig.'
         });
     }
 

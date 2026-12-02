@@ -12,7 +12,7 @@ import { ConstantFixedExpressionParser } from './constantFixedExpressionParser';
 
 export class ConstantFixedFactorParser extends ParserBase {
     override parse(): ConstantFixedFactorNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         const signToken = this.acceptOperator(['+', '-']);
         const sign = signToken
@@ -25,6 +25,7 @@ export class ConstantFixedFactorParser extends ParserBase {
     parseAfterSign(
         sign: SourceValue<string> | undefined
     ): ConstantFixedFactorNode | undefined {
+        this.skipProductionTrivia();
         const operand = this.parseOperand();
 
         if (!operand) {
@@ -82,19 +83,19 @@ export class ConstantFixedFactorParser extends ParserBase {
         const toFixed = this.acceptKeyword('TOFIXED');
 
         if (toFixed) {
-            this.skipTrivia();
+            this.skipProductionTrivia();
 
             const parenthesized = this.acceptLeftParenthesis() !== undefined;
 
             if (parenthesized) {
-                this.skipTrivia();
+                this.skipProductionTrivia();
             }
 
             const character = this.acceptStringLiteral();
 
             if (character) {
                 if (parenthesized) {
-                    this.skipTrivia();
+                    this.skipProductionTrivia();
                     this.expectRightParenthesis(
                         "Expected ')' after TOFIXED operand."
                     );
@@ -111,7 +112,7 @@ export class ConstantFixedFactorParser extends ParserBase {
 
             if (bit) {
                 if (parenthesized) {
-                    this.skipTrivia();
+                    this.skipProductionTrivia();
                     this.expectRightParenthesis(
                         "Expected ')' after TOFIXED operand."
                     );
@@ -163,8 +164,9 @@ export class ConstantFixedFactorParser extends ParserBase {
     ): ConstantFixedFactorOperand {
         let precision: SourceValue<string> | undefined;
 
+        this.skipProductionTrivia();
         if (this.acceptLeftParenthesis()) {
-            this.skipTrivia();
+            this.skipProductionTrivia();
 
             const precisionToken = this.expectIntegerLiteral(
                 "Expected precision after '('."
@@ -206,7 +208,7 @@ export class ConstantFixedFactorParser extends ParserBase {
         sign: SourceValue<string> | undefined,
         operand: ConstantFixedFactorOperand
     ): ConstantFixedFactorNode {
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         let fit: ConstantFixedFit | undefined;
         const fitKeyword = this.acceptKeyword('FIT');

@@ -150,6 +150,98 @@ test('CDL accepts a TYPE alias of REF PROC through REF STRUCT[] IDENT', () => {
         END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors, []);
+    assert.deepEqual(result.warnings, []);
+});
+
+test('M00-M03: generic REF IDENT accepts REF components of INV IDENT structures', () => {
+    const result = analyze(`
+        TYPE CfgType STRUCT[Ptrs(3) REF STRUCT[]];
+        SPC External ENTRY(REF STRUCT[] IDENT) GLOBAL;
+        SinkProc: PROC(Arg REF STRUCT[] IDENT); Arg = NIL; END;
+        Writable: PROC(Cfg CfgType IDENT);
+            External(Cfg.Ptrs(1));
+            SinkProc(Cfg.Ptrs(1));
+        END;
+        Protected: PROC(Cfg INV CfgType IDENT);
+            External(Cfg.Ptrs(1));
+            CALL SinkProc(Cfg.Ptrs(1));
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors, []);
+    assert.deepEqual(result.warnings.map(w => w.code), [
+        SemanticDiagnosticCode.ReferenceVariableProtectionLoss,
+        SemanticDiagnosticCode.ReferenceVariableProtectionLoss
+    ]);
+});
+
+test('M04-M06: generic REF IDENT bypasses pointer INV, but typed and ordinary IDENT do not', () => {
+    const result = analyze(`
+        Generic: PROC(Arg REF STRUCT[] IDENT); Arg = NIL; END;
+        Typed: PROC(Arg REF FIXED IDENT); Arg = NIL; END;
+        Ordinary: PROC(Arg FIXED IDENT); Arg = 2; END;
+        R: PROC;
+            DCL Ptr INV REF STRUCT[] INIT(NIL);
+            DCL TypedPtr INV REF FIXED INIT(NIL);
+            DCL Val INV FIXED INIT(1);
+            Generic(Ptr);
+            Typed(TypedPtr);
+            Ordinary(Val);
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors.map(e => e.code), [
+        SemanticDiagnosticCode.InvalidIdentificationArgument,
+        SemanticDiagnosticCode.InvalidIdentificationArgument
+    ]);
+    assert.deepEqual(result.warnings.map(w => w.code),
+        [SemanticDiagnosticCode.ReferenceVariableProtectionLoss]);
+});
+
+test('generic REF IDENT distinguishes variable INV from target INV through TYPE aliases', () => {
+    const result = analyze(`
+        TYPE GenericRef REF STRUCT[];
+        TYPE ProtectedRef REF INV CHAR(10);
+        SPC Sink ENTRY(GenericRef IDENT) GLOBAL;
+        Inspect: PROC(Arg INV GenericRef IDENT); END;
+        R: PROC;
+            DCL Ptr INV GenericRef INIT(NIL);
+            DCL TextPtr ProtectedRef;
+            DCL Both INV ProtectedRef INIT(NIL);
+            Sink(Ptr);
+            Sink(TextPtr);
+            Sink(Both);
+            Inspect(Ptr);
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors, []);
+    assert.deepEqual(result.warnings.map(w => w.code), [
+        SemanticDiagnosticCode.ReferenceVariableProtectionLoss,
+        SemanticDiagnosticCode.ReferenceTargetProtectionLoss,
+        SemanticDiagnosticCode.ReferenceVariableProtectionLoss,
+        SemanticDiagnosticCode.ReferenceTargetProtectionLoss
+    ]);
+});
+
+test('generic REF IDENT exception never admits NIL, CHAR literals or ordinary objects', () => {
+    const result = analyze(`
+        SPC CDL PROC(CHAR(1) IDENT, REF STRUCT[] IDENT) GLOBAL;
+        TYPE TFunc REF PROC(FLOAT IDENT) RETURNS(BIT);
+        R: PROC;
+            DCL Name CHAR(4);
+            DCL Func INV TFunc INIT(NIL);
+            DCL Val FIXED;
+            CDL(Name.CHAR(1), Func);
+            CDL(Name.CHAR(1), NIL);
+            CDL(Name.CHAR(1), 'abc');
+            CDL(Name.CHAR(1), Val);
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors.map(e => e.code), [
+        SemanticDiagnosticCode.InvalidIdentificationArgument,
+        SemanticDiagnosticCode.InvalidIdentificationArgument,
+        SemanticDiagnosticCode.InvalidIdentificationArgument
+    ]);
+    assert.deepEqual(result.warnings.map(w => w.code),
+        [SemanticDiagnosticCode.ReferenceVariableProtectionLoss]);
 });
 
 test('typed REF by value checks target types and target INV, including aliases', () => {
@@ -286,7 +378,7 @@ test('read-only generic REF formal does not warn about literal mutation', () => 
     assert.deepEqual(result.warnings, []);
 });
 
-test('strict assignment and RETURN literal rules do not change existing REF parameter rules', () => {
+test('M29-M33: REF INV STRUCT[] accepts CHAR literals; writable generic exception remains provisional', () => {
     const result = analyze(`
         Writable: PROC(X REF STRUCT[]); END;
         ReadOnly: PROC(X REF INV STRUCT[]); END;
@@ -308,4 +400,25 @@ test('strict assignment and RETURN literal rules do not change existing REF para
     assert.deepEqual(result.warnings.map(w => w.code), [
         SemanticDiagnosticCode.MutableReferenceToCharacterLiteral
     ]);
+});
+
+// Regression24 reports a successful writable generic REF call, in conflict
+// with M30. Keep that safety diagnostic until a controlled compiler comparison.
+test('literal parameter rules also apply to functions and TYPE aliases', () => {
+    const result = analyze(`
+        TYPE ReadOnly REF INV STRUCT[];
+        TYPE Writable REF STRUCT[];
+        TYPE Typed REF INV CHAR(3);
+        ReadValue: PROC(X ReadOnly) RETURNS(FIXED); RETURN(1); END;
+        WriteValue: PROC(X Writable) RETURNS(FIXED); RETURN(1); END;
+        TypedValue: PROC(X Typed) RETURNS(FIXED); RETURN(1); END;
+        R: PROC;
+            DCL N FIXED;
+            N = ReadValue(('abc'));
+            N = WriteValue('huhu');
+            N = TypedValue('abc');
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors.map(e => e.code), [SemanticDiagnosticCode.InvalidCallArgumentType]);
+    assert.deepEqual(result.warnings.map(w => w.code), [SemanticDiagnosticCode.MutableReferenceToCharacterLiteral]);
 });

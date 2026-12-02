@@ -70,6 +70,10 @@ export interface SemanticTypeResolverContext {
 
     markForwardReference( symbol: TypeSymbol, source: SourceValue<string> ): void;
 
+    resolveUnderlyingType(type: SemanticType): SemanticType | undefined;
+
+    reportInvariantReferenceResult(source: SourceValue<string>): void;
+
     reportUnknownType( name: SourceValue<string> ): void;
 
     reportExpectedType( name: SourceValue<string>, symbol: SemanticSymbol ): void;
@@ -137,26 +141,51 @@ export class SemanticTypeResolver {
         }
     }
 
+    /** RTOS-UH K12-K19: REF INV is not a valid procedure result type.
+     * Resolve the declared type (and its bindings) first, then validate the
+     * result position. An invalid result stays unknown for body/call checks. */
+    resolveProcedureResultType(
+        node: ProblemDataTypeNode,
+        environment: Environment
+    ): SemanticType | undefined {
+        const type = this.resolve(node, environment);
+        const underlying = type && this.context.resolveUnderlyingType(type);
+        if ((underlying?.kind === SemanticTypeKind.Reference
+            || underlying?.kind === SemanticTypeKind.VoidReference)
+            && underlying.targetInvariant) {
+            // A protected reference result is either written directly or
+            // introduced through a named type. Point at the actual use site.
+            if (node.kind === AstKind.RefType) {
+                const ref = node as RefTypeNode;
+                this.context.reportInvariantReferenceResult(ref.targetInv ?? ref.keyword);
+            } else if (node.kind === AstKind.NamedType) {
+                this.context.reportInvariantReferenceResult((node as NamedTypeNode).name);
+            }
+            return undefined;
+        }
+        return type;
+    }
+
     resolveProcedureSignature(
         node: ProcedureSignatureNode,
         environment: Environment
     ): ProcedureType {
         return {
             kind: SemanticTypeKind.Procedure,
-            parameters: node.parameters.map(parameter => {
+            parameters: node.parameters.flatMap(parameter => {
                 let type = this.resolveProcedureParameterType(parameter.type, environment);
                 if (type && parameter.dimensions) {
                     type = { kind: SemanticTypeKind.VirtualArray,
                         elementType: type, rank: parameter.dimensions.rank };
                 }
-                return {
+                return Array.from({ length: parameter.parameterCount }, () => ({
                     type,
                     byIdentification: parameter.ident !== undefined,
                     assignmentProtected: parameter.invKeyword !== undefined
-                };
+                }));
             }),
             hasResult: node.returnsKeyword !== undefined,
-            resultType: node.resultType ? this.resolve(node.resultType, environment) : undefined,
+            resultType: node.resultType ? this.resolveProcedureResultType(node.resultType, environment) : undefined,
             callingConvention: node.keyword.value.endsWith('_C') ? 'C' : 'PEARL' 
         };
     }

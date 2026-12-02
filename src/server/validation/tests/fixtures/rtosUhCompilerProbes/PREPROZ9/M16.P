@@ -1,0 +1,14 @@
+! M16: NIL to ordinary FIXED IDENT (negative control)
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM16;
+PROBLEM;
+SinkProc: PROC(Arg FIXED IDENT);
+    RETURN;
+END;
+ProbeProc: PROC;
+    SinkProc(NIL);
+END;
+MODEND;

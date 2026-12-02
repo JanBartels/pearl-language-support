@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Jan Bartels
 
 import { ProblemCollection } from '../core/problemCollection';
-import { Lexer } from '../lexer/lexer';
 import { LexerTokenStream } from '../lexer/lexerTokenStream';
 import { Parser } from '../parser/parser';
 import { ConditionalStack } from '../preproc/conditionalStack';
@@ -28,12 +27,11 @@ import { collectBlockComments } from './analysis';
 /** Complete the external phase exactly once per run, before compiler input exists. */
 export function preprocessCompilerInput(fileSource: FileSource, settings: PearlSettings,
     resolver: IncludeSourceResolver, problems: ProblemCollection, logger: Logger) {
-    const tokens = new Lexer(fileSource, problems, logger).tokenize();
     const context = new PreprocessorContext(resolver, createPredefinedMacroTable(settings),
         new ConditionalStack(), new PreprocessorConditionalBlockStack());
     const preprocessorConditionalBlocks = new PreprocessorConditionalBlockCollection();
-    const expanded = Preprocessor.createExpanded(tokens, fileSource, context, problems,
-        [], preprocessorConditionalBlocks, logger);
+    const { tokens, expanded } = Preprocessor.createExpandedFromSource(fileSource, context, problems,
+        preprocessorConditionalBlocks, logger);
     return { tokens, context, expanded, preprocessorConditionalBlocks };
 }
 

@@ -30,14 +30,14 @@ export class LabeledStatementParser extends ParserBase {
         this.context.semanticEvents?.reserveLabels([label]);
         this.skipTrivia();
 
-        // A label may stand immediately before a CASE alternative or END.
-        // The enclosing CASE or body parser owns the delimiter.
+        // RTOS-UH probes M18-M22: labels may precede END, FIN and ELSE
+        // as well as ALT/OUT. The enclosing parser owns the delimiter.
         // Retain the label but do not consume that delimiter.
-        if (this.isKeyword(['ALT', 'OUT', 'END'])) {
+        if (this.isKeyword(['ALT', 'OUT', 'END', 'FIN', 'ELSE'])) {
             return new LabeledStatementNode([label], [separator], undefined);
         }
 
-        if (this.eof() || this.isKeyword(['MODEND', 'FIN', 'ELSE'])) {
+        if (this.eof() || this.isKeyword('MODEND')) {
             this.problems.error(this.location(), 'Expected statement after label.');
             return new LabeledStatementNode([label], [separator], undefined);
         }

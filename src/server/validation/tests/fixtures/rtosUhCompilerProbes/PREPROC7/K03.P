@@ -1,0 +1,12 @@
+! K03: Generic writable reference to a character literal
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK03;
+PROBLEM;
+ProbeProc: PROC;
+    DCL TargetPtr REF STRUCT[];
+    TargetPtr = 'abc';
+END;
+MODEND;

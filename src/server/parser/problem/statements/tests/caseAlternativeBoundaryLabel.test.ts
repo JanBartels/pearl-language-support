@@ -8,6 +8,7 @@ import type { AstNode } from '../../../../ast/astNode';
 import { BlockNode } from '../../../../ast/problem/statements/blockNode';
 import { RepetitionNode } from '../../../../ast/problem/statements/repetitionNode';
 import { ProcedureDeclarationNode } from '../../../../ast/problem/declarations/procedureDeclarationNode';
+import { IfStatementNode } from '../../../../ast/problem/statements/ifStatementNode';
 import { CaseStatementNode } from '../../../../ast/problem/statements/caseStatementNode';
 import { LabeledStatementNode } from '../../../../ast/problem/statements/labeledStatementNode';
 import { ProblemCollection } from '../../../../core/problemCollection';
@@ -180,13 +181,47 @@ test('a label immediately before procedure END is retained and resolves as a jum
     checkEndLabel(r, proc, ['ProcDone']);
 });
 
-test('labels before FIN, ELSE and MODEND still require a statement', () => {
-    for (const body of [
-        'IF FixedVar > 0 THEN Mark: FIN;',
-        'IF FixedVar > 0 THEN Mark: ELSE RETURN; FIN;',
-        'Mark: MODEND;'
-    ]) {
-        const r = analyze(body);
-        assert.ok(r.problems.includes('Expected statement after label.'), body);
+test('RTOS-UH M20/M21: labels before IF FIN and ELSE are valid jump targets', () => {
+    const r = analyze(`IF FixedVar > 0 THEN
+        GOTO ThenDone;
+        ThenDone: ELSE
+        GOTO ElseDone;
+        ElseDone: FIN;
+        FixedVar = 1;`);
+    assert.deepEqual(r.problems, []);
+    const node = descendants(r.ast).find((n): n is IfStatementNode => n instanceof IfStatementNode);
+    assert.ok(node);
+    assert.equal(node.elseKeyword?.value, 'ELSE');
+    assert.equal(node.finKeyword?.value, 'FIN');
+    for (const [body, name] of [[node.thenBody, 'ThenDone'], [node.elseBody, 'ElseDone']] as const) {
+        const last = body.at(-1);
+        assert.ok(last instanceof LabeledStatementNode);
+        assert.equal(last.statement, undefined);
+        assert.equal(last.labels[0]?.value, name);
+        const jump = r.resolutions.all.find(ref => ref.reference.kind === SymbolReferenceKind.JumpTarget
+            && ref.reference.identifier.value === name);
+        assert.equal(jump?.kind, 'bound');
+        if (jump?.kind === 'bound') assert.equal(jump.declaration, last.labels[0]);
     }
+    assert.deepEqual(r.semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
+});
+
+test('RTOS-UH M22: label before CASE FIN does not consume FIN', () => {
+    const r = analyze(`CASE FixedVar ALT GOTO CaseDone; CaseDone: FIN; FixedVar = 1;`);
+    assert.deepEqual(r.problems, []);
+    const node = r.cases[0];
+    assert.equal(node?.finKeyword?.value, 'FIN');
+    const last = node?.alternatives[0]?.body.at(-1);
+    assert.ok(last instanceof LabeledStatementNode);
+    assert.equal(last.statement, undefined);
+    const jump = r.resolutions.all.find(ref => ref.reference.kind === SymbolReferenceKind.JumpTarget
+        && ref.reference.identifier.value === 'CaseDone');
+    assert.equal(jump?.kind, 'bound');
+    if (jump?.kind === 'bound') assert.equal(jump.declaration, last.labels[0]);
+    assert.deepEqual(r.semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
+});
+
+test('label before MODEND still requires a statement', () => {
+    const r = analyze('Mark: MODEND;');
+    assert.ok(r.problems.includes('Expected statement after label.'));
 });

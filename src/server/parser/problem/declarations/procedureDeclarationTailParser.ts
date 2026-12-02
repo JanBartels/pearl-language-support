@@ -17,7 +17,7 @@ export class ProcedureDeclarationTailParser extends TailParser {
         if (!proc) throw new Error('ProcedureDeclarationTailParser requires PROC.');
 
         // RTOS-UH 3.3: optional XHELP text directly after PROC, as PROC{'text'}.
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const xhelpOpen = this.acceptOperator('{');
         let xhelpText: SourceValue<string> | undefined;
         if (xhelpOpen) {
@@ -33,12 +33,12 @@ export class ProcedureDeclarationTailParser extends TailParser {
 
         // Preserve punctuation from the grammar so the lexer-level +G option can
         // be associated with the precise position immediately after PROC.
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const parameterListOpen = this.isOperator('(')
             ? this.tokenValue(this.current())
             : undefined;
         const parameters = new FormalParameterListParser(this.context).parseList();
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const returns = this.acceptKeyword('RETURNS');
         let resultType: ProblemDataTypeNode | undefined;
         if (returns) {
@@ -54,7 +54,7 @@ export class ProcedureDeclarationTailParser extends TailParser {
         }
 
         const global = new GlobalAttributeParser(this.context).parse();
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const headerSemicolon = this.isOperator(';')
             ? this.tokenValue(this.current())
             : undefined;

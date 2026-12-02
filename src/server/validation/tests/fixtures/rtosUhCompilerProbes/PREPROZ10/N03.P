@@ -1,0 +1,25 @@
+! N03: Input markers plus/minus and whitespace
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPN03;
+PROBLEM;
+#DEFINE On = 1;
+!+On DCL R1 INV FIXED INIT(1);
+!-On DCL R2 INV FIXED INIT(1);
+!: On DCL R3 INV FIXED INIT(1);
+! :On DCL R4 INV FIXED INIT(1);
+#IFDEF R1;
+#DEFINE PlusActive = 1;
+#FIN;
+#IFDEF R2;
+#DEFINE MinusActive = 1;
+#FIN;
+#IFDEF R3;
+#DEFINE SpaceActive = 1;
+#FIN;
+#IFDEF R4;
+#DEFINE OtherSpaceActive = 1;
+#FIN;
+MODEND;

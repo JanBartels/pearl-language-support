@@ -1,0 +1,12 @@
+! L08: Writable generic REF to INV value parameter (not IDENT)
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL08;
+PROBLEM;
+ProbeProc: PROC(TextObj INV CHAR(10));
+    DCL TargetPtr REF STRUCT[];
+    TargetPtr = TextObj;
+END;
+MODEND;

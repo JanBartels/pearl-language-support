@@ -1,0 +1,14 @@
+! M20: Label before IF FIN
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM20;
+PROBLEM;
+ProbeProc: PROC;
+    DCL Val FIXED;
+    IF Val > 0 THEN
+        GOTO Done;
+    Done: FIN;
+END;
+MODEND;

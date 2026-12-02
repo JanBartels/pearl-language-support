@@ -166,10 +166,11 @@ export function resolveModuleHeaderControls(
 
         for (const setting of pending) {
             if (setting.kind === AstKind.CompilerMode) {
-                const mode = (setting as CompilerModeNode).mode;
-                modes.push(mode);
-                if (!isKnownCompilerMode(mode.value)) {
-                    report(mode, Code.UnknownCompilerMode, `Unbekannter Compiler-MODE '${mode.value}'.`);
+                for (const mode of (setting as CompilerModeNode).modes) {
+                    modes.push(mode);
+                    if (!isKnownCompilerMode(mode.value)) {
+                        report(mode, Code.UnknownCompilerMode, `Unbekannter Compiler-MODE '${mode.value}'.`);
+                    }
                 }
                 continue;
             }
@@ -259,12 +260,11 @@ export function resolveModuleControls(
         const { configuration, diagnostics: headerDiagnostics } = early ?? resolveModuleHeaderControls(module.keyword, pending);
         diagnostics.push(...headerDiagnostics);
         configurations.set(module, configuration);
+        // MODEND DEBUG is also accepted without MODE=DEBUG (verified listing).
+        // Do not infer the effective header mode from the module terminator.
         if (configuration.debugInformation && !module.debugKeyword) {
             report(module.modendKeyword, Code.MissingModendDebug,
                 'MODE=DEBUG erfordert den Modulabschluss MODEND DEBUG;.');
-        } else if (!configuration.debugInformation && module.debugKeyword) {
-            report(module.debugKeyword, Code.UnexpectedModendDebug,
-                'MODEND DEBUG; erfordert MODE=DEBUG; vor MODULE.');
         }
     }
 

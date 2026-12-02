@@ -12,7 +12,7 @@ import { classifyObjectExpression, classifyObjectExpressionInfo, expressionSourc
 import type { BuiltinSignature } from './builtins/builtinSignature';
 import type { ProcedureType, ReferenceType, VoidReferenceType, SemanticType } from './semanticType';
 import { SemanticTypeKind } from './semanticType';
-import { characterTruncationForValueTransfer, isIdentificationTypeCompatible, isNilAssignableTo, isReferenceTransferCompatible, isTypeAssignable, isValueTransferCompatible, resolveReferenceTransferType, semanticTypeEquals } from './semanticTypeComparison';
+import { characterTruncationForValueTransfer, isIdentificationTypeCompatible, isNilAssignableTo, isReferenceTransferCompatible, isTypeAssignable, isValueTransferCompatible, resolveReferenceTransferType, resolveIdentificationFieldType, semanticTypeEquals } from './semanticTypeComparison';
 
 export type CharacterTransferDiagnosticContext =
     | { readonly kind: 'assignment' | 'return' }
@@ -28,6 +28,10 @@ export interface ProcedureActualParameterValidationContext {
     ): void;
     reportInvalidIdentificationArgument(source: SourceValue<string>, target: SourceValue<string>,
         position: number, formalName?: string, reason?: 'protected'): void;
+    reportNilIdentificationArgument(
+        source: SourceValue<string>, target: SourceValue<string>, position: number): void;
+    reportReferenceVariableProtectionLoss(
+        source: SourceValue<string>, target: SourceValue<string>, position: number): void;
     reportReferenceTargetProtectionLoss(
         source: SourceValue<string>, target: SourceValue<string>, position: number): void;
     reportMutableReferenceToCharacterLiteral(
@@ -37,10 +41,11 @@ export interface ProcedureActualParameterValidationContext {
 }
 
 /** Identical argument rules for expression calls and CALL statements.
- * IDENT requires an object of the exact type (except UH-PEARL NIL for
- * DATION IDENT); REF IDENT additionally
- * requires an actual reference variable. The writable VOID REF formal
- * (REF STRUCT[] IDENT) accepts compatible typed reference variables. REF by value accepts a compatible
+ * IDENT normally requires an object of the exact type. UH-PEARL accepts
+ * NIL for non-REF IDENT (with a safety warning except for DATION). REF IDENT
+ * requires an actual reference variable. Writable REF STRUCT[] IDENT also
+ * accepts INV pointer variables and REF INV targets, with safety warnings.
+ * REF by value accepts a compatible
  * reference or the address of a suitable object (RTOS-UH 5.6.2.6).
  * Non-IDENT scalars and structures are checked as value transfers, including
  * automatic dereferencing of typed REF actuals in non-REF contexts.
@@ -61,11 +66,16 @@ export function validateProcedureActualParameters(
             continue;
         }
         const expected = resolveReferenceTransferType(formal.type, type => context.resolveUnderlyingType(type));
-        // UH-PEARL accepts NIL as an absent DATION IDENT argument (confirmed
-        // by the HTTP server listing). This is a parameter-specific exception,
-        // not an object, reference variable or DATION value type for NIL.
-        if (formal.byIdentification && expected?.kind === SemanticTypeKind.Dation
-            && isNilExpression(expression)) continue;
+        const source = expressionSource(expression) ?? target;
+        // M12-M16: NIL can denote an absent non-REF IDENT actual. It is not
+        // an addressable object or a reference variable. M17 rejects REF IDENT.
+        if (formal.byIdentification && expected && !isReferenceType(expected)
+            && isNilExpression(expression)) {
+            if (expected.kind !== SemanticTypeKind.Dation) {
+                context.reportNilIdentificationArgument(source, target, index + 1);
+            }
+            continue;
+        }
         // Other literals or computed values cannot satisfy IDENT even if they
         // have no standalone type (NIL). Avoid duplicating type errors for names
         // that have not yet been resolved.
@@ -80,9 +90,8 @@ export function validateProcedureActualParameters(
             valid = false;
             continue;
         }
-        const source = expressionSource(expression) ?? target;
         // NIL has no SemanticType. It is a reference value per value, but
-        // cannot identify a reference variable (or an ordinary object).
+        // cannot identify a reference variable.
         if (isNilExpression(expression)) {
             if (isNilAssignableTo(expected) && !formal.byIdentification) continue;
             if (!formal.byIdentification) {
@@ -108,9 +117,13 @@ export function validateProcedureActualParameters(
             valid = false;
             continue;
         }
+        // The generic writable REF IDENT exception concerns an actual pointer
+        // variable, not an ordinary object or a REF-producing expression.
+        const genericWritableIdentification = formal.byIdentification
+            && expected.kind === SemanticTypeKind.VoidReference && !expected.targetInvariant;
+        const object = classifyObjectExpressionInfo(expression, environment,
+            type => context.resolveUnderlyingType(type));
         if (formal.byIdentification && !formal.assignmentProtected) {
-            const object = classifyObjectExpressionInfo(expression, environment,
-                type => context.resolveUnderlyingType(type));
             // A non-REF IDENT formal identifies the *target* of a REF actual.
             // INV REF only protects the pointer variable; REF INV protects the
             // identified object. For a REF IDENT formal, on the other hand, the
@@ -118,7 +131,8 @@ export function validateProcedureActualParameters(
             const protectedObject = !isReferenceType(expected)
                 && received.kind === SemanticTypeKind.Reference
                 ? received.targetInvariant : object.assignmentProtected;
-            if (object.category === 'object' && protectedObject === true) {
+            if (object.category === 'object' && protectedObject === true
+                && !(genericWritableIdentification && isReferenceType(received))) {
                 context.reportInvalidIdentificationArgument(source, target, index + 1,
                     undefined, 'protected');
                 valid = false;
@@ -126,8 +140,6 @@ export function validateProcedureActualParameters(
             }
         }
         if (isReferenceType(expected)) {
-            const object = classifyObjectExpressionInfo(expression, environment,
-                type => context.resolveUnderlyingType(type));
             if (formal.byIdentification) {
                 // REF IDENT passes the pointer variable, not just an address.
                 if (object.category === 'unknown') continue;
@@ -140,8 +152,7 @@ export function validateProcedureActualParameters(
                     // guarantee: report a warning, not a speculative error.
                     // Typed REF IDENT formals stay exact, except that a REF to a
                     // virtual array accepts matching concrete-array references.
-                    const genericWritable = expected.kind === SemanticTypeKind.VoidReference
-                        && !expected.targetInvariant;
+                    const genericWritable = genericWritableIdentification;
                     const losesProtection = genericWritable && received.targetInvariant;
                     const virtualReferenceFormal = expected.kind === SemanticTypeKind.Reference
                         && expected.target.kind === SemanticTypeKind.VirtualArray
@@ -155,8 +166,16 @@ export function validateProcedureActualParameters(
                         context.reportInvalidFunctionArgumentType(source, target, index + 1,
                             formal.type, contextualActual);
                         valid = false;
-                    } else if (losesProtection) {
-                        context.reportReferenceTargetProtectionLoss(source, target, index + 1);
+                    } else {
+                        // M01/M03/M04: generic REF IDENT may expose the pointer
+                        // itself to writes, independently of REF INV on its target.
+                        if (genericWritable && !formal.assignmentProtected
+                            && object.assignmentProtected === true) {
+                            context.reportReferenceVariableProtectionLoss(source, target, index + 1);
+                        }
+                        if (losesProtection) {
+                            context.reportReferenceTargetProtectionLoss(source, target, index + 1);
+                        }
                     }
                 }
             } else {
@@ -166,9 +185,10 @@ export function validateProcedureActualParameters(
                 if (expected.kind === SemanticTypeKind.VoidReference
                     && received.kind === SemanticTypeKind.Character
                     && isCharacterLiteralExpression(expression)) {
-                    // The UH compiler allows an address of CHARACTER literal
-                    // storage in generic REF by-value parameters. A writable
-                    // formal can nevertheless let the callee modify that storage.
+                    // M29 confirms the read-only generic exception. M30 rejects
+                    // a writable generic REF, but Regression24 documents an
+                    // accepted writable REF call. Until the conflicting compiler
+                    // observations are resolved, retain the safety warning.
                     if (!expected.targetInvariant) {
                         context.reportMutableReferenceToCharacterLiteral(source, target, index + 1);
                     }
@@ -194,7 +214,13 @@ export function validateProcedureActualParameters(
             // exact IDENT compatibility.
             const identifiedType = received.kind === SemanticTypeKind.Reference
                 ? received.target : received;
-            if (!isIdentificationTypeCompatible(expected, identifiedType)) {
+            const formalField = expected.kind === SemanticTypeKind.VirtualArray;
+            const normalizeField = (type: SemanticType) => resolveIdentificationFieldType(
+                type, candidate => context.resolveUnderlyingType(candidate));
+            const formalType = formalField ? normalizeField(expected) : expected;
+            const actualType = formalField ? normalizeField(identifiedType) : identifiedType;
+            if (!formalType || !actualType) { valid = false; continue; }
+            if (!isIdentificationTypeCompatible(formalType, actualType)) {
                 context.reportInvalidFunctionArgumentType(source, target, index + 1,
                     formal.type, contextualActual);
                 valid = false;

@@ -14,7 +14,7 @@ export class ConstantFixedExpressionTailParser extends TailParser {
         const tails: ConstantFixedExpressionTail[] = [];
 
         while (true) {
-            this.skipTrivia();
+            this.skipProductionTrivia();
 
             const operator = this.acceptOperator(['+', '-']);
 

@@ -12,7 +12,7 @@ import { mapToOriginalLocation } from '../core/sourceOffset';
 import { AstNode } from '../ast/astNode';
 
 import { ParserContext } from './parserContext';
-import type { CompilerDirectiveSyntax } from './parserCompilerDirectives';
+import type { CompilerDirectiveSyntax, SwitchedCommentPosition } from './parserCompilerDirectives';
 import { ProblemCollection } from '../core/problemCollection';
 
 export abstract class ParserBase {
@@ -130,6 +130,33 @@ export abstract class ParserBase {
 
             break;
         }
+    }
+
+    /** Only call inside a production whose preceding tokens have been consumed.
+     * List parsers and post-semicolon trivia must retain the ordinary barrier
+     * until the enclosing semantic event has committed the declaration/scope.
+     * Structural directives never become trivia.
+     */
+    protected skipProductionTrivia(): void {
+        this.skipTrivia();
+        while (this.processSwitchedComment('production')) this.skipTrivia();
+    }
+
+    protected processSwitchedComment(position: SwitchedCommentPosition): boolean {
+        if (this.tokenKind() !== TokenKind.SwitchedCommentPrefix) return false;
+        const prefix = this.tokenValue(this.current());
+        const lexical = prefix.lexicalLocation!;
+        const identifierLocation = { source: lexical.source,
+            span: { start: lexical.span.start + 2, end: lexical.span.end } };
+        const identifier = new SourceValue(prefix.value.slice(2), mapToOriginalLocation(identifierLocation), identifierLocation);
+        let end = lexical.span.end;
+        const text = lexical.source.text;
+        while (end < text.length && text[end] !== '\n' && text[end] !== '\r') end++;
+        const payload = { source: lexical.source, span: { start: lexical.span.end, end } };
+        const enabled = this.context.compilerDirectives?.processSwitchedComment?.({ prefix, identifier, payload }, position);
+        if (enabled) this.context.stream.enableSwitchedComment?.();
+        this.next();
+        return true;
     }
 
     protected isReservedWord(token?: Token): boolean {

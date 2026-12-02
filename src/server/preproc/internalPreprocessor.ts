@@ -3,7 +3,7 @@
 
 import type { ProblemCollection } from '../core/problemCollection';
 import { TokenKind } from '../lexer/token';
-import type { CompilerDirectivePosition, CompilerDirectiveSyntax, ParserCompilerDirectives, SwitchedCommentSyntax } from '../parser/parserCompilerDirectives';
+import type { CompilerDirectivePosition, CompilerDirectiveSyntax, ParserCompilerDirectives, SwitchedCommentPosition, SwitchedCommentSyntax } from '../parser/parserCompilerDirectives';
 import type { DefineDeclarationNode } from '../ast/preproc/defineDeclarationNode';
 import type { CompilerIncludeSyntax } from '../parser/preproc/compilerIncludeParser';
 import { CompilerConditionParser } from '../parser/preproc/compilerConditionParser';
@@ -46,7 +46,7 @@ export class InternalPreprocessor implements ParserCompilerDirectives {
     /** Closed blocks in closing order, including EOF recovery. */
     get blocks(): readonly CompilerConditionalBlock[] { return this.completed; }
 
-    processSwitchedComment(syntax: SwitchedCommentSyntax, position: CompilerDirectivePosition): boolean {
+    processSwitchedComment(syntax: SwitchedCommentSyntax, position: SwitchedCommentPosition): boolean {
         if (!this.isActive()) return false;
         const result = this.switchEvaluator.evaluate(syntax);
         this.completedSwitches.push({ syntax, position, result });

@@ -16,6 +16,9 @@ export type CompilerDirectivePosition =
     | 'body'
     | 'statement-list';
 
+/** Switches may also occur inside a production, unlike structural directives. */
+export type SwitchedCommentPosition = CompilerDirectivePosition | 'production';
+
 /** Bounded syntax of one directive; argument tokens retain their lexical
  * locations. The terminator is the actual token, never a manufactured EOF.
  * Semicolon/newline belong to this frame and have been consumed. A subsequent
@@ -44,8 +47,8 @@ export interface SwitchedCommentSyntax {
  * in the AST; malformed DEFINE frames have no definition.
  */
 export interface ParserCompilerDirectives {
-    /** Resolve at the same committed grammar boundaries as other compiler controls. */
-    processSwitchedComment?(syntax: SwitchedCommentSyntax, position: CompilerDirectivePosition): boolean;
+    /** Resolve only at committed parser positions, including production continuations. */
+    processSwitchedComment?(syntax: SwitchedCommentSyntax, position: SwitchedCommentPosition): boolean;
     processDirective(
         directive: CompilerDirectiveSyntax,
         position: CompilerDirectivePosition,

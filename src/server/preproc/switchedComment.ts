@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
-import type { CompilerDirectivePosition, SwitchedCommentSyntax } from '../parser/parserCompilerDirectives';
+import type { SwitchedCommentPosition, SwitchedCommentSyntax } from '../parser/parserCompilerDirectives';
 
 export type SwitchedCommentResult =
     | { readonly kind: 'evaluated'; readonly active: boolean }
@@ -9,6 +9,6 @@ export type SwitchedCommentResult =
 
 export interface SwitchedComment {
     readonly syntax: SwitchedCommentSyntax;
-    readonly position: CompilerDirectivePosition;
+    readonly position: SwitchedCommentPosition;
     readonly result: SwitchedCommentResult;
 }

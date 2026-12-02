@@ -1,0 +1,14 @@
+! J03: deliberately unterminated literal in inactive branch
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPJ03;
+PROBLEM;
+#IF 0;
+DCL Dead CHAR(3) INIT('abc);
+#ELSE;
+DCL Kept INV FIXED INIT(7);
+#FIN;
+DCL Result INV FIXED INIT(Kept);
+MODEND;

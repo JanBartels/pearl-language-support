@@ -38,7 +38,7 @@ export class ProcedureSignatureNode extends AstNode {
         return [...this.parameters, ...(this.resultType ? [this.resultType] : [])];
     }
     override dumpLabel(): string {
-        return `ProcedureSignature(${this.keyword.value}, ${this.parameters.length} parameters${
+        return `ProcedureSignature(${this.keyword.value}, ${this.parameters.reduce((count, parameter) => count + parameter.parameterCount, 0)} parameters${
             this.returnsKeyword ? ', RETURNS' : ''})`;
     }
 }

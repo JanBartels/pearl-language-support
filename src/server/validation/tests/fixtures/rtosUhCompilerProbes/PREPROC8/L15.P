@@ -1,0 +1,12 @@
+! L15: Writable typed REF from typed REF INV value
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL15;
+PROBLEM;
+ProbeProc: PROC(SourcePtr REF INV CHAR(10));
+    DCL TargetPtr REF CHAR(10);
+    TargetPtr = SourcePtr;
+END;
+MODEND;

@@ -12,7 +12,7 @@ export class InitializationAttributeParser extends ParserBase {
 
     override parse(): InitializationAttributeNode | undefined {
 
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         const keyword =
             this.acceptKeyword([
@@ -26,6 +26,7 @@ export class InitializationAttributeParser extends ParserBase {
 
         const elements: InitElementNode[] = [];
 
+        this.skipProductionTrivia();
         if (!this.expectLeftParenthesis(
             "Expected '(' after initialization attribute."
         )) {
@@ -68,6 +69,7 @@ export class InitializationAttributeParser extends ParserBase {
         }
 
         elements.push(first);
+        this.skipProductionTrivia();
 
         while (this.acceptComma()) {
 
@@ -99,6 +101,7 @@ export class InitializationAttributeParser extends ParserBase {
             }
 
             elements.push(element);
+            this.skipProductionTrivia();
         }
 
         this.expectRightParenthesis(

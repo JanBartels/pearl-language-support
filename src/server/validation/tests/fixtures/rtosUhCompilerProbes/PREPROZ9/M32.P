@@ -1,0 +1,14 @@
+! M32: CHAR literal actual parameter to REF CHAR(3)
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM32;
+PROBLEM;
+SinkProc: PROC(Arg REF CHAR(3));
+    RETURN;
+END;
+ProbeProc: PROC;
+    SinkProc('abc');
+END;
+MODEND;

@@ -1,0 +1,21 @@
+! I01: Does the active family constant work as a FIXED(15) CASE selector?
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+MODULE PPI01;
+PROBLEM;
+Test: PROC;
+#IFDEF P_PPC;
+    CASE P_PPC
+        ALT RETURN;
+        OUT RETURN;
+    FIN;
+#FIN;
+#IFDEF P_68K;
+    CASE P_68K
+        ALT RETURN;
+        OUT RETURN;
+    FIN;
+#FIN;
+    RETURN;
+END;
+MODEND;

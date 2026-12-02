@@ -25,7 +25,7 @@ export class IdentifierStatementTailParser extends ParserBase {
     }
 
     parseAfterIdentifier(identifier: Token): AstNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         if (this.isOperator(':')) {
             return new LabeledStatementParser(this.context).parseAfterIdentifier(identifier);

@@ -88,7 +88,7 @@ import {
     isAssignmentValueCompatible,
     characterTruncationForValueTransfer,
     isNilAssignableTo,
-    isReferenceTransferCompatible,
+    checkReferenceTransfer,
     resolveReferenceTransferType
 } from './semanticTypeComparison';
 import { acceptsBuiltinArity, builtinExpectedArity } from './builtins/builtinSignature';
@@ -669,7 +669,7 @@ export class SemanticAnalyzer {
         // Parameter and result types resolve in the enclosing scope, before the
         // parameter names become visible in the procedure environment.
         const resultType = node.resultType
-            ? state.typeResolver.resolve(node.resultType, environment)
+            ? state.typeResolver.resolveProcedureResultType(node.resultType, environment)
             : undefined;
         const parameterTypes = this.resolveFormalParameterTypes(node.parameters, environment, state);
         const signature: ProcedureType = {
@@ -954,7 +954,12 @@ export class SemanticAnalyzer {
             || target.kind === SemanticTypeKind.VoidReference) {
             const actualObject = classifyReferenceTransferSourceInfo(node.expression, environment,
                 type => state.resolveUnderlyingType(type));
-            if (isReferenceTransferCompatible(target, actual, actualObject) === false) {
+            const transfer = checkReferenceTransfer(target, actual, actualObject);
+            if (transfer === 'structure-protection-loss') {
+                state.reportReferenceComponentProtectionLoss(rightSource);
+            } else if (transfer === 'protected-reference-variable') {
+                state.reportProtectedReferenceVariableTransfer(rightSource);
+            } else if (transfer === 'incompatible') {
                 state.reportInvalidAssignmentValueType(rightSource, targetType, actualType);
             }
             return;
@@ -1013,8 +1018,14 @@ export class SemanticAnalyzer {
             // exception is intentionally not used for a return.
             const object = classifyReferenceTransferSourceInfo(node.expression, environment,
                 type => state.resolveUnderlyingType(type));
-            if (isReferenceTransferCompatible(target, source, object) === false) {
-                state.reportInvalidReturnType(expressionSource(node.expression) ?? node.keyword);
+            const transfer = checkReferenceTransfer(target, source, object);
+            const anchor = expressionSource(node.expression) ?? node.keyword;
+            if (transfer === 'structure-protection-loss') {
+                state.reportReferenceComponentProtectionLoss(anchor);
+            } else if (transfer === 'protected-reference-variable') {
+                state.reportProtectedReferenceVariableTransfer(anchor);
+            } else if (transfer === 'incompatible') {
+                state.reportInvalidReturnType(anchor);
             }
             return;
         }

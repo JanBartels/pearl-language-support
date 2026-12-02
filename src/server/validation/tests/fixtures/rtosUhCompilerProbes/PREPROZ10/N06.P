@@ -1,0 +1,14 @@
+! N06: Formal parameter list continuation
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPN06;
+PROBLEM;
+#DEFINE On = 1;
+ProbeProc: PROC(A FIXED
+!:On , B FIXED
+);
+    RETURN;
+END;
+MODEND;

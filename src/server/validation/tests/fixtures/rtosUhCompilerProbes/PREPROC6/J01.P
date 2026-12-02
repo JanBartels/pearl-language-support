@@ -1,0 +1,16 @@
+! J01: structural directive-looking line inside a closed inactive comment
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPJ01;
+PROBLEM;
+#IF 0;
+/* A closed block comment containing a directive-looking line
+#FIN;
+*/
+#ELSE;
+DCL Kept INV FIXED INIT(7);
+#FIN;
+DCL Result INV FIXED INIT(Kept);
+MODEND;

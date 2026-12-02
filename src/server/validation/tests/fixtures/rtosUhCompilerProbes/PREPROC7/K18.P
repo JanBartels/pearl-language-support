@@ -1,0 +1,11 @@
+! K18: Generic read-only REF return of a concatenation expression
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK18;
+PROBLEM;
+ProbeProc: PROC RETURNS(REF INV STRUCT[]);
+    RETURN('a' CAT 'b');
+END;
+MODEND;

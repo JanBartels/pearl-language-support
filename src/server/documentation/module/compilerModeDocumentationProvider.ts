@@ -14,18 +14,17 @@ export class CompilerModeDocumentationProvider
     ): string | undefined {
         if (lookup.element === node.keyword) {
             return '# MODE — modulglobale Compilereinstellung\n\n'
-                + 'Schreibweise: `MODE=<Name>;` vor `MODULE`.\n\n'
+                + 'Schreibweise: `MODE=<Name>[,<Name>...];` vor `MODULE`.\n\n'
                 + '**Mögliche Modi:** `CLOCK50`, `FULLCC`, `NOLSTOP`, `PAD`, `NOPAD` und '
                 + '`DEBUG`.\n\n'
                 + 'Zu `MODE=DEBUG;` gehört `MODEND DEBUG;` am Modulende. '
                 + 'Mehrere `MODE`-Anweisungen sind zulässig; `PAD` und `NOPAD` wirken in Quelltextreihenfolge.';
         }
 
-        if (lookup.element !== node.mode) {
-            return undefined;
-        }
+        const mode = node.modes.find(mode => lookup.element === mode);
+        if (!mode) return undefined;
 
-        switch (node.mode.value) {
+        switch (mode.value) {
             case 'DEBUG':
                 return '# DEBUG\n\n'
                     + '`MODE=DEBUG;` fordert beim RTOS-UH-Compiler Debug-Informationen an. '
@@ -62,7 +61,7 @@ export class CompilerModeDocumentationProvider
                     + 'Adressen bleibt davon unberührt.';
 
             default:
-                return '# Unbekannter Compilermodus\n\n`MODE=' + node.mode.value + ';`';
+                return '# Unbekannter Compilermodus\n\n`MODE=' + mode.value + ';`';
         }
     }
 }

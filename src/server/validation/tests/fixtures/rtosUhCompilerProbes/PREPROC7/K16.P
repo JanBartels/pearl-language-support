@@ -1,0 +1,11 @@
+! K16: Typed read-only REF return of a matching character literal
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK16;
+PROBLEM;
+ProbeProc: PROC RETURNS(REF INV CHAR(3));
+    RETURN('abc');
+END;
+MODEND;

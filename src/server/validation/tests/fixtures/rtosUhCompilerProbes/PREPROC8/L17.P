@@ -1,0 +1,12 @@
+! L17: Control: typed read-only REF from generic REF INV value
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL17;
+PROBLEM;
+ProbeProc: PROC(SourcePtr REF INV STRUCT[]);
+    DCL TargetPtr REF INV CHAR(10);
+    TargetPtr = SourcePtr;
+END;
+MODEND;

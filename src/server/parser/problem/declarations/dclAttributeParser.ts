@@ -14,7 +14,7 @@ export class DclAttributeParser extends ParserBase {
 
     override parse(): DclAttributeNode | undefined {
 
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         const sema =
             new SemaAttributeParser(this.context).parse();

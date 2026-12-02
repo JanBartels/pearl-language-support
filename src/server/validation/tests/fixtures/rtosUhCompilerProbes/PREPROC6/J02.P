@@ -1,0 +1,14 @@
+! J02: deliberately unterminated block comment in inactive branch
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPJ02;
+PROBLEM;
+#IF 0;
+/* deliberately no closing delimiter
+#ELSE;
+DCL Kept INV FIXED INIT(7);
+#FIN;
+DCL Result INV FIXED INIT(Kept);
+MODEND;

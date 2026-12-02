@@ -1362,8 +1362,7 @@ unabhängig von internen Includes und separat rückportierbar.
 Der HTTP-Server (FILEERR.INC) verwendet erfolgreich `REF INV STRUCT[]`
 als Adresse eines CHAR-Literals. Dies ist eine Abweichung vom generellen
 Konstantenausschluss bei Zeigerzuweisungen im RTOS-UH-Handbuch 5.6.2.1.
-Bis zur Auswertung der Compilerproben K00-K19 gelten vorläufig folgende
-Regeln für Zuweisung und RETURN: ein direktes CHAR-Literal (auch geklammert)
+Die Compilerproben K00-K11 bestätigen folgende Regeln für Zuweisungen: ein direktes CHAR-Literal (auch geklammert)
 besitzt adressierbaren, aber unveränderlichen Speicher. Ein generisches
 `REF INV STRUCT[]` oder ein typgebundenes `REF INV CHAR(n)` mit exakt
 passender Länge ist zulässig; schreibbare Referenzziele, abweichende Typen
@@ -1381,13 +1380,145 @@ Der Ausdruck selbst behält seinen CHAR-Typ; es wird weder ein Symbol noch
 ein AST-Knoten oder eine künstliche Speicheradresse erzeugt. INV auf der
 Referenzvariablen und CONT bleiben unverändert. Die bisherige generische
 REF-Parameter-Ausnahme einschließlich Warnung bei schreibbarem Ziel bleibt
-bewusst unverändert; nur die Erkennung des Literal-Ausdrucks wird gemeinsam
+wegen widersprüchlicher Compilerbefunde (Regression24 gegenüber M30)
+vorläufig unverändert; nur die Erkennung des Literal-Ausdrucks wird gemeinsam
 verwendet. Typgebundene REF-Parameter und REF IDENT werden dadurch nicht
 für Literale geöffnet. INIT und die bisherige Typauflösung komplexer
 CHAR-Literale sind nicht Bestandteil dieser Korrektur. Die Korrektur ist
 unabhängig von internen Includes und separat nach Dev_0_4 rückportierbar.
 
 ---
+
+## REF-Rückgabetypen und CHAR-Literalparameter (V0.5.1 Paket 02)
+
+K12, K13, K14, K16, K18 und K19 scheitern im PowerPC-RTOS-PEARL90-16.7-M
+bereits am Prozedurkopf mit `Data- or object-types do not match` bei
+`RETURNS(REF INV ...)`. K15/K17 scheitern dagegen am RETURN eines
+CHAR-Literals mit schreibbarem REF-Ergebnistyp. Die Zuweisungsregeln
+bleiben unverändert. `SemanticTypeResolver.resolveProcedureResultType()`
+prüft die Ergebnistyp-Position nach der regulären Typauflösung und meldet
+`semantic.invariant-reference-result` am INV bzw. am verwendeten TYPE-Namen.
+Ein ungültiger Ergebnistyp bleibt semantisch unbekannt; der Rumpf wird
+weiter analysiert, aber keine kaskadierende RETURN-Typprüfung ausgeführt.
+Die gemeinsame Prozedursignatur (SPC PROC/ENTRY und REF PROC) und TYPE-Aliase
+übernehmen diese Regel als vorläufige Verallgemeinerung; direkt bestätigt
+sind nur PROC-Definitionen. OPERATOR-Ergebnistypen bleiben bis zur gesonderten
+Prüfung unverändert. REF INV als Daten- oder Parametertyp bleibt zulässig.
+
+M29 bestätigt CHAR-Literale als Aktualparameter für `REF INV STRUCT[]`
+per value; M31-M33 lehnen die typgebundenen REF- bzw. IDENT-Varianten ab.
+M30 lehnt `SinkProc('abc')` mit schreibbarem generischem REF ab, während
+Regression24.P (Reg10) ausdrücklich `Reg10P('huhu')` als vom Compiler
+akzeptiert dokumentiert. Ohne vergleichbare Listings für diese Fälle ist
+keine allgemeine Verschärfung begründet. `semantic.mutable-reference-to-character-literal`
+bleibt vorläufig eine Warnung. Gezielte Folgeproben (Runde 11) vergleichen
+Literaltext, Länge und leeren gegenüber explizit mit RETURN abgeschlossenen
+Prozedurrümpfen sowie geschützte Ergebnistypen in SPC und TYPE-Aliasen.
+Die Literal-Adressierbarkeit für Zuweisungen ist davon unabhängig.
+
+Für NIL bei gewöhnlichen IDENT-Parametern siehe Paket 04. Bei konkurrierenden
+ALT-Angaben ist die erste passende Alternative als Laufzeitverhalten plausibel,
+aber durch die Compilation allein nicht bestätigt. P_PPC und P_68K sind
+gegenseitig ausschließende, analog verwendete Compilerkonstanten.
+
+---
+
+
+## INV-Schutz bei Referenztransfers und Selektoren (V0.5.1 Paket 03)
+
+Die Originalcompilerproben L00-L28 (PowerPC-RTOS-PEARL90-16.7-M) zeigen,
+dass der generische REF-Typ den INV-Schutz nicht grundsätzlich aufhebt.
+L02/L04/L08-L12, L13-L16 und L19/L21/L22 lehnen einen Schutzverlust bei
+gewöhnlichen INV-Objekten bzw. REF INV-Werten ab. L05, L07, L20 und L28
+akzeptieren dagegen die Adressübertragung eines Feldelements einer als
+`INV CfgType IDENT` übergebenen Struktur an eine veränderbare REF,
+auch an eine typgebundene REF (L07). Die Herkunft der Adresse ist deshalb
+zusätzlich zur Typkompatibilität entscheidend.
+
+`classifyBoundNameExpressionInfo()` erhält eine optionale Schutzherkunft
+(`direct-object`, `ident-structure-component`). Die effektive
+`assignmentProtected`-Eigenschaft und der Schutz aller NameAccessSegments
+bleiben unverändert. An einer REF-Dereferenzierungsgrenze endet die vom
+INV-IDENT-Parameter geerbte Herkunft; REF INV schützt unabhängig davon
+das Ziel. `classifyReferenceTransferSourceInfo()` übernimmt diese Herkunft
+für Zuweisungen und RETURN, während die allgemeine Objektklassifikation
+für IDENT, Schreibzugriffe und andere Verbraucher unverändert bleibt.
+
+`checkReferenceTransfer()` baut auf der bestehenden strikten
+`isReferenceTransferCompatible()`-Prüfung auf. Der Resulttyp unterscheidet
+kompatibel, inkompatibel, unbekannt, zulässigen Schutzverlust einer
+Strukturkomponente sowie einen unzulässigen Transfer einer geschützten
+Referenzvariablen. Nur bei einer geschützten Komponente aus einem
+INV-IDENT-Strukturzugriff, deren Adresse (kein REF-Wert und kein Literal)
+ansonsten exakt zum Referenzziel passt, darf für eine veränderbare REF
+der geerbte INV-Schutz bei Zuweisung/RETURN umgangen werden. Dafür wird
+`semantic.reference-component-protection-loss` als Warnung gemeldet.
+Die Zulässigkeit anderer Komponentenformen derselben Zugriffskategorie
+(z.B. skalare oder verschachtelte Komponenten statt Feldelemente) ist
+vorläufig aus L05/L07/L20/L28 abgeleitet. Ein direkter Schreibzugriff
+bleibt ein Fehler; falsche Zieltypen und REF INV-Werte werden nicht durch
+die Ausnahme erlaubt. INV-Objekte ohne bestätigte IDENT-Strukturherkunft
+und Schutz durch REF INV bleiben konservativ behandelt.
+
+L18 zeigt, dass selbst ein `INV REF CHAR(10)`-Wertparameter mit
+veränderbarem Ziel nicht in `REF STRUCT[]` übernommen werden darf
+(`You cannot modify invariant objects!`). Bei direkt ausgewählten
+INV-Referenzvariablen und ansonsten kompatiblem veränderbarem REF-Ziel
+meldet die Transferprüfung deshalb `semantic.protected-reference-variable-transfer`
+als Fehler. Die Übertragung auf typgebundene Zielreferenzen, andere direkte
+INV-Referenzvariablen und RETURN ist vorläufig; Transfers an REF INV-Ziele
+bleiben unverändert. INV der Referenzvariablen und INV des Referenzziels
+bleiben unterschiedliche Eigenschaften; CONT und reguläre Wertlesezugriffe
+ändern sich nicht. Für REF-Komponenten als Referenzwerte ist keine
+weitergehende Ausnahme eingeführt. INIT und die Parameterprüfung bleiben in Paket 03 unverändert; zur
+IDENT-Parameterprüfung siehe Paket 04. Kein AST-, Symbol- oder Transportformat
+wird geändert.
+
+---
+
+## IDENT-Ausnahmen einschließlich CDL und NIL (V0.5.1 Paket 04)
+
+M00-M04 bestätigen im PowerPC-RTOS-PEARL90-16.7-M, dass ein schreibbarer
+`REF STRUCT[] IDENT`-Formalparameter auch INV-geschützte Referenzvariablen
+akzeptiert: sowohl Referenz-Feldelemente einer INV-IDENT-Struktur (ENTRY
+und PROC) als auch eine direkt deklarierte `INV REF STRUCT[]`-Variable.
+M05/M06 lehnen dagegen die geschützte Variable an einem typgebundenen
+`REF FIXED IDENT`- bzw. gewöhnlichen `FIXED IDENT`-Formalparameter ab.
+L26 bestätigt weiterhin die Übergabe einer `REF INV CHAR(10)`-Variablen
+an `REF STRUCT[] IDENT`. Schutz der Zeigervariablen und Schutz ihres
+Zielobjekts bleiben unabhängige Eigenschaften.
+
+`validateProcedureActualParameters()` behandelt die Ausnahme ausschließlich
+bei einem aufgelösten generischen REF-IDENT-Formaltyp ohne Ziel-INV und
+bei tatsächlichen, als Objekte klassifizierten REF-Aktualparametern.
+Die bestehende Typprüfung bleibt erhalten. Bei schreibbarem Formalparameter
+und geschützter Referenzvariablen wird
+`semantic.reference-variable-protection-loss` als Warnung gemeldet;
+`semantic.reference-target-protection-loss` bleibt die getrennte Warnung
+für REF INV. Treffen beide Eigenschaften zu, werden beide Warnungen
+ausgegeben. Die Übertragung der Variablen-Ausnahme auf typgebundene
+REF-Aktualparameter, weitere geschützte REF-Komponenten und TYPE-Aliase
+ist eine vorläufige Verallgemeinerung, keine gesondert bestätigte Probe.
+Die bereits vorhandene Unterstützung von CDL (TEST.P: `CHAR(1) IDENT`,
+`REF STRUCT[] IDENT`, aktueller REF-PROC-TYPE-Alias) wird über dieselbe
+Regel getestet; kein namensabhängiger CDL-Sonderfall. Typgebundene REF IDENT,
+REF INV STRUCT[] IDENT, gewöhnliche IDENT und REF-Wertparameter behalten
+ihre bisherigen Regeln. Der Schutz der tatsächlichen Objekte und Selektoren
+bleibt außerhalb dieser Parameterprüfung unverändert.
+
+M12-M15 bestätigen NIL als abwesenden DATION-IDENT-Aktualparameter für
+verschiedene Richtungen/Klassen und PROC/ENTRY. Die bestehende Ausnahme
+bleibt ohne Warnung bestehen. M16 akzeptiert NIL auch bei `FIXED IDENT`;
+bei gewöhnlichen nicht-REF IDENT wird NIL (auch geklammert) deshalb mit
+`semantic.nil-identification-argument` als Warnung zugelassen: ein Zugriff
+im Prozedurrumpf kann die Adresse 0 dereferenzieren. Die Anwendung auf
+andere nicht-REF IDENT-Typen, INV-Formale und REF-PROC-Aufrufe ist eine
+vorläufige Verallgemeinerung. M17 und M33 bestätigen, dass REF IDENT ein
+tatsächliches REF-Objekt verlangt; NIL und CHAR-Literale bleiben hier Fehler.
+NIL bleibt ohne eigenen SemanticType und wird nicht als Objekt klassifiziert.
+Die gemeinsame Prüfung gilt für CALL und Ausdrucksaufrufe; Builtin-IDENT,
+Zuweisung, INIT, RETURN und allgemeine Typkompatibilität ändern sich nicht.
+Kein AST-, Symbol- oder Transportformat wird geändert.
 
 ## Fachliche Token statt Textanalysen
 
@@ -5047,17 +5178,16 @@ Der zeilenorientierte Scan ist bezüglich Kommentar-/Literalgrenzen eine
 vorläufige Modellentscheidung: auch nach einem nicht geschlossenen
 Blockkommentar im inaktiven Text bleiben strukturelle Direktiven auf
 folgenden Zeilen erreichbar. Eine direktivenähnliche Zeile in einem
-mehrzeiligen Blockkommentar wird derzeit ebenfalls erkannt. Das Verhalten
-des Originalcompilers in solchen Fällen ist noch empirisch zu überprüfen;
-die vollständige Direktivenpositionsprüfung im aktiven Code ist ebenfalls
-nicht Teil dieses Pakets. Inaktive Kommentare werden nicht in die
-Compilerkommentarsammlung aufgenommen; Source-Spans bleiben unverändert.
+mehrzeiligen Blockkommentar wird derzeit ebenfalls erkannt. Die empirische
+Bestätigung dieses Verhaltens durch J00–J03 sowie die Diagnosetrennung folgen
+in V0.5.1 Paket 05 (siehe unten). Die vollständige Direktivenpositionsprüfung
+im aktiven Code ist nicht Teil dieses Pakets. Inaktive Kommentare werden nicht
+in die Compilerkommentarsammlung aufgenommen; Source-Spans bleiben unverändert.
 Die erste Lexikalisierung und externe Präprozessorphase bleiben vollständig
-und unabhängig. Insbesondere werden ihre Diagnosen nicht rückwirkend
-unterdrückt; bei syntaktisch ungültigem inaktivem Text können daher noch
-Diagnosen der ersten Phase auftreten. Eine spätere Änderung müsste sauber
-zwischen externen Tool-Diagnosen und vorläufigen PEARL-Lexerdiagnosen
-unterscheiden, ohne die Phasen zu vermischen.
+und unabhängig. Im Stand 08d.3 werden ihre Diagnosen noch nicht getrennt;
+bei syntaktisch ungültigem inaktivem Text können daher noch Diagnosen der ersten Phase
+auftreten. V0.5.1 Paket 05 ersetzt diesen Zwischenstand durch eine saubere
+Trennung von externen Tool-Diagnosen und vorläufigen PEARL-Lexerdiagnosen.
 
 Der reguläre AST enthält nur die aktiven Deklarationen und Anweisungen,
 weshalb auch der zweite semantische Durchlauf keine inaktiven Symbole
@@ -5134,13 +5264,13 @@ argument for DATION OUT ALPHIC IDENT. The shared procedure actual parameter
 validator resolves the formal type before applying the general IDENT object
 requirement. A direct NIL expression (including parentheses) is accepted
 when the resolved formal type is DATION and the formal is by identification.
-This rule provisionally covers all DATION directions and classes and both
-PROC and ENTRY signatures. Only the OUT ALPHIC PROC case is directly
-confirmed here; other variants require original-compiler verification.
+V0.5.1 package 04: M12-M15 confirm additional OUT/INOUT ALPHIC and IN BASIC
+ENTRY/PROC cases. Remaining directions/classes are still generalized.
 NIL denotes an absent actual parameter, not a new semantic type, object,
 or implicit DATION conversion. No change is made to general reference
-compatibility, object classification, ordinary IDENT arguments, builtin
-IDENT validation or DATION I/O rules. Non-NIL DATION actual arguments still
+compatibility, object classification, builtin IDENT validation or DATION
+I/O rules. Ordinary non-REF IDENT NIL is handled separately by V0.5.1
+package 04. Non-NIL DATION actual arguments still
 undergo the existing object, protection and type checks. The exception says
 nothing about runtime safety when a callee accesses an absent DATION.
 
@@ -5155,9 +5285,10 @@ no subordinate statement, and the enclosing parser consumes the original
 END and any structural end identifier. Multiple labels and trivia preserve
 this behavior. No synthetic empty statement or additional scope is created.
 Existing label reservation, indexing, lookup, GOTO resolution and scope
-restrictions apply unchanged. FIN, ELSE, MODEND and EOF retain their existing
-missing-statement recovery; their legality as label boundaries is not newly
-assumed. This correction is independent of the internal preprocessor.
+restrictions apply unchanged. V0.5.1: original PowerPC 16.7-M probes M18-M22
+confirm labels before PROC/BLOCK END, IF FIN/ELSE and CASE FIN; FIN and ELSE
+are now accepted by the same mechanism. MODEND and EOF retain missing-statement
+recovery. This correction is independent of the internal preprocessor.
 
 
 ### Semantic data object values in hover (Dev_0_5, package 08e.6i)
@@ -5182,11 +5313,14 @@ The RTOS-UH HTTP server listing accepts equal named FIXED constants in the
 same ALT list (HV_10 and HV_10_CLOSE). The CASE-local interval index retains
 its existing bounds and adds the identity of the CaseAlternativeNode.
 Redundant coverage inside an alternative produces RedundantCaseSelection
-(warning); competing alternatives retain OverlappingCaseAlternative (error).
+(warning); competing alternatives retain OverlappingCaseAlternative.
 One diagnostic per later bound is emitted, preferring a competing alternative
 if both kinds of overlap exist. Earlier overlapping intervals are still stored.
-The same provisional distinction applies to partial FIXED and CHAR(1) range
-overlaps; further original-compiler probes remain desirable.
+V0.5.1: PowerPC 16.7-M probes M23-M28 compile without errors, including
+competing alternatives and partial FIXED/CHAR(1) range overlaps. Both codes
+therefore have warning severity; competing alternatives still take precedence
+when both apply. No runtime branch-selection precedence is inferred from
+compilation alone.
 The earlier bound is retained as a related location. Problem gains optional
 relatedLocations, preserved by include-provenance copies and AnalysisResult
 transport (version 2). The Validator forwards the two CASE diagnostic codes
@@ -5243,13 +5377,11 @@ Commit der vorhergehenden Produktion und vor dem Lexen des Zeilenrests.
 Der Parser entscheidet nicht über Konstantenwerte. Der InternalPreprocessor
 benutzt den SwitchedCommentEvaluator mit EarlySemanticPass.lookupConstant.
 Die Aktivierung ist keine IF-Stack-Operation und erzeugt keinen Scope.
-Der Parser besitzt kein Recht, den Schalter spekulativ aufzulösen. Für
-Schalter innerhalb noch nicht abgeschlossener Grammatikproduktionen (z.B.
-innerhalb eines Ausdrucks oder einer Parameterliste) ist die Unterstützung
-noch nicht vollständig; die vorhandene Direktiven-Recovery bleibt wirksam.
-Ob solche Fortsetzungsformen vom Originalcompiler akzeptiert werden, ist
-noch zu prüfen. Das gilt auch für das Verhalten von `!+Name` und `!-Name`
-als Eingabe (derzeit normale Kommentare; im Listing markieren sie Ergebnisse).
+Der Parser besitzt kein Recht, den Schalter spekulativ aufzulösen. Die
+Fortsetzung laufender Grammatikproduktionen ist in V0.5.1 Paket 06
+anhand der Compilerproben N04–N06 ergänzt (siehe unten). `!+Name` und
+`!-Name` bleiben normale Kommentare in der Eingabe; N03 bestätigt, dass
+die beiden Listing-Markierungen keine aktivierenden Eingabeformen sind.
 
 Das Handbuch sucht nur benannte 16-Bit-Konstanten und aktiviert bei positivem
 Wert. E06 und F09 (PowerPC-16.7-M) bestätigen FIXED(15) > 0, deaktivierte
@@ -5277,9 +5409,9 @@ Snapshot-Analyse benutzt denselben ersten Pass, einschließlich bedingter
 interner INCLUDEs. Keine nachträgliche Auswertung in der zweiten Semantik.
 Ein ausgelassener FIXED-Präzisionsparameter entspricht wie in der übrigen
 Semantik FIXED(15). Die Aktivierung eines Kommentars ändert keine
-Positionsanforderungen anderer Direktiven: insbesondere wird ein `#INCLUDE`
-hinter dem Schaltpräfix weiterhin nicht als Direktive am Zeilenanfang
-akzeptiert. Diese spezielle Kombination ist nicht am Originalcompiler geprüft.
+Positionsanforderungen anderer Direktiven. N08 und N09 bestätigen, dass
+`#DEFINE` und `#INCLUDE` hinter einem aktiven Schaltpräfix zu Syntaxfehlern
+führen; die Behandlung ist in V0.5.1 Paket 06 vereinheitlicht (siehe unten).
 
 ### 10a – Erfassung inaktiver Compilerbereiche
 
@@ -5524,3 +5656,227 @@ die konservative Behandlung von Makro-Hervorhebungen bei wiederholten
 Includes bleiben unverändert. Damit sind die beiden Phasen weiterhin
 getrennt auswertbar; nur ihre bereits auf Originalpositionen projizierten
 Ergebnisse werden im LSP zusammengeführt.
+
+
+### Lexikalische Diagnosen in inaktiven Compilerbereichen (V0.5.1 Paket 05)
+
+Die PowerPC-Compilerproben J00–J03 (RTOS-UH PEARL90 16.7-M, Runde 6)
+bestätigen den zeilenorientierten internen Überspringmodus aus 08d.3:
+J00 akzeptiert aktiven Quelltext unmittelbar hinter dem ELSE-Semikolon;
+J02 (nicht abgeschlossener Blockkommentar) und J03 (nicht abgeschlossenes
+Zeichenkettenliteral) enden ohne Fehler, weil der inaktive Zweig nicht
+lexikalisiert wird. In J01 wird sogar ein am Zeilenanfang stehendes FIN
+innerhalb eines geschlossenen inaktiven Blockkommentars als strukturelle
+Direktive erkannt. Der danach aktive Kommentarabschluss und die weiteren
+Direktiven führen zu Fehlern. Das ist keine normale Kommentarbehandlung,
+sondern eine Eigenschaft des inaktiven Scans. Der bestehende Compiler-Lexer
+und die Direktivenbarrieren bleiben unverändert.
+
+**Diagnoseverantwortung:** Der erste Lexer muss weiterhin Originaltokens
+und Kommentargrenzen für externe Präprozessierung und Editorfunktionen
+liefern. Seine PEARL-Lexerdiagnosen sind jedoch vorläufig: Erst nach der
+externen Textexpansion und der internen Aktivitätsauswahl ist bekannt,
+welcher Text tatsächlich als PEARL lexikalisiert wird. Der zweite Lexer
+ist daher allein maßgeblich für PEARL-Lexerdiagnosen. Dies vermeidet sowohl
+Fehler in übersprungenen Compilerzweigen als auch doppelte Meldungen für
+aktive lexikalische Fehler. Auch Makroexpansionen können einen zunächst
+ungültigen Text in einen gültigen Kommentar verwandeln.
+
+`Preprocessor.createExpandedFromSource()` sammelt die erste Lexikalisierung
+in einer separaten ProblemCollection. Der externe Präprozessor übernimmt
+ausschließlich die lexikalischen Probleme, deren Anfang innerhalb eines
+von ihm tatsächlich verarbeiteten externen Direktivenrahmens liegt. Das
+Ende des konsumierten Rahmens wird am Eingabestrom bestimmt, nicht durch
+Suche nach Direktiven im Quelltext. Die bisherige externe Syntax- und
+Tool-Diagnostik bleibt erhalten, auch wenn eine externe Direktive später
+in einem intern inaktiven Zweig liegen würde. Rekursive externe Includes
+verwenden dieselbe Trennung; übernommene Lexerdiagnosen tragen die exakte
+Include-Vorkommenskennung. Die übrigen vorläufigen Probleme werden nicht
+publiziert. Keine nachträgliche Filterung nach URI, Inaktivitätshinweisen
+oder Meldungstext; auch teilweise aktive Makroausgaben bleiben korrekt
+über den tatsächlichen Compiler-Lexer diagnostizierbar.
+
+`preprocessCompilerInput()` benutzt den neuen Einstieg sowohl im Validator
+als auch bei der Snapshot-Erfassung. `runCompilerFirstPass()` behält seine
+getrennte Compiler-Lexer- und Parser-ProblemCollection; der Validator
+veröffentlicht diese wie bisher mit ihrer Source-Herkunft. AST, Semantik,
+Inaktivitätsmetadaten, Problem- und Wireformate bleiben unverändert.
+Direkte Lexer-Aufrufe und die historischen tokenbasierten Testeinstiege
+behalten ihre bisherige API; die Behandlung bereits publizierter
+Root-Lexerdiagnosen liegt dort weiterhin beim Aufrufer.
+
+**Grenze des Pakets:** Die erste Tokenisierung und externe Makroexpansion
+werden nicht umgebaut. Ein von ihr als Kommentar oder Literal erkannter
+Mehrzeilenbereich wird weiterhin als solcher an die externe Verarbeitung
+übergeben. Die Proben J01/J02 belegen das interne Überspringen, nicht eine
+abweichende externe Makroexpansion innerhalb solcher Originaltokens.
+Dieses Paket fügt keinen zweiten externen Durchlauf und keine Abhängigkeit
+des externen Präprozessors von internen Bedingungen hinzu. Schaltbare
+Kommentare innerhalb grammatischer Produktionen gehören zu Paket 06.
+
+Referenzimplementierungen:
+- `/src/server/preproc/preprocessor.ts`
+- `/src/server/validation/compilerFirstPass.ts`
+- `/src/server/validation/tests/inactiveCompilerLexicalDiagnostics.test.ts`
+
+
+### Schaltbare Kommentare innerhalb grammatischer Produktionen (V0.5.1 Paket 06)
+
+Die PowerPC-Compilerproben N04–N09 (RTOS-UH PEARL90 16.7-M, Runde 10)
+bestätigen: aktive und inaktive Fortsetzungen einer DCL-Deklaration (INIT,
+N04), eines Ausdrucks (N05) und einer PROC-Parameterliste (N06) sind
+zulässig. Mehrere Schalter auf derselben physischen Zeile (N07) werden in
+Quellreihenfolge erreicht; der zweite Schalter darf die gerade vollständig
+vereinbarte INV-Konstante verwenden. `#DEFINE` und `#INCLUDE` in einem
+aktivierten Nutztext (N08/N09) werden hingegen nicht ausgeführt und erzeugen
+je einen Syntaxfehler. Für andere Direktiven im Nutztext verallgemeinern
+wir vorläufig dieselbe Einschränkung.
+
+**Explizite Fortsetzungsgrenze:** `ParserBase.processSwitchedComment()` ist
+nun der gemeinsame Weg für Schalter an Listengrenzen und innerhalb von
+Produktionen. `skipProductionTrivia()` konsumiert gewöhnliche Trivia und
+wertet einen tatsächlich erreichten Schalter synchron über den vorhandenen
+`ParserCompilerDirectives`-Empfänger aus. Das Präfixtoken wird erst danach
+verbraucht; aktiver Nutztext bleibt regulärer PEARL-Tokenstrom, inaktiver
+Nutztext bleibt opak. `SwitchedCommentPosition` ergänzt die vorhandenen
+Listenpositionen um `production`, ohne strukturellen Direktiven zusätzliche
+zulässige Positionen einzuräumen. Die Auswertung selbst bleibt unverändert
+im InternalPreprocessor/SwitchedCommentEvaluator mit EarlySemanticPass.
+
+Diese Operation ist ein ausdrückliches Opt-in der konsumierenden Grammatik,
+nicht Bestandteil von `current()`, `next()`, `peek()`, dem allgemeinen
+`skipTrivia()` oder `synchronize()`. Insbesondere dürfen die Trivia-Aufrufe
+nach dem abschließenden Semikolon nicht den nächsten Schalter auswerten:
+die umgebende Deklarationsliste muss zuvor `processNode()` aufrufen, bzw.
+der Scope-Parser den Kopf oder das Ende semantisch übernehmen. N07 und
+ein zusätzlicher Test nach PROC-Kopf/END sichern diese Reihenfolge ab.
+Eine noch nicht abgeschlossene DCL stellt ihre Namen nicht vorzeitig zur
+Verfügung. Strukturelle Direktiven bleiben an allen bisherigen Barrieren.
+
+Der `RecordingTokenStream` der StatementExpressionParser-Integration leitet
+nur die Freigabe des aktuellen Schaltpräfixes an den Live-Stream weiter und
+übernimmt dessen Präfixtoken nicht in die aufgezeichneten PEARL-SourceValues.
+Der Ausdruckskontext erhält den vorhandenen Direktivenempfänger; er löst keine
+zweite semantische Traversierung aus. AST-Knoten, Bindungen, Original- und
+lexikalische Locations sowie die Inaktivitäts- und Kontrollmetadaten bleiben
+auf den vorhandenen Wegen erhalten. Kein neues Transportformat.
+
+**Direktiven im Nutztext:** Der Compilerlexer kennt das Ende der aktivierten
+physischen Zeile. Er diagnostiziert einen dort erreichten Direktivenanfang
+`#` und überspringt für die Recovery den restlichen Zeilentext, ohne einen
+Direktivenrahmen, ein künstliches Kommentar-Token oder INCLUDE-Anfragen
+zu erzeugen. Das greift nicht innerhalb regulärer Literale oder Kommentare.
+Inaktive Schalter erzeugen weiterhin keine lexikalischen Fehler. Der erste
+Lexer und der externe Präprozessor bleiben opak gegenüber dem Nutztext.
+Die Recovery bis EOL ist eine Implementierungsentscheidung; weitere
+Kombinationen mit fehlerhaftem Nutztext sind nicht am Originalcompiler geprüft.
+
+**Abgrenzung:** Die belegten Fortsetzungen und die daran beteiligten
+Unterproduktionen (Typen, INIT, formale Parameter, Ausdrücke, Namen) werden
+unterstützt. Die allgemeine Lookahead-Barriere bleibt ausdrücklich bestehen.
+Ein Schalter *hinter* einem noch nicht konsumierten mehrdeutigen Präfix
+(z.B. im gemeinsamen Klammerteil von Assignment und implizitem CALL,
+oder bei der Unterscheidung virtueller und konkreter Dimensionen) kann nicht
+spekulativ aufgelöst werden. Solche zusätzlichen Positionen erfordern eine
+konsumierende, gemeinsame Präfixgrammatik und weitere Compilerproben; sie
+werden nicht durch ein Abschalten der Barriere oder durch Zurückrollen von
+Semantik emuliert. Weitere nicht explizit freigegebene Grammatikpositionen
+bleiben ebenfalls offen. Recovery bleibt grundsätzlich konservativ.
+
+
+### Dauerhafte Integration der Original-Compilerproben (V0.5.1 Paket 07)
+
+Die 100 Originalproben der Runden 5–10 (PowerPC-RTOS-PEARL90-16.7-M)
+werden gemeinsam mit ihren unveränderten Compilerlistings und Includes unter
+`validation/tests/fixtures/rtosUhCompilerProbes/` versioniert. Die Listings
+sind die Referenz für das beobachtete Compilerverhalten; die ursprünglichen
+README-Erwartungen dokumentieren lediglich die Versuchsfragen. Originale
+Zeilenenden bleiben erhalten. Frühere fachbezogene Regressionstests bleiben
+unverändert bestehen.
+
+`validation/tests/rtosUhCompilerProbes.test.ts` verwendet den produktiven
+`Validator` im Snapshot-Betrieb mit expliziter Compilerfamilie PowerPC und
+isoliertem Include-Resolver. Die Suite gehört zur normalen Testentdeckung.
+Es ist weder eine RTOS-UH-Installation noch eine Ausführung der PEARL-Proben
+notwendig. Geprüft werden Vollständigkeit der Paare, Listing-Fehlersummen,
+Fehler auf Originalquelltextzeilen, semantische Diagnosecodes, zusätzliche
+fachliche Warnungen und ausgewählte Ergebnisse der Compilerbedingungen.
+Semantische Codes stammen direkt aus dem SemanticContext; die produktive
+Problem-Abbildung wird dabei nicht geändert. Editorbezogene Hinweise und
+Symbolnutzungswarnungen werden nicht mit Compilerfehlern gleichgesetzt.
+
+Abweichungen sind ausschließlich einzeln und explizit dokumentiert: J01
+(zusätzliche ELSE-Recovery-Diagnose), sieben abgebrochene REF-INV-RETURN-
+Proben (nur primärer Fehler statt Folgefehler) und M30 (bewusste Warnung bis
+zur Klärung widersprüchlicher Befunde, Paket 02). Die Sicherheitswarnungen
+und ALT-Warnungen sind eigenständige LSP-Erwartungen. Die detaillierte
+Zuordnung und Anleitung zur Aufnahme weiterer Runden steht in der README
+am Fixture-Bestand. Eine automatisierte Übernahme der Ist-Diagnosen des
+LSP als Soll-Werte ist nicht vorgesehen.
+
+Paket 07 ändert keine produktive Compiler-, Parser- oder LSP-Logik.
+
+### Abschlusskorrekturen V0.5.1 (externes Referenzprojekt)
+
+Das externe Referenzprojekt bleibt ausserhalb des Repositorys. Die neuen
+Regressionstests bestehen aus eigenstaendigen, reduzierten PEARL-Programmen.
+Die folgenden Anpassungen sind unabhaengig von der noch offenen
+Operatoraufloesung.
+
+**SPC-/REF-PROC-Parametergruppen:** Die optionale dokumentierende Namensliste
+verwendet `OneIdentifierOrListNode`. Eine syntaktische Gruppe besitzt genau
+einen Typ-Unterbaum und eine optionale virtuelle Dimensionsliste. Die
+Semantik expandiert die Gruppe im `SemanticTypeResolver` in einzelne
+Parameter; der `ProcedureParameterNameIndex` expandiert in derselben
+Reihenfolge die dokumentierenden SourceValues. Es entstehen keine
+Symboldeklarationen aus diesen Namen. Die gemeinsame oeffnende Klammer von
+Namensliste und virtueller Dimensionsliste wird konsumiert, danach anhand
+Identifier versus Komma/Schlussklammer unterschieden. Hierzu werden die
+vorhandenen beiden Parserproduktionen wiederverwendet; kein spekulativer
+Lookahead ueber eine Compilerbarriere, kein duplizierter Typ-Unterbaum.
+Die erweiterte Grammatik ist aus einem realen Quelltext abgeleitet, nicht
+durch ein separates Originalcompilerlisting fuer dieses Modul bestaetigt.
+
+**Virtuelle IDENT-Felder:** `resolveIdentificationFieldType` loest an der
+Elementgrenze eines virtuellen Nicht-REF-IDENT-Formals einfache skalare
+TYPE-Aliase auf beiden Seiten auf. Der bisherige Vergleich von Rang und
+exaktem Elementtyp bleibt erhalten. Unaufloesbare Aliase liefern kein
+zusaetzliches Kompatibilitaetsurteil. Benannte zusammengesetzte Elementtypen
+behalten ihre bisherige Identitaet; keine rekursive Aufloesung von STRUCT-
+Komponenten, keine Aenderung an REF-Feldern, Wertuebertragungen oder
+SPC/PROC-Signaturidentitaet. Diese enge Regel deckt den beobachteten
+CHAR-Alias-Fall ab; weitere Formen sind durch Originalcompilerproben zu
+klaeren.
+
+**DATION IDENT:** Bei explizit INOUT spezifiziertem Aktualparameter ist
+jeweils IN oder OUT als Formalrichtung kompatibel. Der vorhandene
+`dationSupportsDirection` prueft die Einzelrichtung. Klassenwechsel,
+Richtungsverbreiterung und ungeklaerte Aktualrichtungen werden dadurch
+nicht zugelassen. Die bisherige formale Wildcard ohne Richtungsangabe sowie
+NIL-Regeln bleiben unveraendert. `semanticTypeEquals` bleibt exakt, auch
+bei der SPC/PROC-Signaturpruefung. Die gerichtete Aufrufkompatibilitaet ist
+vorlaeufig aus dem Referenzquelltext und den DATION-Faehigkeiten abgeleitet;
+gezielte Originalcompilerproben fehlen noch.
+
+**MODE und MODEND:** Eine MODE-Anweisung speichert ihre kommaseparierten
+Optionen als geordnete SourceValue-Liste. `resolveModuleHeaderControls`
+uebernimmt sie in derselben Reihenfolge, jede Option hat ihre eigene
+Diagnose-/Hover-Position. Der Header bestimmt weiterhin die
+Modulkonfiguration, auch beim EarlySemanticPass. Die MODE-Listengrammatik
+ist aus dem Referenzquelltext abgeleitet; eine eigene Originalcompilerprobe
+steht aus. Der Modulabschluss MODEND DEBUG ohne MODE=DEBUG ist durch ein
+fehlerfreies Originalcompilerlisting (PowerPC 16.7-M) belegt und kein
+Fehler. Er aendert nicht rueckwirkend die Headerkonfiguration. Die bisherige
+Pruefung MODE=DEBUG ohne MODEND DEBUG bleibt bis zur getrennten empirischen
+Klaerung bestehen.
+
+Die AST-Graph-Transportversion steigt wegen der beiden Syntaxfelder
+(Identifiergruppe und MODE-Liste) von 3 auf 4. Die vorhandenen
+Node-/SourceValue-Referenzen bleiben erhalten; keine neuen semantischen
+Transporttypen. Der Regressionstest prueft den Roundtrip, Parent-Links,
+SourceValue-Lookup und MODE-Hover. Der LSP und seine Worker muessen gemeinsam
+neu gebaut werden; alte AST-Graph-Nachrichten werden nicht stillschweigend
+als Version 4 gelesen.
+
+Namens-, Arity- und SPC/PROC-Konflikte im externen Referenzprojekt bleiben
+normale Diagnosen. Es gibt keine projektspezifischen Ausnahmen oder Filter.

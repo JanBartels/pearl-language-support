@@ -96,3 +96,17 @@ test('REF PROC uses the same parameter grammar as SPC ENTRY', () => {
     const result = parse('DCL Callback REF PROC( () FIXED );');
     assert.deepEqual(result.problems.toArray().map(problem => problem.message), []);
 });
+
+test('parenthesized documentary names share a single type subtree, distinct from virtual dimensions', () => {
+    const result = parse('SPC External ENTRY((A,B,C) FIXED(15), (D,E)(,) CHAR(10) IDENT, () FLOAT) GLOBAL;');
+    assert.deepEqual(result.problems.toArray().map(problem => problem.message), []);
+    const groups = result.specification!.signature.parameters;
+    assert.deepEqual(groups.map(p => p.parameterCount), [3, 2, 1]);
+    assert.deepEqual(groups[0]!.identifiers?.identifiers.map(n => n.value), ['A', 'B', 'C']);
+    assert.equal(groups[0]!.identifiers?.parenthesized, true);
+    assert.equal(groups[0]!.dimensions, undefined);
+    assert.equal(groups[1]!.dimensions?.rank, 2);
+    assert.equal(groups[2]!.dimensions?.rank, 1);
+    assert.equal(groups[0]!.type.parent, groups[0]);
+    assert.equal(groups[0]!.identifiers?.parent, groups[0]);
+});

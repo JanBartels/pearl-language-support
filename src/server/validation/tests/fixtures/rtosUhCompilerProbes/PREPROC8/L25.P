@@ -1,0 +1,14 @@
+! L25: Pass INV CHAR IDENT as writable typed REF by value
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL25;
+PROBLEM;
+SinkProc: PROC(Arg REF CHAR(10));
+    RETURN;
+END;
+ProbeProc: PROC(TextObj INV CHAR(10) IDENT);
+    CALL SinkProc(TextObj);
+END;
+MODEND;

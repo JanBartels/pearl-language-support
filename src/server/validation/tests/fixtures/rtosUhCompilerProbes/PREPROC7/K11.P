@@ -1,0 +1,12 @@
+! K11: Typed read-only reference with nonmatching literal length
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK11;
+PROBLEM;
+ProbeProc: PROC;
+    DCL TargetPtr REF INV CHAR(4);
+    TargetPtr = 'abc';
+END;
+MODEND;

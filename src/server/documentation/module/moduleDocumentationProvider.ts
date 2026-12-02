@@ -71,7 +71,7 @@ Marks the end of the current module.
 
 Closes a module compiled with \`MODE=DEBUG;\`. In RTOS-UH this ensures that
 the debug information is appended to the generated code.
-This pairing is practically confirmed but not documented in RTOS-UH 5.3.
+The terminator is also accepted without \`MODE=DEBUG;\` (compiler listing).
 `;
         }
 

@@ -40,6 +40,7 @@ function analyze(body: string) {
     return {
         source, ast, assignments,
         syntax: problems.toArray().map(p => p.message),
+        warnings: semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Warning),
         errors: semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error)
     };
 }
@@ -257,4 +258,52 @@ test('CHAR literal transfer respects aliases, pointer protection and CONT destin
         END;`);
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.errors.map(d => d.code), [invariant, invariant]);
+});
+
+
+test('L05/L07/L28: INV IDENT structure component address transfer warns for generic and typed REF', () => {
+    const r = analyze(`TYPE CfgType STRUCT[Idx FIXED, TxtPool(3) CHAR(10)];
+        TYPE LCHAR CHAR(255);
+        Probe: PROC(Cfg INV CfgType IDENT);
+            DCL Generic REF STRUCT[], Typed REF CHAR(10), TextPtr REF LCHAR;
+            DCL ReadOnly REF INV CHAR(10);
+            Generic = Cfg.TxtPool(Cfg.Idx);
+            Typed = (Cfg.TxtPool(Cfg.Idx));
+            TextPtr = Generic;
+            ReadOnly = Cfg.TxtPool(Cfg.Idx);
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.errors, []);
+    const warnings = r.warnings.filter(d => d.code === SemanticDiagnosticCode.ReferenceComponentProtectionLoss);
+    assert.equal(warnings.length, 2);
+    assert.equal(warnings[0]?.location.source.text.slice(warnings[0].location.span.start, warnings[0].location.span.end), 'Cfg');
+});
+
+test('structure exception does not waive exact types, ordinary INV protection or writes', () => {
+    const r = analyze(`TYPE CfgType STRUCT[TxtPool(3) CHAR(10), Ptr REF INV CHAR(10)];
+        Probe: PROC(Cfg INV CfgType IDENT, TextObj INV CHAR(10) IDENT, P REF INV CfgType);
+            DCL Generic REF STRUCT[], Wrong REF CHAR(9), Typed REF CHAR(10);
+            Generic = Cfg;
+            Generic = TextObj;
+            Wrong = Cfg.TxtPool(1);
+            Typed = P.TxtPool(1);
+            Typed = Cfg.Ptr;
+            Cfg.TxtPool(1) = 'abc';
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.errors.map(d => d.code), [mismatch, mismatch, mismatch, mismatch, mismatch, invariant]);
+    assert.ok(!r.warnings.some(d => d.code === SemanticDiagnosticCode.ReferenceComponentProtectionLoss));
+});
+
+test('L18: protected reference variable cannot be transferred to writable REF', () => {
+    const r = analyze(`Probe: PROC(SourcePtr INV REF CHAR(10), Mutable REF CHAR(10));
+        DCL Generic REF STRUCT[], Typed REF CHAR(10), ReadOnly REF INV CHAR(10);
+        Generic = SourcePtr;
+        Typed = (SourcePtr);
+        Generic = Mutable;
+        ReadOnly = SourcePtr;
+        CONT SourcePtr = 'abc';
+    END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.errors.map(d => d.code), Array(2).fill(SemanticDiagnosticCode.ProtectedReferenceVariableTransfer));
 });

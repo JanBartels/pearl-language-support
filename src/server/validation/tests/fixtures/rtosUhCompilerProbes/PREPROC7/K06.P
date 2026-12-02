@@ -1,0 +1,12 @@
+! K06: Typed read-only FIXED reference to a numeric literal
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK06;
+PROBLEM;
+ProbeProc: PROC;
+    DCL TargetPtr REF INV FIXED;
+    TargetPtr = 42;
+END;
+MODEND;

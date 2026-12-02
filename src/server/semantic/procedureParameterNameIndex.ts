@@ -152,8 +152,9 @@ function namesOfSignature(
     signature: ProcedureSignatureNode,
     documentation: ProcedureParameterDocumentationCollector
 ): Names {
-    return signature.parameters.map(parameter =>
-        explicit(parameter.name) ?? documentation.nameFor(parameter));
+    return signature.parameters.flatMap(parameter => parameter.identifiers
+        ? parameter.identifiers.identifiers.map(name => explicit(name))
+        : [documentation.nameFor(parameter)]);
 }
 
 function namesOfRefProc(

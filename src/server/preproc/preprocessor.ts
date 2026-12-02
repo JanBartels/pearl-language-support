@@ -4,6 +4,7 @@
 import { Logger } from '../utility/logging/logger';
 
 import { ProblemCollection } from '../core/problemCollection';
+import type { Problem } from '../core/problem';
 import { Span } from '../core/span';
 import { Location } from '../core/location';
 
@@ -79,6 +80,7 @@ export class Preprocessor {
     private currentToken!: Token;
     private readonly handlers = new Map<string, DirectiveHandler>();
     private previousEmitted?: Location;
+    private nextLexicalProblem = 0;
 
     /**
      * The conditional stacks are shared with included files.
@@ -97,7 +99,8 @@ export class Preprocessor {
         private readonly textOutput: ExternalPreprocessorResultBuilder,
         private readonly includeDepth = 0,
         private readonly includeSites: readonly IncludeSite[] = [],
-        private readonly includeGuardLocation?: Location
+        private readonly includeGuardLocation?: Location,
+        private readonly provisionalLexicalProblems: readonly Problem[] = []
     ) {
         this.initialConditionalDepth = context.conditionals.depth();
 
@@ -145,6 +148,24 @@ export class Preprocessor {
         return new ArrayTokenStream(compilerTokens, expanded.source);
     }
 
+    /** Production entry point: retain original tokens for navigation, but only
+     * publish first-lexer diagnostics owned by executed external directives.
+     * The compiler lexer owns all PEARL lexical diagnostics after expansion.
+     */
+    static createExpandedFromSource(
+        source: FileSource,
+        context: PreprocessorContext,
+        problems: ProblemCollection,
+        preprocessorConditionalBlocks: PreprocessorConditionalBlockCollection,
+        logger: Logger
+    ): { tokens: Token[]; expanded: ExternalPreprocessorResult } {
+        const provisional = new ProblemCollection();
+        const tokens = new Lexer(source, provisional, logger).tokenize();
+        const expanded = Preprocessor.createExpanded(tokens, source, context, problems,
+            [], preprocessorConditionalBlocks, logger, provisional.toArray());
+        return { tokens, expanded };
+    }
+
     /**
      * External preprocessor. Produces complete character-level output plus LSP
      * metadata; a second lexer recognizes PEARL tokens in that complete text.
@@ -157,14 +178,16 @@ export class Preprocessor {
         problems: ProblemCollection,
         macroReferences: MacroReference[],
         preprocessorConditionalBlocks: PreprocessorConditionalBlockCollection,
-        logger: Logger
+        logger: Logger,
+        provisionalLexicalProblems: readonly Problem[] = []
     ): ExternalPreprocessorResult {
         const output = new ExternalPreprocessorResultBuilder(source);
         const input = new LexerTokenStream(tokens, source);
         const preprocessor = new Preprocessor(
             input, source, context, problems, macroReferences,
             preprocessorConditionalBlocks, logger, output, 0, [],
-            source instanceof FileSource ? detectIncludeGuard(tokens) : undefined
+            source instanceof FileSource ? detectIncludeGuard(tokens) : undefined,
+            provisionalLexicalProblems
         );
         while (!preprocessor.eof()) preprocessor.next();
         for (const reference of macroReferences) output.addMacroReference(reference);
@@ -288,12 +311,31 @@ export class Preprocessor {
         } else {
             this.handleUnknownDirective();
         }
+        this.publishDirectiveLexicalProblems(token.location.span.start);
+    }
+
+    /** The external phase owns diagnostics for consumed directive frames only.
+     * Discard earlier provisional PEARL diagnostics, never infer compiler
+     * activity from physical positions. Lexer diagnostics arrive in token order.
+     */
+    private publishDirectiveLexicalProblems(start: number): void {
+        const end = this.input.current().location.span.start;
+        while (this.nextLexicalProblem < this.provisionalLexicalProblems.length) {
+            const problem = this.provisionalLexicalProblems[this.nextLexicalProblem]!;
+            if (problem.location.span.start >= end) break;
+            this.nextLexicalProblem++;
+            if (problem.location.span.start < start) continue;
+            this.problems.add(this.includeSites.length
+                ? problem.withIncludeOccurrenceId(includeOccurrenceId(this.includeSites))
+                : problem);
+        }
     }
 
     private handleInvalidDirective(token: Token): void {
 
         const text = this.tokenText(token);
         this.handleUnknownDirective();
+        this.publishDirectiveLexicalProblems(token.location.span.start);
         
         this.input.next();
     }
@@ -876,13 +918,14 @@ export class Preprocessor {
         ];
         const start = this.textOutput.length;
         const fileSource = new FileSource(document.uri, document.getText());
-        const lexer = new Lexer(fileSource, this.problems, this.logger);
+        const provisional = new ProblemCollection();
+        const lexer = new Lexer(fileSource, provisional, this.logger);
         const tokens = lexer.tokenize();
         const child = new Preprocessor(
             new LexerTokenStream(tokens, fileSource), fileSource, this.context,
             this.problems, this.macroReferences,
             this.preprocessorConditionalBlocks, this.logger,
-            this.textOutput, this.includeDepth + 1, sites, detectIncludeGuard(tokens)
+            this.textOutput, this.includeDepth + 1, sites, detectIncludeGuard(tokens), provisional.toArray()
         );
         while (!child.eof()) child.next();
 

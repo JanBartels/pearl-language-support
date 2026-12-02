@@ -1,0 +1,13 @@
+! M01: ENTRY: INV structure REF element to writable generic IDENT
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM01;
+PROBLEM;
+TYPE CfgType STRUCT[Ptrs(3) REF STRUCT[]];
+SPC SinkProc ENTRY(REF STRUCT[] IDENT) GLOBAL;
+ProbeProc: PROC(Cfg INV CfgType IDENT);
+    SinkProc(Cfg.Ptrs(1));
+END;
+MODEND;

@@ -1,0 +1,11 @@
+! L21: RETURN writable generic REF from typed REF INV value
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL21;
+PROBLEM;
+ProbeProc: PROC(SourcePtr REF INV CHAR(10)) RETURNS(REF STRUCT[]);
+    RETURN(SourcePtr);
+END;
+MODEND;

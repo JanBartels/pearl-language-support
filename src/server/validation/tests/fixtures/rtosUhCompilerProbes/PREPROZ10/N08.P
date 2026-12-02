@@ -1,0 +1,13 @@
+! N08: Switched DEFINE
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPN08;
+PROBLEM;
+#DEFINE On = 1;
+!:On #DEFINE Choice = 1;
+#IFDEF Choice;
+#DEFINE ChoiceActive = 1;
+#FIN;
+MODEND;

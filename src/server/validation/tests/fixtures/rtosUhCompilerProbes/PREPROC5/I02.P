@@ -1,0 +1,12 @@
+! I02: Collision with the active builtin family constant
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+MODULE PPI02;
+PROBLEM;
+#IFDEF P_PPC;
+    DCL P_PPC INV FIXED INIT(9);
+#FIN;
+#IFDEF P_68K;
+    DCL P_68K INV FIXED INIT(9);
+#FIN;
+MODEND;

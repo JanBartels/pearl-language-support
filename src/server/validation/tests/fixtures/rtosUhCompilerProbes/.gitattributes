@@ -1,0 +1,4 @@
+# Preserve original RTOS-UH source and listing bytes, including CR/CRLF.
+* -text
+README.md text eol=lf
+.gitattributes text eol=lf

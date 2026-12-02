@@ -45,7 +45,7 @@ export class AssignmentParser extends ParserBase {
 
     private parseAssignment(identifier: Token, cont?: Token): AssignmentNode | undefined {
         const target = new NameExpressionParser(this.context).parseAfterIdentifier(identifier);
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const operator = this.expectOperator([':=', '='], 'Expected assignment operator after name.');
         if (!operator) {
             this.synchronize([';', 'END', 'MODEND', 'FIN', 'ELSE', 'ALT', 'OUT']);
@@ -55,7 +55,7 @@ export class AssignmentParser extends ParserBase {
 
         const rhs = new StatementExpressionParser(this.context)
             .parseUntil([';'], 'assignment');
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const semicolon = this.acceptOperator(';');
         if (!semicolon) {
             this.problems.error(this.location(), "Expected ';' after assignment.");

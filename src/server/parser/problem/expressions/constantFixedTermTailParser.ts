@@ -14,7 +14,7 @@ export class ConstantFixedTermTailParser extends TailParser {
         const tails: ConstantFixedTermTail[] = [];
 
         while (true) {
-            this.skipTrivia();
+            this.skipProductionTrivia();
 
             const operator = this.acceptOperator(['*', '//'])
                 ?? this.acceptKeyword('REM');

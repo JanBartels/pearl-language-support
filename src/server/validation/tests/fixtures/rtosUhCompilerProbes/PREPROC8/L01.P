@@ -1,0 +1,12 @@
+! L01: Control: read-only generic REF to INV CHAR IDENT
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL01;
+PROBLEM;
+ProbeProc: PROC(TextObj INV CHAR(10) IDENT);
+    DCL TargetPtr REF INV STRUCT[];
+    TargetPtr = TextObj;
+END;
+MODEND;

@@ -11,13 +11,13 @@ import { ProcedureParameterTypeParser } from './procedureParameterTypeParser';
 /** FormalParameter ::= [IdentifierOrList [VirtualDimensions | DimensionAttribute]] [INV] ParameterType [IDENT]. */
 export class FormalParameterParser extends ParserBase {
     override parse(): FormalParameterNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const identifiers = new OneIdentifierOrListParser(this.context).parse();
         // RTOS-UH permits unnamed formal parameters, e.g. PROC(FLOAT IDENT).
         const dimension = identifiers
             ? new FormalParameterDimensionParser(this.context).parse()
             : undefined;
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const inv = this.acceptKeyword('INV');
 
         const type = new ProcedureParameterTypeParser(this.context).parse()
@@ -29,7 +29,7 @@ export class FormalParameterParser extends ParserBase {
             return undefined;
         }
 
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const ident = this.acceptKeyword(['IDENT', 'IDENTICAL']);
         return new FormalParameterNode(
             identifiers,

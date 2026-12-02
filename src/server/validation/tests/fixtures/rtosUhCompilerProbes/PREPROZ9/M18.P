@@ -1,0 +1,13 @@
+! M18: Label before PROC END
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM18;
+PROBLEM;
+ProbeProc: PROC;
+    DCL Val FIXED;
+    GOTO Done;
+Done:
+END;
+MODEND;

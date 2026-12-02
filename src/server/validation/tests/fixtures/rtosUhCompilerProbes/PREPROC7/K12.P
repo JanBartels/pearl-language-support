@@ -1,0 +1,12 @@
+! K12: Control: generic read-only REF return of a global object
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK12;
+PROBLEM;
+DCL TextObj CHAR(3);
+ProbeProc: PROC RETURNS(REF INV STRUCT[]);
+    RETURN(TextObj);
+END;
+MODEND;

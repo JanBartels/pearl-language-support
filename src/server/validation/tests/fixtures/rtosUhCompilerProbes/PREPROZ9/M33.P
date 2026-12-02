@@ -1,0 +1,14 @@
+! M33: CHAR literal actual parameter to REF INV STRUCT[] IDENT
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM33;
+PROBLEM;
+SinkProc: PROC(Arg REF INV STRUCT[] IDENT);
+    RETURN;
+END;
+ProbeProc: PROC;
+    SinkProc('abc');
+END;
+MODEND;

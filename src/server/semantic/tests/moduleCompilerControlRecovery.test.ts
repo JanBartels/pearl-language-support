@@ -83,3 +83,37 @@ test('Each MODULE receives independent processor warning', () => {
     assert.equal(result.modules.length, 2);
     assert.equal(result.semantic.diagnostics.filter(d => d.code === Code.MissingProcessorSetting).length, 1);
 });
+
+test('MODE lists apply each option in source order without crossing module boundaries', () => {
+    const result = analyze('P=MPC603; SC=2000; MODE=NOLSTOP,DEBUG,PAD,NOPAD; MODULE First; PROBLEM; MODEND DEBUG; P=MPC603; SC=2000; MODULE Second; PROBLEM; MODEND;');
+    assert.deepEqual(result.problems, []);
+    assert.deepEqual(result.semantic.diagnostics.map(d => d.code), [Code.MultipleModulesInTranslationUnit]);
+    const first = result.semantic.moduleConfigurations.get(result.modules[0]!)!;
+    const second = result.semantic.moduleConfigurations.get(result.modules[1]!)!;
+    assert.deepEqual(first.modes.map(m => m.value), ['NOLSTOP','DEBUG','PAD','NOPAD']);
+    assert.equal(first.noLineStop, true);
+    assert.equal(first.debugInformation, true);
+    assert.equal(first.padding, false);
+    assert.deepEqual(second.modes, []);
+    assert.equal(second.debugInformation, false);
+});
+
+test('MODEND DEBUG without MODE=DEBUG is legal, without changing header configuration', () => {
+    const result = analyze('P=MPC603; SC=2000; MODE=NOLSTOP; MODULE Test; PROBLEM; MODEND DEBUG;');
+    assert.deepEqual(result.problems, []);
+    assert.deepEqual(result.semantic.diagnostics, []);
+    assert.equal(result.semantic.moduleConfigurations.get(result.modules[0]!)?.debugInformation, false);
+});
+
+test('MODE=DEBUG without MODEND DEBUG still reports the established error', () => {
+    const result = analyze('P=MPC603; SC=2000; MODE=NOLSTOP,DEBUG; MODULE Test; PROBLEM; MODEND;');
+    assert.deepEqual(result.problems, []);
+    assert.deepEqual(result.semantic.diagnostics.map(d => d.code), [Code.MissingModendDebug]);
+});
+
+test('unknown mode in a list gets its own diagnostic, later modes remain effective', () => {
+    const result = analyze('P=MPC603; SC=2000; MODE=PAD,Bogus,NOPAD; MODULE Test; PROBLEM; MODEND;');
+    assert.deepEqual(result.problems, []);
+    assert.deepEqual(result.semantic.diagnostics.map(d => d.code), [Code.UnknownCompilerMode]);
+    assert.equal(result.semantic.moduleConfigurations.get(result.modules[0]!)?.padding, false);
+});

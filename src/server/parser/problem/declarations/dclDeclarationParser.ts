@@ -50,6 +50,7 @@ export class DclDeclarationParser extends ParserBase {
             ]);
         } else {
             declarations.push(first);
+            this.skipProductionTrivia();
 
             while (this.acceptComma()) {
                 const checkpoint = this.problemCheckpoint();
@@ -82,6 +83,7 @@ export class DclDeclarationParser extends ParserBase {
                 }
 
                 declarations.push(declaration);
+                this.skipProductionTrivia();
             }
         }
 

@@ -8,7 +8,7 @@ import { ParserBase } from '../../parserBase';
 /** Special formal parameter types not represented by ProblemDataTypeNode. */
 export class ProcedureParameterTypeParser extends ParserBase {
     override parse(): ProcedureParameterTypeNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const keyword = this.acceptKeyword([
             'SEMA', 'BOLT', 'IRPT', 'INTERRUPT', 'SIGNAL', 'DATION'
         ]);
@@ -16,21 +16,21 @@ export class ProcedureParameterTypeParser extends ParserBase {
 
         const qualifiers: SourceValue<string>[] = [];
         if (this.tokenText(keyword) === 'DATION') {
-            this.skipTrivia();
+            this.skipProductionTrivia();
             // RTOS-UH also uses DATION ALPHIC without an explicit direction.
             const direction = this.acceptKeyword(['IN', 'OUT', 'INOUT']);
             if (direction) qualifiers.push(this.tokenValue(direction));
-            this.skipTrivia();
+            this.skipProductionTrivia();
             const dationClass = this.expectKeyword(['ALPHIC', 'BASIC', 'ALL'],
                 'Expected DATION class after direction.');
             if (dationClass) qualifiers.push(this.tokenValue(dationClass));
 
-            this.skipTrivia();
+            this.skipProductionTrivia();
             const control = this.acceptKeyword('CONTROL');
             if (control) {
                 qualifiers.push(this.tokenValue(control));
                 this.expectLeftParenthesis("Expected '(' after CONTROL.");
-                this.skipTrivia();
+                this.skipProductionTrivia();
                 const all = this.expectKeyword('ALL', "Expected 'ALL' in CONTROL(...).");
                 if (all) qualifiers.push(this.tokenValue(all));
                 this.expectRightParenthesis("Expected ')' after CONTROL(ALL).");

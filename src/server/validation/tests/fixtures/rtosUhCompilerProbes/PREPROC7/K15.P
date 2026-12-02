@@ -1,0 +1,11 @@
+! K15: Generic writable REF return of a character literal
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK15;
+PROBLEM;
+ProbeProc: PROC RETURNS(REF STRUCT[]);
+    RETURN('abc');
+END;
+MODEND;

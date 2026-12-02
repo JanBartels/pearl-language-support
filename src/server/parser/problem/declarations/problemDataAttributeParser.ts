@@ -12,7 +12,7 @@ import { InitializationAttributeParser } from "./initializationAttributeParser";
 export class ProblemDataAttributeParser extends ParserBase {
 
     override parse(): ProblemDataAttributeNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         const invToken = this.acceptKeyword("INV");
         const type = new ProblemDataTypeParser(
@@ -41,7 +41,7 @@ export class ProblemDataAttributeParser extends ParserBase {
             this.context
         ).parse();
 
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         if (initialization && this.isKeyword("GLOBAL")) {
             this.problems.error(

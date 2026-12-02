@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
-import { SourceValue } from '../../core/sourceValue';
+import type { SourceValue } from '../../core/sourceValue';
 import { CompilerModeNode } from '../../ast/module/compilerModeNode';
 import { ParserBase } from '../parserBase';
 
 /**
  * Parses the RTOS-UH module-global compiler mode statement:
  *
- *   MODE=<identifier>;
+ *   MODE=<identifier>[,<identifier>...];
  *
  * The parser intentionally accepts the mode name syntactically without
  * interpreting it. Supported mode names and their effects belong to semantic
@@ -28,19 +28,21 @@ export class CompilerModeParser extends ParserBase {
             this.acceptSemicolon();
             return new CompilerModeNode(
                 this.tokenValue(keyword),
-                SourceValue.synthetic('<error>')
+                []
             );
         }
 
-        const modeToken = this.expectIdentifier('Expected compiler mode after MODE=.');
-        if (!modeToken) {
-            this.synchronize([';', 'MODULE', 'SHELLMODULE']);
-            this.acceptSemicolon();
-            return new CompilerModeNode(
-                this.tokenValue(keyword),
-                SourceValue.synthetic('<error>')
-            );
-        }
+        const modes: SourceValue<string>[] = [];
+        do {
+            this.skipProductionTrivia();
+            const modeToken = this.expectIdentifier('Expected compiler mode.');
+            if (!modeToken) {
+                this.synchronize([';', 'MODULE', 'SHELLMODULE']);
+                break;
+            }
+            modes.push(this.tokenValue(modeToken));
+            this.skipProductionTrivia();
+        } while (this.acceptComma());
 
         if (!this.expectSemicolon()) {
             this.synchronize([';', 'MODULE', 'SHELLMODULE']);
@@ -49,7 +51,7 @@ export class CompilerModeParser extends ParserBase {
 
         return new CompilerModeNode(
             this.tokenValue(keyword),
-            this.tokenValue(modeToken)
+            modes
         );
     }
 }

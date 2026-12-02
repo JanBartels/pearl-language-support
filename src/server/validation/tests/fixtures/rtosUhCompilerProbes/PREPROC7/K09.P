@@ -1,0 +1,12 @@
+! K09: Generic read-only reference to a concatenation expression
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK09;
+PROBLEM;
+ProbeProc: PROC;
+    DCL TargetPtr REF INV STRUCT[];
+    TargetPtr = 'a' CAT 'b';
+END;
+MODEND;

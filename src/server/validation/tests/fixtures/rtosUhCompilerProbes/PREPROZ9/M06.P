@@ -1,0 +1,15 @@
+! M06: Ordinary INV data object to writable IDENT (control)
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM06;
+PROBLEM;
+SinkProc: PROC(Arg FIXED IDENT);
+    Arg = 2;
+END;
+ProbeProc: PROC;
+    DCL Val INV FIXED INIT(1);
+    SinkProc(Val);
+END;
+MODEND;

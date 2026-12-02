@@ -1,0 +1,13 @@
+! L09: Writable generic REF to globally declared INV CHAR object
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL09;
+PROBLEM;
+DCL TextObj INV CHAR(10) INIT('abcdefghij');
+ProbeProc: PROC;
+    DCL TargetPtr REF STRUCT[];
+    TargetPtr = TextObj;
+END;
+MODEND;

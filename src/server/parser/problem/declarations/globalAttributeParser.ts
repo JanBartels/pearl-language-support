@@ -8,7 +8,7 @@ import { GlobalAttributeNode } from '../../../ast/problem/declarations/globalAtt
 export class GlobalAttributeParser extends ParserBase {
 
     override parse(): GlobalAttributeNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const keyword = this.acceptKeyword('GLOBAL');
         if (!keyword) return undefined;
 

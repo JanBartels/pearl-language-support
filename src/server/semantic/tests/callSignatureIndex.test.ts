@@ -167,3 +167,32 @@ test('FREE compatibility procedure uses the declared signature and ordinary call
     }
     assert.deepEqual(result.semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
 });
+
+test('SPC grouped documentary names expand to individual signature parameters', () => {
+    const result = analyze('SPC External ENTRY((A,B,C) FIXED, (D,E) CHAR(2)) GLOBAL;',
+        "External(1, 2, 3, 'a', 'b');");
+    assert.deepEqual(result.problems, []);
+    const sig = result.signatures.get(result.calls[0]!)?.[0];
+    assert.ok(sig && sig.kind === 'procedure');
+    assert.deepEqual(sig.parameters.map(p => p.name?.value), ['A','B','C','D','E']);
+    assert.equal(sig.procedureType.parameters.length, 5);
+    assert.deepEqual(result.semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
+});
+
+test('a grouped SPC matches an individually declared PROC and retains exact arity', () => {
+    const result = analyze('SPC Local ENTRY((A,B) FIXED); Local: PROC(X FIXED, Y FIXED); END;',
+        'Local(1,2); Local(1);');
+    assert.deepEqual(result.problems, []);
+    const errors = result.semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0]!.message, /2 Aktualparameter/);
+});
+
+test('grouped names in REF PROC use the same signature expansion', () => {
+    const result = analyze('DCL Handler REF PROC((A,B) FIXED);', 'Handler(1,2);');
+    assert.deepEqual(result.problems, []);
+    const sig = result.signatures.get(result.calls[0]!)?.[0];
+    assert.ok(sig && sig.kind === 'procedure');
+    assert.deepEqual(sig.parameters.map(p => p.name?.value), ['A','B']);
+    assert.deepEqual(result.semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
+});

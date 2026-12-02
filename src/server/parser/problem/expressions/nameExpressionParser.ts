@@ -15,7 +15,7 @@ import { ExpressionParser } from './expressionParser';
  */
 export class NameExpressionParser extends ParserBase {
     override parse(): NameExpressionNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const identifier = this.acceptIdentifier();
         return identifier ? this.parseAfterIdentifier(identifier) : undefined;
     }
@@ -23,10 +23,10 @@ export class NameExpressionParser extends ParserBase {
     parseAfterIdentifier(identifier: Token): NameExpressionNode {
         const segments = [this.parseSegment(this.tokenValue(identifier))];
         while (true) {
-            this.skipTrivia();
+            this.skipProductionTrivia();
             const dot = this.acceptOperator('.');
             if (!dot) break;
-            this.skipTrivia();
+            this.skipProductionTrivia();
             // BIT/CHAR/CHARACTER are keywords, not identifiers, but can
             // occur after '.' as standard component selectors.
             const segmentName = this.acceptIdentifier()
@@ -44,7 +44,7 @@ export class NameExpressionParser extends ParserBase {
     }
 
     private parseSegment(identifier: SourceValue<string>, dot?: SourceValue<string>): NameSegmentNode {
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const opening = this.acceptOperator('(');
         const suffix = opening ? this.parseArguments(this.tokenValue(opening)) : undefined;
         return new NameSegmentNode(identifier, dot, suffix);
@@ -53,7 +53,7 @@ export class NameExpressionParser extends ParserBase {
     private parseArguments(opening: SourceValue<string>): NameArgumentListNode {
         const expressions: (ExpressionNode | undefined)[] = [];
         const commas: SourceValue<string>[] = [];
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         if (!this.isOperator(')')) {
             while (true) {
@@ -62,11 +62,11 @@ export class NameExpressionParser extends ParserBase {
                 if (!expression) {
                     this.problems.error(this.location(), 'Expected expression in name parentheses.');
                 }
-                this.skipTrivia();
+                this.skipProductionTrivia();
                 const comma = this.acceptOperator(',');
                 if (!comma) break;
                 commas.push(this.tokenValue(comma));
-                this.skipTrivia();
+                this.skipProductionTrivia();
                 if (this.isOperator(')')) {
                     expressions.push(undefined);
                     this.problems.error(this.location(), "Expected expression after ','.");
@@ -76,7 +76,7 @@ export class NameExpressionParser extends ParserBase {
             }
         }
 
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const closing = this.acceptOperator(')');
         if (!closing) {
             this.problems.error(this.location(), "Expected ')' after name parentheses.");

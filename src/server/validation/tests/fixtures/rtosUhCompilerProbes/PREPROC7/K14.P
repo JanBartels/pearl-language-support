@@ -1,0 +1,11 @@
+! K14: Generic read-only REF return of a character literal
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK14;
+PROBLEM;
+ProbeProc: PROC RETURNS(REF INV STRUCT[]);
+    RETURN('abc');
+END;
+MODEND;

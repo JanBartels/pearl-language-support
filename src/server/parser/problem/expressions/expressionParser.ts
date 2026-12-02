@@ -46,7 +46,7 @@ export class ExpressionParser extends ParserBase {
         if (!left) return undefined;
 
         while (true) {
-            this.skipTrivia();
+            this.skipProductionTrivia();
             const operator = DYADIC_OPERATORS.get(this.tokenText());
             if (!operator || operator.power < minimumPower
                 || !(this.isOperator(this.tokenText()) || this.isKeyword(this.tokenText()))) {
@@ -55,7 +55,7 @@ export class ExpressionParser extends ParserBase {
 
             const operatorToken = this.current();
             this.next();
-            this.skipTrivia();
+            this.skipProductionTrivia();
             // RTOS-UH requires parentheses around a negative SHIFT distance:
             // B SHIFT (-2), not B SHIFT -2. The PEARL 90 report permits
             // the latter, so this is an intentional dialect restriction.
@@ -77,7 +77,7 @@ export class ExpressionParser extends ParserBase {
     }
 
     private parseMonadicOrOperand(): ExpressionNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
         if (this.isKeyword('TRY')) {
             const keyword = this.tokenValue(this.current());
             this.next();
@@ -119,7 +119,7 @@ export class ExpressionParser extends ParserBase {
             this.next();
             const value = this.tokenValue(token);
             const integer = this.tokenKind(token) === TokenKind.IntegerLiteral;
-            this.skipTrivia();
+            this.skipProductionTrivia();
             // Reuse the existing temporal-constant tail parsers from INIT.
             // The first numeric token belongs to the same expression and is
             // consumed exactly once; do not reinterpret arbitrary expressions.
@@ -145,7 +145,7 @@ export class ExpressionParser extends ParserBase {
             if (!expression) {
                 this.problems.error(this.location(), 'Expected expression after opening parenthesis.');
             }
-            this.skipTrivia();
+            this.skipProductionTrivia();
             const closingToken = this.acceptOperator(')');
             if (!closingToken) {
                 this.problems.error(this.location(), "Expected ')' after expression.");
@@ -202,16 +202,16 @@ export class ExpressionParser extends ParserBase {
         numeric: boolean
     ): LiteralExpressionNode {
         if (!numeric) return new LiteralExpressionNode(literal);
-        this.skipTrivia();
+        this.skipProductionTrivia();
         // Optional precision on numeric literals, e.g. 1(31) or 1.5(55).
         const opening = this.acceptOperator('(');
         if (!opening) return new LiteralExpressionNode(literal);
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const precisionToken = this.acceptIntegerLiteral();
         if (!precisionToken) {
             this.problems.error(this.location(), 'Expected numeric literal precision.');
         }
-        this.skipTrivia();
+        this.skipProductionTrivia();
         const closing = this.acceptOperator(')');
         if (!closing) {
             this.problems.error(this.location(), "Expected ')' after numeric literal precision.");

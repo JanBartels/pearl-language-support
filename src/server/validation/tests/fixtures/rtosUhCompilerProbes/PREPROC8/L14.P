@@ -1,0 +1,12 @@
+! L14: Writable generic REF from generic REF INV value
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL14;
+PROBLEM;
+ProbeProc: PROC(SourcePtr REF INV STRUCT[]);
+    DCL TargetPtr REF STRUCT[];
+    TargetPtr = SourcePtr;
+END;
+MODEND;

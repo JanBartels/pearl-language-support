@@ -1,0 +1,13 @@
+! L06: Control: same array element with writable IDENT parameter
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL06;
+PROBLEM;
+TYPE CfgType STRUCT[Idx FIXED, TxtPool(3) CHAR(10)];
+ProbeProc: PROC(Cfg CfgType IDENT);
+    DCL TargetPtr REF STRUCT[];
+    TargetPtr = Cfg.TxtPool(Cfg.Idx);
+END;
+MODEND;

@@ -11,7 +11,7 @@ export class OneIdentifierOrListParser extends ParserBase {
 
     override parse(): OneIdentifierOrListNode | undefined {
 
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         /*
          * OneIdentifierOrList ::=
@@ -20,7 +20,7 @@ export class OneIdentifierOrListParser extends ParserBase {
          */
 
         if (this.acceptLeftParenthesis()) {
-            return this.parseIdentifierList();
+            return this.parseAfterOpening();
         }
 
         const identifier = this.acceptIdentifier();
@@ -37,11 +37,13 @@ export class OneIdentifierOrListParser extends ParserBase {
         );
     }
 
-    private parseIdentifierList():
+    /** Parse the identifier list after its opening parenthesis was consumed. */
+    parseAfterOpening():
         OneIdentifierOrListNode | undefined {
 
         const identifiers: SourceValue<string>[] = [];
 
+        this.skipProductionTrivia();
         const first = this.expectIdentifier(
             "Expected identifier in identifier list."
         );
@@ -66,7 +68,9 @@ export class OneIdentifierOrListParser extends ParserBase {
             this.tokenValue(first)
         );
 
+        this.skipProductionTrivia();
         while (this.acceptComma()) {
+            this.skipProductionTrivia();
 
             const identifier = this.expectIdentifier(
                 "Expected identifier after ','."
@@ -84,6 +88,7 @@ export class OneIdentifierOrListParser extends ParserBase {
             identifiers.push(
                 this.tokenValue(identifier)
             );
+            this.skipProductionTrivia();
         }
 
         /*

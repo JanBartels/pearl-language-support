@@ -1,0 +1,12 @@
+! L20: RETURN writable generic REF to INV IDENT structure element
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL20;
+PROBLEM;
+TYPE CfgType STRUCT[Idx FIXED, TxtPool(3) CHAR(10)];
+ProbeProc: PROC(Cfg INV CfgType IDENT) RETURNS(REF STRUCT[]);
+    RETURN(Cfg.TxtPool(Cfg.Idx));
+END;
+MODEND;

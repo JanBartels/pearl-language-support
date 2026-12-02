@@ -129,7 +129,7 @@ import type { DurationConstantComponent } from '../../ast/problem/expressions/du
 import type { ConstantFixedFactorOperand } from '../../ast/problem/expressions/constantFixedFactorNode';
 import type { SignedConstantExpressionOperand } from '../../ast/problem/expressions/signedConstantExpressionNode';
 import type { InitElementValue } from '../../ast/problem/declarations/initElementNode';
-export const AST_GRAPH_TRANSPORT_VERSION = 3 as const;
+export const AST_GRAPH_TRANSPORT_VERSION = 4 as const;
 export type AstFieldWire = string | number | boolean | null | {
     readonly tag: 'missing';
 } | {
@@ -326,7 +326,7 @@ export class AstGraphEncoder {
             }
             case AstKind.CompilerMode: {
                 const n = node as CompilerModeNode;
-                record = { id, kind: node.kind, fields: [valueRef(n.keyword), valueRef(n.mode)] };
+                record = { id, kind: node.kind, fields: [valueRef(n.keyword), arrayRef(n.modes, valueRef)] };
                 break;
             }
             case AstKind.ConstantFixedExpression: {
@@ -566,7 +566,7 @@ export class AstGraphEncoder {
             }
             case AstKind.ProcedureSpecificationParameter: {
                 const n = node as ProcedureSpecificationParameterNode;
-                record = { id, kind: node.kind, fields: [(n.name === undefined ? absent : valueRef(n.name)), (n.dimensions === undefined ? absent : nodeRef(n.dimensions)), nodeRef(n.type), (n.ident === undefined ? absent : valueRef(n.ident)), (n.invKeyword === undefined ? absent : valueRef(n.invKeyword))] };
+                record = { id, kind: node.kind, fields: [(n.identifiers === undefined ? absent : nodeRef(n.identifiers)), (n.dimensions === undefined ? absent : nodeRef(n.dimensions)), nodeRef(n.type), (n.ident === undefined ? absent : valueRef(n.ident)), (n.invKeyword === undefined ? absent : valueRef(n.invKeyword))] };
                 break;
             }
             case AstKind.ProcessorSetting: {
@@ -970,7 +970,7 @@ export function decodeAstGraph(wire: AstGraphWire): DecodedAstGraph {
                 case AstKind.CompilerMode: {
                     if (f.length !== 2)
                         throw new Error("AST CompilerModeNode argument count");
-                    n = new CompilerModeNode((decodeValueRef(f[0]!) as SourceValue<string>), (decodeValueRef(f[1]!) as SourceValue<string>));
+                    n = new CompilerModeNode((decodeValueRef(f[0]!) as SourceValue<string>), (decodeArray(f[1]!, decodeValueRef) as readonly SourceValue<string>[]));
                     break;
                 }
                 case AstKind.ConstantFixedExpression: {
@@ -1258,7 +1258,7 @@ export function decodeAstGraph(wire: AstGraphWire): DecodedAstGraph {
                 case AstKind.ProcedureSpecificationParameter: {
                     if (f.length !== 5)
                         throw new Error("AST ProcedureSpecificationParameterNode argument count");
-                    n = new ProcedureSpecificationParameterNode(((isAbsent(f[0]!) ? undefined : decodeValueRef(f[0]!)) as SourceValue<string> | undefined), ((isAbsent(f[1]!) ? undefined : decodeNodeRef(f[1]!)) as VirtualDimensionListNode | undefined), (decodeNodeRef(f[2]!) as FormalParameterTypeNode), ((isAbsent(f[3]!) ? undefined : decodeValueRef(f[3]!)) as SourceValue<string> | undefined), ((isAbsent(f[4]!) ? undefined : decodeValueRef(f[4]!)) as SourceValue<string> | undefined));
+                    n = new ProcedureSpecificationParameterNode(((isAbsent(f[0]!) ? undefined : decodeNodeRef(f[0]!)) as OneIdentifierOrListNode | undefined), ((isAbsent(f[1]!) ? undefined : decodeNodeRef(f[1]!)) as VirtualDimensionListNode | undefined), (decodeNodeRef(f[2]!) as FormalParameterTypeNode), ((isAbsent(f[3]!) ? undefined : decodeValueRef(f[3]!)) as SourceValue<string> | undefined), ((isAbsent(f[4]!) ? undefined : decodeValueRef(f[4]!)) as SourceValue<string> | undefined));
                     break;
                 }
                 case AstKind.ProcessorSetting: {

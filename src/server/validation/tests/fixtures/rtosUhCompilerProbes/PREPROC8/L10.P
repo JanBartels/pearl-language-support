@@ -1,0 +1,13 @@
+! L10: Writable generic REF to globally declared INV FIXED object
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL10;
+PROBLEM;
+DCL NumObj INV FIXED INIT(42);
+ProbeProc: PROC;
+    DCL TargetPtr REF STRUCT[];
+    TargetPtr = NumObj;
+END;
+MODEND;

@@ -24,7 +24,7 @@ export class DurationConstantTailParser extends TailParser {
     parseTail(
         first: DurationConstantPrefix
     ): DurationConstantNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         const firstUnit = this.acceptDurationUnit();
 
@@ -48,7 +48,7 @@ export class DurationConstantTailParser extends TailParser {
         let previousUnit = firstUnit.value;
 
         while (previousUnit !== 'SEC') {
-            this.skipTrivia();
+            this.skipProductionTrivia();
 
             const integer = this.acceptIntegerLiteral();
             const floatingPoint = integer
@@ -62,7 +62,7 @@ export class DurationConstantTailParser extends TailParser {
 
             const value = this.tokenValue(number);
 
-            this.skipTrivia();
+            this.skipProductionTrivia();
 
             const unit = this.acceptDurationUnit();
 

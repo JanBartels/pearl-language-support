@@ -1,0 +1,13 @@
+! N07: Two switches on one line
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPN07;
+PROBLEM;
+#DEFINE On = 1;
+!:On DCL Flag INV FIXED INIT(1); !:Flag DCL Second INV FIXED INIT(2);
+#IFDEF Second;
+#DEFINE SecondActive = 1;
+#FIN;
+MODEND;

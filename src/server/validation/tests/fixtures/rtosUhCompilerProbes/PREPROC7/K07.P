@@ -1,0 +1,12 @@
+! K07: Generic read-only reference to a numeric literal
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK07;
+PROBLEM;
+ProbeProc: PROC;
+    DCL TargetPtr REF INV STRUCT[];
+    TargetPtr = 42;
+END;
+MODEND;

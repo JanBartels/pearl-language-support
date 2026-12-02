@@ -1,0 +1,13 @@
+! L07: Typed writable REF to INV IDENT structure array element
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL07;
+PROBLEM;
+TYPE CfgType STRUCT[Idx FIXED, TxtPool(3) CHAR(10)];
+ProbeProc: PROC(Cfg INV CfgType IDENT);
+    DCL TargetPtr REF CHAR(10);
+    TargetPtr = Cfg.TxtPool(Cfg.Idx);
+END;
+MODEND;

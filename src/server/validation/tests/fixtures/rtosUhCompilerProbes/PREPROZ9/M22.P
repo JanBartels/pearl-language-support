@@ -1,0 +1,14 @@
+! M22: Label before CASE FIN
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM22;
+PROBLEM;
+ProbeProc: PROC;
+    DCL Val FIXED;
+    CASE Val
+    ALT (1) GOTO Done;
+    Done: FIN;
+END;
+MODEND;

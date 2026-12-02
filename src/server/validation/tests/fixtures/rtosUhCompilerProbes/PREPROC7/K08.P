@@ -1,0 +1,12 @@
+! K08: Control: CAT in an ordinary character value assignment
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK08;
+PROBLEM;
+ProbeProc: PROC;
+    DCL TextObj CHAR(2);
+    TextObj = 'a' CAT 'b';
+END;
+MODEND;

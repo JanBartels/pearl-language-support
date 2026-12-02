@@ -1,0 +1,15 @@
+! M03: PROC: INV structure REF element to writable generic IDENT
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM03;
+PROBLEM;
+TYPE CfgType STRUCT[Ptrs(3) REF STRUCT[]];
+SinkProc: PROC(Arg REF STRUCT[] IDENT);
+    Arg = NIL;
+END;
+ProbeProc: PROC(Cfg INV CfgType IDENT);
+    SinkProc(Cfg.Ptrs(1));
+END;
+MODEND;

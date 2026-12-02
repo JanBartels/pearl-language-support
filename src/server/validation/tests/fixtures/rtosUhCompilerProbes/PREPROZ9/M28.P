@@ -1,0 +1,16 @@
+! M28: Overlapping CHAR ranges in separate alternatives
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM28;
+PROBLEM;
+ProbeProc: PROC;
+    DCL Choice CHAR(1);
+    DCL Val FIXED;
+    CASE Choice
+    ALT ('A':'D') Val = 1;
+    ALT ('C':'F') Val = 2;
+    FIN;
+END;
+MODEND;

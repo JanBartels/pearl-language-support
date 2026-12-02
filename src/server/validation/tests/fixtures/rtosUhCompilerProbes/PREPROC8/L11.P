@@ -1,0 +1,12 @@
+! L11: Writable generic REF to INV FIXED IDENT parameter
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL11;
+PROBLEM;
+ProbeProc: PROC(NumObj INV FIXED IDENT);
+    DCL TargetPtr REF STRUCT[];
+    TargetPtr = NumObj;
+END;
+MODEND;

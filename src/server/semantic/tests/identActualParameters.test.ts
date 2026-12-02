@@ -31,7 +31,8 @@ function analyze(body: string) {
     const root = new Parser(stream, problems, logger).parse();
     const semantic = new SemanticAnalyzer().analyze(root, context.activeBlockComments);
     const errors = semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error);
-    return { syntax: problems.toArray().map(p => p.message), errors, source };
+    const warnings = semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Warning);
+    return { syntax: problems.toArray().map(p => p.message), errors, warnings, source };
 }
 
 const definitions = `
@@ -135,11 +136,33 @@ test('a REF PROC signature uses IDENT even through a TYPE alias', () => {
         [SemanticDiagnosticCode.InvalidIdentificationArgument]);
 });
 
-test('NIL cannot serve as an IDENT argument even without an inferred scalar type', () => {
-    const result = analyze(`F: PROC(X FIXED IDENT) RETURNS(FIXED);
-        RETURN(X); END;
-        R: PROC RETURNS(FIXED); RETURN(F(NIL)); END;`);
+test('M16: NIL is accepted with a safety warning in ordinary IDENT calls', () => {
+    const result = analyze(`${definitions}
+        SPC External ENTRY(FIXED IDENT) GLOBAL;
+        R: PROC RETURNS(FIXED);
+            CALL P(NIL, 1);
+            External((NIL));
+            RETURN(F(NIL));
+        END;`);
     assert.deepEqual(result.syntax, []);
-    assert.deepEqual(result.errors.map(d => d.code),
-        [SemanticDiagnosticCode.InvalidIdentificationArgument]);
+    assert.deepEqual(result.errors, []);
+    assert.deepEqual(result.warnings.map(d => d.code), [
+        SemanticDiagnosticCode.NilIdentificationArgument,
+        SemanticDiagnosticCode.NilIdentificationArgument,
+        SemanticDiagnosticCode.NilIdentificationArgument
+    ]);
+    assert.ok(result.warnings.every(d => /Adresse 0/.test(d.message)));
+});
+
+test('NIL IDENT exception applies through TYPE aliases and REF PROC calls', () => {
+    const result = analyze(`TYPE Data FIXED;
+        TYPE Callback REF PROC(INV Data IDENT) RETURNS(FIXED);
+        R: PROC RETURNS(FIXED);
+            DCL Handler Callback;
+            RETURN(Handler((NIL)));
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors, []);
+    assert.deepEqual(result.warnings.map(d => d.code),
+        [SemanticDiagnosticCode.NilIdentificationArgument]);
 });

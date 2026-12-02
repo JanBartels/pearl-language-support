@@ -1,0 +1,13 @@
+! N09: Switched INCLUDE after prefix
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPN09;
+PROBLEM;
+#DEFINE On = 1;
+!:On #INCLUDE SWITCH.INC;
+#IFDEF IncludedFlag;
+#DEFINE IncludeActive = 1;
+#FIN;
+MODEND;

@@ -23,7 +23,7 @@ export class SimpleTypeParser extends ParserBase {
 
     override parse(): SimpleTypeNode | undefined {
 
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         const keyword = this.acceptKeyword(SIMPLE_TYPES);
         if (!keyword) {
@@ -35,6 +35,7 @@ export class SimpleTypeParser extends ParserBase {
         let precisionOrLength:
             ConstantFixedExpressionNode | undefined;
 
+        this.skipProductionTrivia();
         if (
             this.hasOptionalPrecisionOrLength(keywordText)
             && this.acceptLeftParenthesis()

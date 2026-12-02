@@ -8,7 +8,7 @@ import { ConstantFixedExpressionTailParser } from './constantFixedExpressionTail
 
 export class ConstantFixedExpressionParser extends ParserBase {
     override parse(): ConstantFixedExpressionNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         const firstTerm = new ConstantFixedTermParser(this.context).parse();
 

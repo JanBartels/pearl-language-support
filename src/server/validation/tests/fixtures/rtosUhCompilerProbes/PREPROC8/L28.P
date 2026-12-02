@@ -1,0 +1,16 @@
+! L28: HTTP idiom: obtain generic REF and retype to REF LCHAR
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL28;
+PROBLEM;
+TYPE CfgType STRUCT[Idx FIXED, TxtPool(3) CHAR(10)];
+TYPE LCHAR CHAR(255);
+ProbeProc: PROC(Cfg INV CfgType IDENT);
+    DCL TargetPtr REF STRUCT[];
+    DCL TextPtr REF LCHAR;
+    TargetPtr = Cfg.TxtPool(Cfg.Idx);
+    TextPtr = TargetPtr;
+END;
+MODEND;

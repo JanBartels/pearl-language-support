@@ -1,0 +1,12 @@
+! L03: Control: typed read-only REF to INV CHAR IDENT
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL03;
+PROBLEM;
+ProbeProc: PROC(TextObj INV CHAR(10) IDENT);
+    DCL TargetPtr REF INV CHAR(10);
+    TargetPtr = TextObj;
+END;
+MODEND;

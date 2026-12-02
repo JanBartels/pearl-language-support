@@ -35,7 +35,9 @@ export interface ObjectExpressionInfo {
 /** Stable literal storage is addressable for a REF transfer, but is not an
  * ordinary data object (in particular, not an IDENT or assignment target).
  */
-export type ReferenceTransferSourceInfo = ObjectExpressionInfo | {
+export type ReferenceTransferSourceInfo = (ObjectExpressionInfo & {
+    readonly protectionOrigin?: NameAccessProtectionOrigin;
+}) | {
     readonly category: 'literal-storage';
     readonly assignmentProtected: true;
 };
@@ -53,7 +55,7 @@ export function isCharacterLiteralExpression(expression: ExpressionNode): boolea
         && /^'(?:[^']|'')*'$/.test(value.literal.value);
 }
 
-/** Assignment and RETURN use the strict, provisional UH literal-storage rule.
+/** Assignment and RETURN use the confirmed UH literal-storage rule.
  * Keep the ordinary object classifier and the legacy REF parameter policy
  * separate: an addressable literal is never a reference variable.
  */
@@ -65,7 +67,7 @@ export function classifyReferenceTransferSourceInfo(
     if (isCharacterLiteralExpression(expression)) {
         return { category: 'literal-storage', assignmentProtected: true };
     }
-    return classifyObjectExpressionInfo(expression, environment, resolveType);
+    return classifyNameAccessInfo(expression, environment, resolveType);
 }
 
 export function classifyObjectExpression(
@@ -85,7 +87,11 @@ export interface NameAccessSegmentInfo {
     readonly assignmentProtected: boolean;
 }
 
+export type NameAccessProtectionOrigin = 'direct-object' | 'ident-structure-component';
+
 export interface NameAccessInfo extends ObjectExpressionInfo {
+    /** Narrow UH transfer exceptions must not alter effective object protection. */
+    readonly protectionOrigin?: NameAccessProtectionOrigin;
     readonly segments: readonly NameAccessSegmentInfo[];
     /** The selected value type, needed for an explicit CONT destination. */
     readonly selectedType?: SemanticType;
@@ -109,12 +115,16 @@ export function classifyBoundNameExpressionInfo(
     });
     let type: SemanticType | undefined;
     let protectedObject = false;
+    let protectedIdentStructure = false;
+    let selectedStructComponent = false;
     switch (symbol.kind) {
         case SymbolKind.DataObject:
         case SymbolKind.Parameter:
         case SymbolKind.Identification:
             type = symbol.type;
             protectedObject = symbol.assignmentProtected;
+            protectedIdentStructure = symbol.kind === SymbolKind.Identification
+                && symbol.byIdentification && protectedObject;
             break;
         case SymbolKind.LoopControlVariable:
             type = symbol.type;
@@ -126,12 +136,14 @@ export function classifyBoundNameExpressionInfo(
     }
     for (let index = 0; index < name.segments.length; index++) {
         const segment = name.segments[index];
+        if (!segment) return unknown();
         if (index > 0) {
             let owner = type && resolveType(type);
             if (owner?.kind === SemanticTypeKind.Reference) {
                 // A selector dereferences the pointer before selecting a
                 // component. Its own INV does not protect the target.
                 protectedObject = owner.targetInvariant;
+                protectedIdentStructure = false;
                 owner = resolveType(owner.target);
             }
             if (!owner) return unknown();
@@ -151,6 +163,7 @@ export function classifyBoundNameExpressionInfo(
                 continue;
             }
             if (owner.kind !== SemanticTypeKind.Struct) return value();
+            selectedStructComponent = true;
             type = owner.components.find(component => component.name.value === segment.identifier.value)?.type;
         }
         if (!type) return unknown();
@@ -158,6 +171,7 @@ export function classifyBoundNameExpressionInfo(
             let selected = resolveType(type);
             if (selected?.kind === SemanticTypeKind.Reference) {
                 protectedObject = selected.targetInvariant;
+                protectedIdentStructure = false;
                 selected = resolveType(selected.target);
             }
             if (!selected) return unknown();
@@ -167,8 +181,14 @@ export function classifyBoundNameExpressionInfo(
         }
         accesses.push({ identifier: segment.identifier, assignmentProtected: protectedObject });
     }
+    if (!type) return unknown();
+    const protectionOrigin: NameAccessProtectionOrigin | undefined = protectedObject
+        ? protectedIdentStructure && selectedStructComponent ? 'ident-structure-component'
+            : name.segments.length === 1 && !name.segments[0]?.suffix ? 'direct-object' : undefined
+        : undefined;
     return { category: 'object', assignmentProtected: protectedObject,
-        segments: accesses, selectedType: type };
+        segments: accesses, selectedType: type,
+        ...(protectionOrigin ? { protectionOrigin } : {}) };
 }
 
 export function classifyObjectExpressionInfo(
@@ -176,8 +196,17 @@ export function classifyObjectExpressionInfo(
     environment: Environment,
     resolveType: (type: SemanticType) => SemanticType | undefined
 ): ObjectExpressionInfo {
-    const unknown: ObjectExpressionInfo = { category: 'unknown', assignmentProtected: undefined };
-    const value: ObjectExpressionInfo = { category: 'value', assignmentProtected: undefined };
+    const access = classifyNameAccessInfo(expression, environment, resolveType);
+    return { category: access.category, assignmentProtected: access.assignmentProtected };
+}
+
+function classifyNameAccessInfo(
+    expression: ExpressionNode,
+    environment: Environment,
+    resolveType: (type: SemanticType) => SemanticType | undefined
+): NameAccessInfo {
+    const unknown: NameAccessInfo = { category: 'unknown', assignmentProtected: undefined, segments: [] };
+    const value: NameAccessInfo = { category: 'value', assignmentProtected: undefined, segments: [] };
     let current: ExpressionNode | undefined = expression;
     while (current?.kind === AstKind.ParenthesizedExpression) {
         current = (current as ParenthesizedExpressionNode).expression;
@@ -189,8 +218,7 @@ export function classifyObjectExpressionInfo(
     if (!first) return unknown;
     const symbol = resolveSymbol(environment, first.identifier.value);
     if (!symbol) return unknown;
-    const access = classifyBoundNameExpressionInfo(name, symbol, resolveType);
-    return { category: access.category, assignmentProtected: access.assignmentProtected };
+    return classifyBoundNameExpressionInfo(name, symbol, resolveType);
 }
 
 /** Common argument diagnostic anchor; never synthesize source locations. */

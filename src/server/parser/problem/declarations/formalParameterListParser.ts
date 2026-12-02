@@ -8,8 +8,9 @@ import { FormalParameterParser } from './formalParameterParser';
 export class FormalParameterListParser extends TailParser {
     parseList(): FormalParameterNode[] {
         const parameters: FormalParameterNode[] = [];
+        this.skipProductionTrivia();
         if (!this.acceptLeftParenthesis()) return parameters;
-        this.skipTrivia();
+        this.skipProductionTrivia();
         if (this.acceptRightParenthesis()) return parameters;
 
         while (!this.eof()) {
@@ -24,8 +25,11 @@ export class FormalParameterListParser extends TailParser {
                 this.synchronize([',', ')', ';', 'RETURNS', 'GLOBAL', 'END', 'MODEND']);
             }
 
-            this.skipTrivia();
-            if (this.acceptComma()) continue;
+            this.skipProductionTrivia();
+            if (this.acceptComma()) {
+                this.skipProductionTrivia();
+                continue;
+            }
             if (this.acceptRightParenthesis()) return parameters;
             this.problems.error(this.location(), "Expected ',' or ')' in formal parameter list.");
             this.synchronize([',', ')', ';', 'RETURNS', 'GLOBAL', 'END', 'MODEND']);

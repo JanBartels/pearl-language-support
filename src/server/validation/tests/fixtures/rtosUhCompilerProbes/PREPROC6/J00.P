@@ -1,0 +1,12 @@
+! J00: control; ordinary code on the same line as the conditional
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPJ00;
+PROBLEM;
+#IF 0; DCL Dead INV FIXED INIT(9);
+#ELSE; DCL Kept INV FIXED INIT(7);
+#FIN;
+DCL Result INV FIXED INIT(Kept);
+MODEND;

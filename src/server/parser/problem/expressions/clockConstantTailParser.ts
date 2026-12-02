@@ -15,7 +15,7 @@ export class ClockConstantTailParser extends TailParser {
     parseTail(
         hours: SourceValue<string>
     ): ClockConstantNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         if (!this.expectColon("Expected ':' after CLOCK hour value.")) {
             return undefined;

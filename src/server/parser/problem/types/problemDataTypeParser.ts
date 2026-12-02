@@ -15,7 +15,7 @@ export class ProblemDataTypeParser extends ParserBase {
 
     override parse(): ProblemDataTypeNode | undefined {
 
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         const simpleType = new SimpleTypeParser( this.context ).parse();
         if (simpleType) {

@@ -20,9 +20,11 @@ class RecordingTokenStream implements TokenStream {
     constructor(private readonly stream: TokenStream) {}
     current(): Token { return this.stream.current(); }
     peek(offset = 0): Token { return this.stream.peek(offset); }
+    enableSwitchedComment(): void { this.stream.enableSwitchedComment?.(); }
     next(): void {
         if (!this.stream.eof()) {
-            this.tokens.push(this.stream.current());
+            const token = this.stream.current();
+            if (token.kind !== TokenKind.SwitchedCommentPrefix) this.tokens.push(token);
             this.stream.next();
         }
     }
@@ -49,7 +51,8 @@ export class StatementExpressionParser extends ParserBase {
     parseUntil(terminators: readonly string[], description: string): ParsedStatementExpression {
         const recorded = new RecordingTokenStream(this.context.stream);
         const tentative = new ProblemCollection();
-        const expressionContext = new ParserContext(recorded, tentative, this.context.logger);
+        const expressionContext = new ParserContext(recorded, tentative, this.context.logger,
+            undefined, this.context.compilerDirectives);
         const expression = new ExpressionParser(expressionContext).parse();
         this.skipTrivia();
         if (!this.isStop(terminators) && !this.eof()) {

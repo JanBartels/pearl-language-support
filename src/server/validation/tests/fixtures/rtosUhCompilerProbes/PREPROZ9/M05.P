@@ -1,0 +1,15 @@
+! M05: Direct INV reference variable to writable REF FIXED IDENT
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM05;
+PROBLEM;
+SinkProc: PROC(Arg REF FIXED IDENT);
+    Arg = NIL;
+END;
+ProbeProc: PROC;
+    DCL Ptr INV REF FIXED INIT(NIL);
+    SinkProc(Ptr);
+END;
+MODEND;

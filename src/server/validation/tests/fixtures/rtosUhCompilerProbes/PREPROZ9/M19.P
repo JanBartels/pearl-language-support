@@ -1,0 +1,14 @@
+! M19: Label before block END
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM19;
+PROBLEM;
+ProbeProc: PROC;
+    DCL Val FIXED;
+    BEGIN
+        GOTO Done;
+    Done: END;
+END;
+MODEND;

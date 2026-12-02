@@ -1,0 +1,14 @@
+! L26: Pass typed REF INV variable as writable generic REF IDENT
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL26;
+PROBLEM;
+SinkProc: PROC(Arg REF STRUCT[] IDENT);
+    RETURN;
+END;
+ProbeProc: PROC(SourcePtr REF INV CHAR(10));
+    CALL SinkProc(SourcePtr);
+END;
+MODEND;

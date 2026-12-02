@@ -1,0 +1,11 @@
+! L27: Control: direct value assignment to INV IDENT must be protected
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL27;
+PROBLEM;
+ProbeProc: PROC(TextObj INV CHAR(10) IDENT);
+    TextObj = 'abcdefghij';
+END;
+MODEND;

@@ -1,0 +1,13 @@
+! K01: Control: typed read-only reference to a global object
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK01;
+PROBLEM;
+DCL TextObj CHAR(3);
+ProbeProc: PROC;
+    DCL TargetPtr REF INV CHAR(3);
+    TargetPtr = TextObj;
+END;
+MODEND;

@@ -32,7 +32,8 @@ function analyze(body: string) {
     const semantic = new SemanticAnalyzer().analyze(root, context.activeBlockComments);
     return {
         syntax: problems.toArray().map(problem => problem.message),
-        errors: semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error)
+        errors: semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error),
+        warnings: semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Warning)
     };
 }
 
@@ -190,7 +191,7 @@ test('NIL is accepted for DATION IDENT in calls and expression functions', () =>
     assert.deepEqual(result.errors, []);
 });
 
-test('NIL for DATION IDENT does not relax ordinary IDENT or DATION type checks', () => {
+test('NIL exceptions do not relax non-NIL DATION or REF IDENT type checks', () => {
     const result = analyze(`
         SPC Device ENTRY(DATION OUT ALPHIC IDENT) GLOBAL;
         SPC Input DATION IN ALPHIC GLOBAL;
@@ -209,19 +210,60 @@ test('NIL for DATION IDENT does not relax ordinary IDENT or DATION type checks',
     assert.deepEqual(result.errors.map(d => d.code), [
         SemanticDiagnosticCode.InvalidIdentificationArgument,
         mismatch, mismatch,
-        SemanticDiagnosticCode.InvalidIdentificationArgument,
         SemanticDiagnosticCode.InvalidIdentificationArgument
     ]);
+    assert.deepEqual(result.warnings.map(d => d.code),
+        [SemanticDiagnosticCode.NilIdentificationArgument]);
 });
 
-test('provisional NIL exception applies to BASIC and other DATION IDENT directions', () => {
+test('M12-M15: NIL for BASIC and ALPHIC DATION IDENT in ENTRY and PROC', () => {
     const result = analyze(`
         SPC Binary ENTRY(DATION IN BASIC IDENT) GLOBAL;
         SPC Text ENTRY(DATION INOUT ALPHIC IDENT) GLOBAL;
+        SPC Output ENTRY(DATION OUT ALPHIC IDENT) GLOBAL;
+        LocalBinary: PROC(Arg DATION IN BASIC IDENT); RETURN; END;
         R: PROC;
             Binary(NIL);
             Text(NIL);
+            Output(NIL);
+            LocalBinary(NIL);
         END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors, []);
+    assert.deepEqual(result.warnings, []);
+});
+
+test('virtual IDENT field scalar aliases match exact lengths in both directions', () => {
+    const result = analyze(`
+        TYPE EntryType CHAR(10);
+        TYPE EntryAlias EntryType;
+        P: PROC(A() EntryAlias IDENT); END;
+        Q: PROC(A() CHAR(10) IDENT); END;
+        R: PROC;
+            DCL Good(256) CHAR(10);
+            DCL AliasArray(3) EntryAlias;
+            DCL Bad(3) CHAR(11);
+            DCL WrongRank(2,2) CHAR(10);
+            P(Good); P(AliasArray); Q(AliasArray);
+            P(Bad); P(WrongRank);
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors.map(d => d.code), [mismatch, mismatch]);
+});
+
+test('DATION IDENT accepts INOUT for either single direction but not the reverse or a class change', () => {
+    const result = analyze(`
+        SPC InProc ENTRY(DATION IN ALPHIC IDENT) GLOBAL;
+        SPC OutProc ENTRY(DATION OUT ALPHIC IDENT) GLOBAL;
+        SPC BothProc ENTRY(DATION INOUT ALPHIC IDENT) GLOBAL;
+        SPC InDev DATION IN ALPHIC GLOBAL;
+        SPC OutDev DATION OUT ALPHIC GLOBAL;
+        SPC BothDev DATION INOUT ALPHIC GLOBAL;
+        SPC BinaryDev DATION INOUT BASIC GLOBAL;
+        R: PROC;
+            InProc(BothDev); OutProc(BothDev); BothProc(BothDev);
+            InProc(OutDev); OutProc(InDev); BothProc(InDev); BothProc(OutDev); OutProc(BinaryDev);
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors.map(d => d.code), Array(5).fill(mismatch));
 });

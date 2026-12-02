@@ -1,0 +1,12 @@
+! L18: Control: generic REF from INV pointer variable with writable target
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPL18;
+PROBLEM;
+ProbeProc: PROC(SourcePtr INV REF CHAR(10));
+    DCL TargetPtr REF STRUCT[];
+    TargetPtr = SourcePtr;
+END;
+MODEND;

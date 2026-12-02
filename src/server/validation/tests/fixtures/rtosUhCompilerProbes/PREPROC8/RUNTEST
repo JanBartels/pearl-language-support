@@ -1,0 +1,17 @@
+: RTOS-UH compiler probes, round 8 - EX RUNTEST
+ECHO Starting 29 compiler probes
+
+FOR PROBE IN -W L00 L01 L02 L03 L04 L05 L06 L07 L08 L09 L10 L11 L12 L13 L14 L15 L16 L17 L18 L19 L20 L21 L22 L23 L24 L25 L26 L27 L28
+DO
+  ECHO Compiling $PROBE.P
+  IF WAIT; P SI=$PROBE.P LO=$PROBE.LP CO=NO
+  THEN
+    ECHO $PROBE.LP - compiler OK
+  ELSE
+    ECHO $PROBE.LP - compiler returned error
+  FI
+DONE
+
+ECHO All 29 compiler calls completed.
+ECHO Please collect the LP files from this directory.
+EXIT 0

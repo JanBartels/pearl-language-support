@@ -25,7 +25,7 @@ export class CompilerModeNode extends AstNode {
 
     constructor(
         public readonly keyword: SourceValue<string>,
-        public readonly mode: SourceValue<string>
+        public readonly modes: readonly SourceValue<string>[]
     ) {
         super(AstKind.CompilerMode);
     }
@@ -35,11 +35,16 @@ export class CompilerModeNode extends AstNode {
     }
 
     override lookupSourceValue(position: SourceOffset): AstLookupResult | undefined {
-        return this.lookupOwnSourceValue(position, this.keyword)
-            ?? this.lookupOwnSourceValue(position, this.mode);
+        const keyword = this.lookupOwnSourceValue(position, this.keyword);
+        if (keyword) return keyword;
+        for (const mode of this.modes) {
+            const found = this.lookupOwnSourceValue(position, mode);
+            if (found) return found;
+        }
+        return undefined;
     }
 
     override dumpLabel(): string {
-        return `CompilerMode(${this.mode.value})`;
+        return `CompilerMode(${this.modes.map(mode => mode.value).join(', ')})`;
     }
 }

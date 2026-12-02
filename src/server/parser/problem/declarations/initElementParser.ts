@@ -25,7 +25,7 @@ import { DurationConstantTailParser } from '../expressions/durationConstantTailP
 
 export class InitElementParser extends ParserBase {
     override parse(): InitElementNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         // NIL is a reserved null reference constant, not an identifier.
         const nil = this.acceptKeyword('NIL');
@@ -48,7 +48,7 @@ export class InitElementParser extends ParserBase {
         if (floatingPoint) {
             const literal = this.tokenValue(floatingPoint);
 
-            this.skipTrivia();
+            this.skipProductionTrivia();
 
             if (this.isKeyword('SEC')) {
                 const duration = new DurationConstantTailParser(this.context).parseTail({
@@ -110,7 +110,7 @@ export class InitElementParser extends ParserBase {
             const integer = this.getBareUnsignedInteger(constantFixedExpression);
 
             if (integer) {
-                this.skipTrivia();
+                this.skipProductionTrivia();
 
                 if (this.isOperator(':')) {
                     const clock = new ClockConstantTailParser(this.context).parseTail(integer);
@@ -193,14 +193,14 @@ export class InitElementParser extends ParserBase {
     private parseSignedElement(
         sign: SourceValue<string>
     ): InitElementNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         const floatingPoint = this.acceptFloatingPointLiteral();
 
         if (floatingPoint) {
             const literal = this.tokenValue(floatingPoint);
 
-            this.skipTrivia();
+            this.skipProductionTrivia();
 
             if (this.isKeyword('SEC')) {
                 const duration = new DurationConstantTailParser(this.context).parseTail({
@@ -227,7 +227,7 @@ export class InitElementParser extends ParserBase {
         if (integer) {
             const literal = this.tokenValue(integer);
 
-            this.skipTrivia();
+            this.skipProductionTrivia();
 
             if (this.isKeyword(['HRS', 'MIN', 'SEC'])) {
                 const duration = new DurationConstantTailParser(this.context).parseTail({

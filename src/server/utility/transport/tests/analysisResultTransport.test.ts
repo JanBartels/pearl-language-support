@@ -250,10 +250,10 @@ test('CASE overlap severity, code and related location survive Validator and tra
     const {result} = roundtrip(original);
     for (const analysis of [original, result]) {
         const warning = [...analysis.problems].find(p => p.code === 'semantic.redundant-case-selection');
-        const error = [...analysis.problems].find(p => p.code === 'semantic.overlapping-case-alternative');
+        const competing = [...analysis.problems].find(p => p.code === 'semantic.overlapping-case-alternative');
         assert.equal(warning?.severity, 'warning');
-        assert.equal(error?.severity, 'error');
-        const related = error?.relatedLocations?.[0]?.location;
+        assert.equal(competing?.severity, 'warning');
+        const related = competing?.relatedLocations?.[0]?.location;
         assert.ok(related);
         const at = mapToOriginalLocation(related);
         assert.equal(at.source.uri, inc);

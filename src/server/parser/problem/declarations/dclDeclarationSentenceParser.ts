@@ -14,7 +14,7 @@ import { DclAttributeParser } from "./dclAttributeParser";
 export class DclDeclarationSentenceParser extends ParserBase {
 
     override parse(): DclDeclarationSentenceNode | undefined {
-        this.skipTrivia();
+        this.skipProductionTrivia();
 
         const identifiers = new OneIdentifierOrListParser(
             this.context

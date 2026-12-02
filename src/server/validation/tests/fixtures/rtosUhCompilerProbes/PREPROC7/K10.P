@@ -1,0 +1,13 @@
+! K10: Generic read-only reference to a named INV character object
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPK10;
+PROBLEM;
+DCL TextObj INV CHAR(3) INIT('abc');
+ProbeProc: PROC;
+    DCL TargetPtr REF INV STRUCT[];
+    TargetPtr = TextObj;
+END;
+MODEND;

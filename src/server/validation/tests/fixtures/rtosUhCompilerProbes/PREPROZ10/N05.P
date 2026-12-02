@@ -1,0 +1,19 @@
+! N05: Expression continuation
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPN05;
+PROBLEM;
+#DEFINE On = 1;
+#DEFINE Off = 0;
+ProbeProc: PROC;
+    DCL X FIXED;
+    X = 1
+    !:On + 2
+    ;
+    X = 1
+    !:Off + 2
+    ;
+END;
+MODEND;

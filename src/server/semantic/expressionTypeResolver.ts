@@ -43,6 +43,10 @@ export interface ExpressionTypeResolverContext {
     reportInvalidCallArity(source: SourceValue<string>, expected: number, actual: number): void;
     reportInvalidIdentificationArgument(source: SourceValue<string>, target: SourceValue<string>,
         position: number, formalName?: string, reason?: 'protected'): void;
+    reportNilIdentificationArgument(
+        source: SourceValue<string>, target: SourceValue<string>, position: number): void;
+    reportReferenceVariableProtectionLoss(
+        source: SourceValue<string>, target: SourceValue<string>, position: number): void;
     reportReferenceTargetProtectionLoss(
         source: SourceValue<string>, target: SourceValue<string>, position: number): void;
     reportMutableReferenceToCharacterLiteral(

@@ -1,0 +1,14 @@
+! M29: CHAR literal actual parameter to REF INV STRUCT[]
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM29;
+PROBLEM;
+SinkProc: PROC(Arg REF INV STRUCT[]);
+    RETURN;
+END;
+ProbeProc: PROC;
+    SinkProc('abc');
+END;
+MODEND;

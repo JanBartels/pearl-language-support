@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { dationSupportsDirection } from './dationCapabilities';
 import { SemanticTypeKind } from './semanticType';
 import type { ProcedureType, SemanticType } from './semanticType';
 import type { ReferenceTransferSourceInfo } from './expressionObject';
@@ -157,6 +158,7 @@ function identical(left: SemanticType, right: SemanticType): boolean {
  *
  * DATION without a direction qualifier is a documented RTOS-UH wildcard for
  * IN/OUT/INOUT, not an unresolved or unknown type (section 5.7.10).
+ * An explicit INOUT actual also supplies either individual direction.
  *
  * The caller resolves top-level TYPE aliases. Nested Named types retain their
  * identity as in semanticTypeEquals; no broad structural coercion is added.
@@ -176,9 +178,27 @@ export function isIdentificationTypeCompatible(
     }
     if (formal.kind === SemanticTypeKind.Dation && actual.kind === SemanticTypeKind.Dation) {
         return formal.dationClass === actual.dationClass
-            && (formal.direction === undefined || formal.direction === actual.direction);
+            && (formal.direction === undefined || formal.direction === actual.direction
+                || (actual.direction !== undefined && formal.direction !== 'INOUT'
+                    && dationSupportsDirection(actual, formal.direction)));
     }
     return semanticTypeEquals(formal, actual, lengths);
+}
+
+/** Resolve scalar TYPE aliases at the virtual IDENT field boundary only.
+ * Retain nominal identity of compound element types and do not descend into
+ * STRUCTs or REF types. Unresolved aliases cannot establish compatibility.
+ */
+export function resolveIdentificationFieldType(
+    type: SemanticType,
+    resolveType: (type: SemanticType) => SemanticType | undefined
+): SemanticType | undefined {
+    if (type.kind !== SemanticTypeKind.Array && type.kind !== SemanticTypeKind.VirtualArray)
+        return type;
+    if (type.elementType.kind !== SemanticTypeKind.Named) return type;
+    const element = resolveType(type.elementType);
+    if (!element) return undefined;
+    return isSimpleValueType(element) ? { ...type, elementType: element } : type;
 }
 
 /** A virtual array reference describes rank and element type, not bounds.
@@ -285,6 +305,41 @@ export function isReferenceTransferCompatible(
         target: source,
         targetInvariant: object.assignmentProtected
     }, lengths);
+}
+
+/** UH assignment/RETURN policy. Keep the general type predicate and the
+ * parameter/INIT policies separate. A protection loss is not type identity.
+ */
+export type ReferenceTransferResult = 'compatible' | 'incompatible' | 'unknown'
+    | 'structure-protection-loss' | 'protected-reference-variable';
+
+export function checkReferenceTransfer(
+    target: SemanticType,
+    source: SemanticType,
+    object: ReferenceTransferSourceInfo,
+    lengths: SimpleTypeLengths = RTOS_UH_DEFAULT_TYPE_LENGTHS
+): ReferenceTransferResult {
+    const compatible = isReferenceTransferCompatible(target, source, object, lengths);
+    if (target.kind !== SemanticTypeKind.Reference
+        && target.kind !== SemanticTypeKind.VoidReference) return 'incompatible';
+    const sourceIsReference = source.kind === SemanticTypeKind.Reference
+        || source.kind === SemanticTypeKind.VoidReference;
+    // L18: a directly selected INV REF variable cannot be copied to a writable
+    // REF. Do not confuse INV on the variable with INV on its target.
+    if (compatible === true && !target.targetInvariant && sourceIsReference
+        && object.category === 'object' && object.assignmentProtected
+        && object.protectionOrigin === 'direct-object') return 'protected-reference-variable';
+    // L05/L07/L20/L28: taking the address of a component of an INV IDENT
+    // structure is accepted despite the inherited protection. Exact target
+    // compatibility still matters. Do not relax REF INV values or literals.
+    if (compatible === false && !target.targetInvariant && !sourceIsReference
+        && object.category === 'object' && object.assignmentProtected
+        && object.protectionOrigin === 'ident-structure-component'
+        && isReferenceTransferCompatible(target, source,
+            { category: 'object', assignmentProtected: false }, lengths) === true) {
+        return 'structure-protection-loss';
+    }
+    return compatible === undefined ? 'unknown' : compatible ? 'compatible' : 'incompatible';
 }
 
 /** Resolve aliases at a REF boundary, without recursively flattening STRUCTs. */

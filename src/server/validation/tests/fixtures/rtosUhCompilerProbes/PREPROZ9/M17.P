@@ -1,0 +1,14 @@
+! M17: NIL to REF STRUCT[] IDENT (negative control)
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM17;
+PROBLEM;
+SinkProc: PROC(Arg REF STRUCT[] IDENT);
+    RETURN;
+END;
+ProbeProc: PROC;
+    SinkProc(NIL);
+END;
+MODEND;

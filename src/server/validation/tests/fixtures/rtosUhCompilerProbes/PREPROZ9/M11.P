@@ -1,0 +1,14 @@
+! M11: CMPW with FIXED(31) in all index positions
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPM11;
+PROBLEM;
+ProbeProc: PROC;
+    DCL (Txt,Pat,Res) CHAR(20);
+    DCL (Lo,Hi) FIXED(31);
+    DCL Num FIXED(15);
+    Num = CMPW(Txt, Lo, Hi, Pat, Lo, Hi);
+END;
+MODEND;
