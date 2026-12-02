@@ -5,19 +5,15 @@ import type { Location } from '../core/location';
 import type { Source } from '../source/source';
 import type { PreprocessorConditionalBlockCollection } from './preprocessorConditionalBlockCollection';
 
+import type { InactiveSourceRegion } from './inactiveSourceRegion';
+export type { InactiveSourceRegion } from './inactiveSourceRegion';
+
 /**
- * Editor-visible inactive source ranges, derived from preprocessor metadata.
- *
+ * Editor-visible inactive source ranges, derived from external preprocessor metadata.
  * Only complete conditional blocks are considered. Nested disabled branches
  * are coalesced, so the editor receives one diagnostic per contiguous region.
  * Directive lines delimiting the region stay active for Hover/navigation.
  */
-export interface InactiveSourceRegion {
-    readonly location: Location;
-    /** The precise include execution in which this branch was disabled. */
-    readonly includeOccurrenceId?: string;
-}
-
 export class PreprocessorInactiveRegionCollector {
     /** Compatibility API for callers interested only in physical ranges. */
     collect(blocks: PreprocessorConditionalBlockCollection): readonly Location[] {

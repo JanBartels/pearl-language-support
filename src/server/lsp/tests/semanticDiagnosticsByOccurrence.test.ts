@@ -3,6 +3,8 @@
 
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
+import { DiagnosticSeverity, DiagnosticTag, type Diagnostic } from 'vscode-languageserver/node';
+import { encodeAnalysisResult, decodeAnalysisResult } from '../../utility/transport/analysisResultTransport';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { Validator } from '../../validation/validator';
 import { defaultSettings } from '../../settings/pearlSettings';
@@ -115,4 +117,81 @@ MODEND;`;
     for (const error of expected) {
         assert.ok(published.diagnostics.some(msg => msg.includes(error.message)));
     }
+});
+
+test('internal inactive hints survive transport and follow the selected include execution', async () => {
+    const main = `P=MPC603; SC=2000; MODULE M; PROBLEM;
+P: PROC;
+DCL Flag INV FIXED INIT(0);
+#include "testinc.h"
+END;
+Q: PROC;
+DCL Flag INV FIXED INIT(1);
+#INCLUDE testinc.h;
+END;
+MODEND;`;
+    const shared = '#IF Flag;\nDCL Left FIXED;\n#ELSE;\nDCL Right FIXED;\n#FIN;\n!:Flag DCL Extra FIXED;\n';
+    const docs = new Map([
+        [unitUri, TextDocument.create(unitUri, 'pearl', 1, main)],
+        [includeUri, TextDocument.create(includeUri, 'pearl', 1, shared)]
+    ]);
+    const registry = {
+        get: (uri: string) => docs.get(uri) ?? null,
+        resolveInclude: (_uri: string, name: string) => name === 'testinc.h' ? docs.get(includeUri) ?? null : null
+    } as unknown as DocumentRegistry;
+    const original = await new Validator(quiet).analyze(docs.get(unitUri)!, defaultSettings, registry);
+    const result = decodeAnalysisResult(structuredClone(encodeAnalysisResult(original)));
+    const occurrences = result.includeOccurrences.filter(o => o.sourceUri === includeUri);
+    assert.equal(occurrences.length, 2);
+    const mapped = mapDiagnostics(result.problems, registry);
+    const isInactive = (d: Diagnostic) => d.message === 'Inaktiver Code (Compiler).';
+    const latest = new Map<string, Diagnostic[]>();
+    const publisher = new DiagnosticPublicationManager((uri, items) => latest.set(uri, items));
+    const publish = () => publisher.publish(unitUri, mapped, result.includedSourceUris, result.includeOccurrences);
+    publish();
+    assert.equal((latest.get(includeUri) ?? []).filter(isInactive).length, 0);
+    for (const [index, occurrence] of occurrences.entries()) {
+        assert.equal(publisher.selectContext(includeUri, unitUri, occurrence.id), true);
+        const hints = latest.get(includeUri)!.filter(isInactive);
+        assert.deepEqual(hints.map(h => docs.get(includeUri)!.getText(h.range).trim()),
+            index === 0 ? ['DCL Left FIXED;', 'DCL Extra FIXED;'] : ['DCL Right FIXED;']);
+        for (const hint of hints) {
+            assert.equal(hint.severity, DiagnosticSeverity.Hint);
+            assert.deepEqual(hint.tags, [DiagnosticTag.Unnecessary]);
+            assert.equal('includeOccurrenceId' in hint, false);
+        }
+        publish();
+        assert.deepEqual(latest.get(includeUri)!.filter(isInactive), hints);
+    }
+    publisher.removeUnit(unitUri);
+    assert.deepEqual(latest.get(includeUri), []);
+});
+
+test('external and internal inactive hints coexist for a root document and clear after reanalysis', async () => {
+    const text = `P=MPC603; SC=2000; MODULE M; PROBLEM;
+#ifdef External
+DCL ExternalDead FIXED;
+#endif
+#IF Internal;
+DCL Live FIXED;
+#ELSE;
+DCL Dead FIXED;
+#FIN;
+!:Internal DCL Extra FIXED;
+MODEND;`;
+    const makeDoc = (value: number) => TextDocument.create(unitUri, 'pearl', value + 1,
+        text.replace('PROBLEM;', `PROBLEM;\n#DEFINE Internal = ${value};`));
+    let doc = makeDoc(0);
+    const registry = {get: (uri: string) => uri === unitUri ? doc : null, resolveInclude: () => null} as unknown as DocumentRegistry;
+    const latest = new Map<string, Diagnostic[]>();
+    const publisher = new DiagnosticPublicationManager((uri, items) => latest.set(uri, items));
+    const analyze = async () => {
+        const result = await new Validator(quiet).analyze(doc, defaultSettings, registry);
+        publisher.publish(unitUri, mapDiagnostics(result.problems, registry), result.includedSourceUris, result.includeOccurrences);
+        return latest.get(unitUri)!.filter(d => d.severity === DiagnosticSeverity.Hint && d.tags?.includes(DiagnosticTag.Unnecessary))
+            .map(d => doc.getText(d.range).trim());
+    };
+    assert.deepEqual(await analyze(), ['DCL ExternalDead FIXED;', 'DCL Live FIXED;', 'DCL Extra FIXED;']);
+    doc = makeDoc(1);
+    assert.deepEqual(await analyze(), ['DCL ExternalDead FIXED;', 'DCL Dead FIXED;']);
 });

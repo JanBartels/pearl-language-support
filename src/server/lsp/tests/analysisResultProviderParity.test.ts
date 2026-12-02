@@ -13,6 +13,9 @@ import type { WorkspaceManager } from '../../utility/workspace';
 import type { Logger } from '../../utility/logging/logger';
 import { encodeAnalysisResult, decodeAnalysisResult } from '../../utility/transport/analysisResultTransport';
 import { AstLookupResultDocumentationProvider } from '../../documentation/astLookupResultDocumentationProvider';
+import { CompilerControlLookup } from '../../preproc/compilerControlLookup';
+import { compilerMacroDocumentation } from '../../documentation/compilerMacroDocumentation';
+import { CompilerControlDocumentationProvider } from '../../documentation/compilerControlDocumentationProvider';
 import { PreprocessorConditionalBlockLookup } from '../../preproc/preprocessorConditionalBlockLookup';
 import { PreprocessorConditionalBlockDocumentationProvider } from '../../documentation/preprocessorConditionalBlockDocumentationProvider';
 import { MacroDocumentationProvider } from '../../documentation/macroDocumentationProvider';
@@ -20,6 +23,9 @@ import { createHover } from '../createHover';
 import { lookupSymbolDefinition } from '../../semantic/bindingIndex';
 import { mapLspLocation } from '../lspLocationMapper';
 import { findReferences } from '../findReferences';
+import { lookupDefinitionTarget } from '../definitionTarget';
+import { definitionTargetNavigationContext } from '../definitionNavigationContext';
+import { identifierEndFallbackPosition } from '../identifierEndFallback';
 import { findMacroReferences } from '../findMacroReferences';
 import { mapDiagnostics } from '../diagnosticMapper';
 import { DiagnosticPublicationManager } from '../diagnosticPublicationManager';
@@ -300,4 +306,326 @@ test('provider parity: semantic tokens on root and selected repeated include occ
         return { root: root.data, header };
     };
     assert.deepEqual(await probe(restored), await probe(original));
+});
+
+
+test('provider parity: compiler control hover follows registry selection and disappears on an ambiguous include', async () => {
+    const rootText = `MODULE Main; PROBLEM;
+P: PROC;
+DCL Flag INV FIXED INIT(0);
+#INCLUDE Shared.inc;
+END;
+Q: PROC;
+DCL Flag INV FIXED INIT(1);
+#INCLUDE Shared.inc;
+END;
+MODEND;`;
+    const includeText = '#IF Flag;\nDCL A FIXED;\n#ELSE;\nDCL B FIXED;\n#FIN;\n!:Flag DCL C FIXED;\n';
+    const docs = new Map([
+        [firstUri, TextDocument.create(firstUri, 'pearl', 1, rootText)],
+        [headerUri, TextDocument.create(headerUri, 'pearl', 1, includeText)]
+    ]);
+    const registry = new MemoryRegistry(docs);
+    const original = await new Validator({} as WorkspaceManager, registry, quiet).analyze(docs.get(firstUri)!, defaultSettings);
+    assert.equal(original.hasErrors(), false);
+    const restored = decodeAnalysisResult(structuredClone(encodeAnalysisResult(original)));
+    function probe(result: AnalysisResult) {
+        const registry = new MemoryRegistry(docs);
+        registry.beginAnalysis(firstUri);
+        registry.setAnalysisResult(firstUri, 1, result);
+        assert.equal(registry.getAnalysisResultForSource(headerUri, 1), undefined);
+        const options = registry.getIncludeContextOptions(headerUri, 1);
+        assert.equal(options.length, 2);
+        const contents = options.map(option => {
+            assert.ok(registry.selectIncludeContextOption(headerUri, 1, firstUri, option.occurrence?.id));
+            const analysis = registry.getAnalysisResultForSource(headerUri, 1)!;
+            return ['#IF', 'Flag', '#ELSE', '#FIN', '!:Flag'].map(token => {
+                const position = registry.getSourceLookupPosition(headerUri, 1, includeText.indexOf(token));
+                const match = CompilerControlLookup.lookup(analysis.rootAnalysis.compilerControls, position);
+                assert.ok(match);
+                return createHover(CompilerControlDocumentationProvider.getDocumentation(match));
+            });
+        });
+        registry.clearIncludeContext(headerUri);
+        assert.equal(registry.getAnalysisResultForSource(headerUri, 1), undefined);
+        return contents;
+    }
+    const before = probe(original);
+    assert.deepEqual(probe(restored), before);
+    assert.match(JSON.stringify(before[0]), /Bedingung nicht erfüllt/);
+    assert.match(JSON.stringify(before[1]), /Bedingung erfüllt/);
+});
+
+
+// Use the very same target resolution as both server definition requests.
+function navigation(registry: DocumentRegistry, uri: string, offset: number) {
+    const document = registry.get(uri)!;
+    const result = registry.getAnalysisResultForSource(uri, document.version);
+    if (!result) return undefined;
+    const point = document.positionAt(offset);
+    const fallback = identifierEndFallbackPosition(document, point);
+    const option = registry.getSelectedIncludeContextOption(uri, document.version)?.occurrence;
+    return lookupDefinitionTarget(result, registry.getSourceLookupPosition(uri, document.version, offset),
+        fallback && registry.getSourceLookupPosition(uri, document.version, document.offsetAt(fallback)),
+        option?.id, registry.hasRepeatedSourceOccurrences(uri, document.version));
+}
+
+async function navigationFixture(root: string, includes: Record<string, string> = {}) {
+    const docs = new Map([[firstUri, TextDocument.create(firstUri, 'pearl', 1, root)]]);
+    for (const [file, text] of Object.entries(includes)) {
+        docs.set(base + file, TextDocument.create(base + file, 'pearl', 1, text));
+    }
+    const registry = new MemoryRegistry(docs);
+    const original = await new Validator({} as WorkspaceManager, registry, quiet).analyze(docs.get(firstUri)!, defaultSettings);
+    const restored = decodeAnalysisResult(structuredClone(encodeAnalysisResult(original)));
+    return { original, restored, registryFor(result: AnalysisResult) {
+        const registry = new MemoryRegistry(docs);
+        registry.beginAnalysis(firstUri);
+        registry.setAnalysisResult(firstUri, 1, result);
+        return registry;
+    } };
+}
+
+test('compiler control navigation: bound conditions and switches share references with PEARL and DEFINE', async () => {
+    const root = `MODULE Main; PROBLEM;
+#DEFINE Flag = 1;
+#DEFINE Copy = Flag;
+#IF Flag > 0;
+#IFDEF Flag;
+#IFUDEF Flag;
+#FIN;
+#FIN;
+#FIN;
+!:Flag DCL Live FIXED;
+P: PROC;
+DCL Value FIXED;
+Value = Flag;
+END;
+MODEND;`;
+    const fixture = await navigationFixture(root);
+    assert.equal(fixture.original.hasErrors(), false);
+    const offsets = [...root.matchAll(/\bFlag\b/g)].map(match => match.index!);
+    for (const result of [fixture.original, fixture.restored]) {
+        const registry = fixture.registryFor(result);
+        const doc = registry.get(firstUri)!;
+        for (const offset of offsets) {
+            for (const cursor of [offset, offset + 'Flag'.length]) {
+                const target = navigation(registry, firstUri, cursor);
+                assert.equal(target?.kind, 'semantic', `cursor ${cursor}`);
+                assert.ok(target.kind === 'semantic');
+                assert.deepEqual(mapLspLocation(target.definition.location!, registry)?.range.start, doc.positionAt(offsets[0]!));
+                const refs = findReferences(result.rootAnalysis, firstUri, doc.positionAt(cursor), true, registry);
+                assert.deepEqual(refs.map(ref => doc.offsetAt(ref.range.start)), offsets);
+                const uses = findReferences(result.rootAnalysis, firstUri, doc.positionAt(cursor), false, registry);
+                assert.deepEqual(uses.map(ref => doc.offsetAt(ref.range.start)), offsets.slice(1));
+            }
+        }
+        for (const token of ['#IF Flag', '#ELSE', '#FIN', '!:Flag']) {
+            const offset = root.indexOf(token);
+            if (offset >= 0) assert.equal(navigation(registry, firstUri, offset), undefined);
+        }
+    }
+});
+
+test('compiler control navigation: unknown, skipped and synthetic names have no physical definition', async () => {
+    const root = `MODULE Main; PROBLEM;
+#DEFINE Flag = 1;
+#IFUDEF Missing;
+#FIN;
+#IF 0;
+#IF Flag;
+#FIN;
+!:Flag DCL Never FIXED;
+#FIN;
+!:Missing DCL Other FIXED;
+#IFDEF P_PPC;
+#FIN;
+MODEND;`;
+    const fixture = await navigationFixture(root);
+    assert.equal(fixture.original.hasErrors(), false);
+    for (const result of [fixture.original, fixture.restored]) {
+        const registry = fixture.registryFor(result);
+        const doc = registry.get(firstUri)!;
+        for (const offset of [root.indexOf('Missing'), root.indexOf('Flag;', root.indexOf('#IF 0')), root.indexOf('Flag DCL'), root.lastIndexOf('Missing'), root.indexOf('P_PPC')]) {
+            assert.ok(offset >= 0);
+            assert.equal(navigation(registry, firstUri, offset), undefined);
+            const refs = findReferences(result.rootAnalysis, firstUri, doc.positionAt(offset), true, registry);
+            // A synthetic compiler constant can have references but no source declaration.
+            if (offset !== root.indexOf('P_PPC')) assert.deepEqual(refs, []);
+        }
+    }
+});
+
+test('compiler control navigation: repeated internal includes select the correct local constant and target occurrence', async () => {
+    const root = `MODULE Main; PROBLEM;
+P: PROC;
+#INCLUDE Constants.inc;
+#INCLUDE Shared.inc;
+END;
+Q: PROC;
+#INCLUDE Constants.inc;
+#INCLUDE Shared.inc;
+END;
+MODEND;`;
+    const shared = '#IF Flag;\nDCL Live FIXED;\n#FIN;\n!:Flag DCL Other FIXED;\n';
+    const constants = '#DEFINE Flag = 1;\n';
+    const fixture = await navigationFixture(root, {'Shared.inc': shared, 'Constants.inc': constants});
+    assert.equal(fixture.original.hasErrors(), false);
+    const constantsUri = base + 'Constants.inc';
+    for (const result of [fixture.original, fixture.restored]) {
+        const registry = fixture.registryFor(result);
+        assert.equal(navigation(registry, headerUri, shared.indexOf('Flag')), undefined);
+        const options = registry.getIncludeContextOptions(headerUri, 1);
+        const declarations = result.includeOccurrences.filter(occ => occ.sourceUri === constantsUri);
+        assert.equal(options.length, 2);
+        assert.equal(declarations.length, 2);
+        for (const option of options) {
+            assert.ok(registry.selectIncludeContextOption(headerUri, 1, firstUri, option.occurrence?.id));
+            const source = registry.get(headerUri)!;
+            const offset = shared.indexOf('Flag');
+            const target = navigation(registry, headerUri, offset);
+            assert.ok(target?.kind === 'semantic');
+            const expected = declarations.find(occ => occ.expandedSpan.end <= option.occurrence!.expandedSpan.start
+                && !declarations.some(other => other.expandedSpan.start > occ.expandedSpan.start && other.expandedSpan.end <= option.occurrence!.expandedSpan.start));
+            assert.ok(expected);
+            assert.equal(target.definition.location?.source, expected.source);
+            const request = { textDocument: {uri: headerUri}, position: source.positionAt(offset), targetUri: constantsUri,
+                targetStart: registry.get(constantsUri)!.positionAt(constants.indexOf('Flag')) };
+            assert.equal(definitionTargetNavigationContext(result, target, request, registry)?.occurrenceId, expected.id);
+            assert.equal(definitionTargetNavigationContext(result, target, {...request, targetStart: {line: 0, character: 0}}, registry), undefined);
+            assert.equal(registry.getSelectedIncludeContextOption(constantsUri, 1), undefined); // read-only
+            const refs = findReferences(result.rootAnalysis, headerUri, source.positionAt(offset), true, registry,
+                undefined, option.occurrence?.expandedSpan, option.occurrence?.source);
+            assert.equal(refs.length, 3);
+            assert.equal(refs.filter(ref => ref.uri === headerUri).length, 2);
+            assert.equal(refs.filter(ref => ref.uri === constantsUri).length, 1);
+        }
+    }
+});
+
+test('compiler include navigation: F12 resolves active paths and nested execution metadata, not missing or skipped paths', async () => {
+    const root = `MODULE Main; PROBLEM;
+#INCLUDE Outer.inc;
+#IF 0;
+#INCLUDE Dead.inc;
+#FIN;
+#INCLUDE Missing.inc;
+P: PROC;
+#INCLUDE Outer.inc;
+END;
+MODEND;`;
+    const outer = '#INCLUDE Leaf.inc;\n';
+    const fixture = await navigationFixture(root, {'Outer.inc': outer, 'Leaf.inc': 'DCL Value FIXED;\n', 'Dead.inc': ''});
+    const outerUri = base + 'Outer.inc';
+    const leafUri = base + 'Leaf.inc';
+    for (const result of [fixture.original, fixture.restored]) {
+        const registry = fixture.registryFor(result);
+        assert.equal(navigation(registry, firstUri, root.indexOf('Dead.inc')), undefined);
+        assert.equal(navigation(registry, firstUri, root.indexOf('Missing.inc')), undefined);
+        assert.equal(navigation(registry, outerUri, outer.indexOf('Leaf.inc')), undefined);
+        const doc = registry.get(firstUri)!;
+        for (const offset of [root.indexOf('Outer.inc'), root.lastIndexOf('Outer.inc')]) {
+            const target = navigation(registry, firstUri, offset);
+            assert.ok(target?.kind === 'include');
+            assert.equal(target.occurrence.sourceUri, outerUri);
+            assert.equal(navigation(registry, firstUri, offset - '#INCLUDE '.length)?.kind, 'include');
+            const request = { textDocument: {uri: firstUri}, position: doc.positionAt(offset), targetUri: outerUri, targetStart: {line: 0, character: 0} };
+            const context = definitionTargetNavigationContext(result, target, request, registry);
+            assert.equal(context?.occurrenceId, target.occurrence.id);
+            assert.equal(definitionTargetNavigationContext(result, target, {...request, targetUri: leafUri}, registry), undefined);
+            assert.ok(registry.selectIncludeContextOption(outerUri, 1, firstUri, context?.occurrenceId));
+            const leaf = navigation(registry, outerUri, outer.indexOf('Leaf.inc'));
+            assert.ok(leaf?.kind === 'include');
+            assert.equal(leaf.occurrence.sourceUri, leafUri);
+            assert.deepEqual(leaf.occurrence.sites.slice(0, -1), target.occurrence.sites);
+            const leafRequest = { textDocument: {uri: outerUri}, position: {line: 0, character: 10}, targetUri: leafUri, targetStart: {line: 0, character: 0} };
+            assert.equal(definitionTargetNavigationContext(result, leaf, leafRequest, registry)?.occurrenceId, leaf.occurrence.id);
+            assert.equal(registry.getSelectedIncludeContextOption(leafUri, 1), undefined);
+        }
+    }
+});
+
+test('definition navigation preserves external macro precedence in compiler conditions and ordinary AST navigation', async () => {
+    const root = `#define NAME "Flag"
+MODULE Main; PROBLEM;
+#DEFINE Flag = 1;
+#IF NAME;
+DCL A FIXED;
+#FIN;
+P: PROC;
+A = Flag;
+END;
+MODEND;`;
+    const fixture = await navigationFixture(root);
+    assert.equal(fixture.original.hasErrors(), false);
+    for (const result of [fixture.original, fixture.restored]) {
+        const registry = fixture.registryFor(result);
+        const target = navigation(registry, firstUri, root.lastIndexOf('NAME'));
+        assert.ok(target?.kind === 'macro');
+        assert.equal(target.location.span.start, root.indexOf('NAME'));
+        assert.equal(navigation(registry, firstUri, root.lastIndexOf('Flag'))?.kind, 'semantic');
+    }
+});
+
+
+test('phase integration: repeated external include resolves macro and compiler hover using the selected physical execution', async () => {
+    const root = `#define NAME "Flag"
+MODULE Main; PROBLEM;
+P: PROC;
+DCL Flag INV FIXED INIT(0);
+#include "Shared.inc"
+END;
+#undef NAME
+#define NAME "Other"
+Q: PROC;
+DCL Other INV FIXED INIT(1);
+#include "Shared.inc"
+END;
+MODEND;`;
+    const shared = '#IF NAME;\nDCL Live FIXED;\n#FIN;\n';
+    const fixture = await navigationFixture(root, {'Shared.inc': shared});
+    assert.equal(fixture.original.hasErrors(), false);
+    for (const result of [fixture.original, fixture.restored]) {
+        const registry = fixture.registryFor(result);
+        assert.equal(navigation(registry, headerUri, shared.indexOf('NAME')), undefined);
+        const occurrences = result.includeOccurrences.filter(o => o.sourceUri === headerUri);
+        assert.equal(occurrences.length, 2);
+        const definitions = [...root.matchAll(/#define NAME/g)].map(m => m.index! + '#define '.length);
+        for (const [i, occurrence] of occurrences.entries()) {
+            assert.ok(registry.selectIncludeContextOption(headerUri, 1, firstUri, occurrence.id));
+            const offset = shared.indexOf('NAME');
+            const position = registry.getSourceLookupPosition(headerUri, 1, offset);
+            assert.equal(position.occurrenceSource, occurrence.source);
+            const doc = compilerMacroDocumentation(result, position, true)!;
+            assert.match(doc, i === 0 ? /#define NAME Flag[\s\S]*Bedingung nicht erfüllt/ : /#define NAME Other[\s\S]*Bedingung erfüllt/);
+            for (const cursor of [offset, offset + 'NAME'.length]) {
+                const target = navigation(registry, headerUri, cursor);
+                assert.ok(target?.kind === 'macro');
+                assert.equal(target.location.span.start, definitions[i]);
+                const refs = findMacroReferences(result.rootAnalysis.macroOccurrences, headerUri,
+                    registry.get(headerUri)!.positionAt(cursor), true, registry, occurrence.source);
+                const first = registry.get(firstUri)!;
+                assert.ok(refs?.some(ref => ref.uri === firstUri && first.offsetAt(ref.range.start) === definitions[i]));
+                assert.ok(!refs?.some(ref => ref.uri === firstUri && first.offsetAt(ref.range.start) === definitions[1-i]));
+            }
+        }
+    }
+});
+
+test('phase integration: executed compiler INCLUDE with macro-generated path retains file navigation precedence', async () => {
+    const root = `#define PATH "Leaf.inc"
+MODULE Main; PROBLEM;
+#INCLUDE PATH;
+MODEND;`;
+    const fixture = await navigationFixture(root, {'Leaf.inc': 'DCL Leaf FIXED;'});
+    assert.equal(fixture.original.hasErrors(), false);
+    for (const result of [fixture.original, fixture.restored]) {
+        const registry = fixture.registryFor(result);
+        const offset = root.lastIndexOf('PATH');
+        const target = navigation(registry, firstUri, offset);
+        assert.ok(target?.kind === 'include');
+        assert.equal(target.occurrence.sourceUri, base + 'Leaf.inc');
+        assert.equal(target.occurrence.id, result.includeOccurrences[0]!.id);
+        assert.match(compilerMacroDocumentation(result, {uri: firstUri, offset}, false)!, /# Macro/);
+    }
 });

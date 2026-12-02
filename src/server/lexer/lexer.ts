@@ -85,6 +85,12 @@ export class Lexer {
   private inactiveDirectiveArguments = false;
   private inCompilerIncludeDirective = false;
   private pendingSwitchedComment = false;
+  private readonly skippedConditionalLocations: Location[] = [];
+
+  /** Actual skipped compiler text, excluding structural directive frames. */
+  get inactiveConditionalLocations(): readonly Location[] {
+    return this.skippedConditionalLocations;
+  }
 
   constructor(
     source: Source,
@@ -319,11 +325,13 @@ export class Lexer {
     this.inIncludeDirective = false;
     this.inCompilerIncludeDirective = false;
     const text = this.stream.getSource().text;
+    const skippedStart = this.stream.offset;
     while (!this.stream.eof()) {
       const start = this.stream.offset;
       if (this.stream.peek() === 35 /* # */ && this.atDirectiveLineStart(text, start)) {
         const match = /^#(?:IFUDEF|IFDEF|IF|ELSE|FIN)(?![A-Za-z0-9_])/.exec(text.slice(start, start + 9));
         if (match) {
+          this.recordInactiveConditionalLocation(skippedStart);
           this.stream.advance(match[0].length);
           this.inactiveDirectiveArguments = true;
           return this.createTokenFromSpan(TokenKind.CompilerDirective, start);
@@ -331,7 +339,14 @@ export class Lexer {
       }
       this.stream.advance();
     }
+    this.recordInactiveConditionalLocation(skippedStart);
     return this.createZeroLengthToken(TokenKind.EOF);
+  }
+
+  private recordInactiveConditionalLocation(start: number): void {
+    if (start < this.stream.offset) {
+      this.skippedConditionalLocations.push(this.location(start));
+    }
   }
 
   private atDirectiveLineStart(text: string, offset: number): boolean {

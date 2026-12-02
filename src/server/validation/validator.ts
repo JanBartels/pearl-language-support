@@ -9,6 +9,7 @@ import { FileSource } from '../source/fileSource';
 import { ProblemCollection } from '../core/problemCollection';
 import type { Location } from '../core/location';
 import { ProblemTag } from '../core/problemTag';
+import type { InactiveSourceRegion } from '../preproc/inactiveSourceRegion';
 import { PreprocessorInactiveRegionCollector } from '../preproc/preprocessorInactiveRegionCollector';
 import { findIncludeOccurrenceIdAt, type IncludeOccurrence } from '../preproc/includeOccurrence';
 import { mapToOriginalLocation } from '../core/sourceOffset';
@@ -99,17 +100,11 @@ export class Validator {
         const inactiveRegions = new PreprocessorInactiveRegionCollector().collectWithOrigins(
             preprocessorConditionalBlocks
         );
-        for (const region of inactiveRegions) {
-            problems.hint(region.location, 'Inaktiver Code (Präprozessor).', {
-                tags: [ProblemTag.Unnecessary],
-                ...(region.includeOccurrenceId === undefined ? {} : {
-                    includeOccurrenceId: region.includeOccurrenceId
-                })
-            });
-        }
+        this.addInactiveRegionHints(problems, inactiveRegions, 'Inaktiver Code (Präprozessor).');
 
         const first = runCompilerFirstPass(input, settings, resolver, this.logger);
-        const { ast, compilerBlockComments, metadata } = first;
+        const { ast, compilerBlockComments, metadata, compilerInactiveRegions, compilerControls: compilerControlMetadata } = first;
+        this.addInactiveRegionHints(problems, compilerInactiveRegions, 'Inaktiver Code (Compiler).');
         this.addCompilerProblems(problems, first.lexicalProblems, metadata.includeOccurrences);
         this.addCompilerProblems(problems, first.parserProblems, metadata.includeOccurrences);
 
@@ -197,7 +192,9 @@ export class Validator {
             context.macroDefinitions,
             macroOccurrences,
             compilerBlockComments,
-            sourceHighlights
+            sourceHighlights,
+            compilerInactiveRegions,
+            compilerControlMetadata
         );
 
         return AnalysisResult.create(
@@ -209,6 +206,19 @@ export class Validator {
         );
     }
 
+
+    /** Both phases use the same presentation contract; retain the collector's
+     * occurrence identity rather than guessing it again from the URI. */
+    private addInactiveRegionHints(problems: ProblemCollection, regions: readonly InactiveSourceRegion[], message: string): void {
+        for (const region of regions) {
+            problems.hint(region.location, message, {
+                tags: [ProblemTag.Unnecessary],
+                ...(region.includeOccurrenceId === undefined ? {} : {
+                    includeOccurrenceId: region.includeOccurrenceId
+                })
+            });
+        }
+    }
 
     /** Exact physical Source identity is sufficient when a parser/semantic
      * diagnostic no longer carries its lexical location. URI alone is not. */

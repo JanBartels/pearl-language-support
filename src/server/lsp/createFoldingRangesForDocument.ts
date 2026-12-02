@@ -21,7 +21,8 @@ import { mapFoldingRegion } from './foldingMapper';
  * directives) and an optional context-dependent AST layer.
  *
  * A header does not need an analyzed parent or an explicit CodeLens selection
- * to fold its own #ifdef/#ifndef regions and block comments. An exact include
+ * to fold its own external and compiler conditional regions and block comments.
+ * An exact include
  * occurrence is still required before attributing AST nodes to that header.
  */
 export function createFoldingRangesForDocument(

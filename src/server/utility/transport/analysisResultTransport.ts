@@ -14,6 +14,8 @@ import type { MacroReference } from '../../preproc/macroReference';
 import { MacroOccurrenceIndex } from '../../preproc/macroOccurrenceIndex';
 import { PreprocessorConditionalBlock } from '../../preproc/preprocessorConditionalBlock';
 import { PreprocessorConditionalBlockCollection } from '../../preproc/preprocessorConditionalBlockCollection';
+import type { CompilerControlMetadata, CompilerControlSite } from '../../preproc/compilerControlMetadata';
+import type { CompilerInactiveRegion } from '../../preproc/compilerInactiveRegionCollector';
 import type { IncludeOccurrence, IncludeSite } from '../../preproc/includeOccurrence';
 import type { SourceHighlight, SourceHighlightKind, SourceHighlightAttribute } from '../../semantic/sourceHighlight';
 import { SemanticContext } from '../../semantic/semanticContext';
@@ -26,7 +28,7 @@ import {
 import type { SourceLocationWire } from './sourceGraphTransport';
 
 /** All IDs are local to one AnalysisResultWire; do not reuse them across jobs. */
-export const ANALYSIS_RESULT_TRANSPORT_VERSION = 2 as const;
+export const ANALYSIS_RESULT_TRANSPORT_VERSION = 4 as const;
 
 interface ProblemWire {
     readonly id: number;
@@ -77,6 +79,28 @@ interface HighlightWire {
     readonly kind: SourceHighlightKind;
     readonly attributes?: readonly SourceHighlightAttribute[];
 }
+interface CompilerInactiveRegionWire {
+    readonly kind: CompilerInactiveRegion['kind'];
+    readonly location: SourceLocationWire;
+    readonly lexicalLocation: SourceLocationWire;
+    readonly includeOccurrenceId?: string;
+}
+interface CompilerControlSiteWire {
+    readonly keyword: string;
+    readonly text: string;
+    readonly anchors: readonly number[];
+}
+type CompilerControlWire = {
+    readonly kind: 'conditional';
+    readonly opening: CompilerControlSiteWire;
+    readonly elseDirective?: CompilerControlSiteWire;
+    readonly finDirective?: CompilerControlSiteWire;
+    readonly result: Extract<CompilerControlMetadata, {kind: 'conditional'}>['result'];
+} | {
+    readonly kind: 'switched-comment';
+    readonly opening: CompilerControlSiteWire;
+    readonly result: Extract<CompilerControlMetadata, {kind: 'switched-comment'}>['result'];
+};
 interface IncludeOccurrenceWire {
     readonly id: string;
     readonly sourceUri: string;
@@ -96,6 +120,8 @@ interface AnalysisWire {
     readonly macroDefinitions: readonly number[];
     readonly activeBlockComments: readonly number[];
     readonly sourceHighlights: readonly HighlightWire[];
+    readonly compilerInactiveRegions: readonly CompilerInactiveRegionWire[];
+    readonly compilerControls: readonly CompilerControlWire[];
 }
 
 /** Data-only boundary: safe for structuredClone and Worker.postMessage. */
@@ -220,6 +246,26 @@ export function encodeAnalysisResult(result: AnalysisResult): AnalysisResultWire
         return {element: sourceValues.encode(h.element), kind: h.kind,
             ...(h.attributes === undefined ? {} : {attributes: [...h.attributes]})};
     };
+    const encodeInactiveRegion = (r: CompilerInactiveRegion): CompilerInactiveRegionWire => {
+        rejectUnknownFields(r, ['kind','location','lexicalLocation','includeOccurrenceId'], 'compiler inactive region');
+        return {
+            kind: r.kind, location: loc(r.location), lexicalLocation: loc(r.lexicalLocation),
+            ...(r.includeOccurrenceId === undefined ? {} : {includeOccurrenceId: r.includeOccurrenceId})
+        };
+    };
+    const encodeControlSite = (site: CompilerControlSite): CompilerControlSiteWire => {
+        rejectUnknownFields(site, ['keyword','text','anchors'], 'compiler control site');
+        return {keyword: site.keyword, text: site.text, anchors: site.anchors.map(a => sourceValues.encode(a))};
+    };
+    const encodeControl = (c: CompilerControlMetadata): CompilerControlWire => {
+        rejectUnknownFields(c, c.kind === 'conditional' ? ['kind','opening','result','elseDirective','finDirective']
+            : ['kind','opening','result'], 'compiler control');
+        rejectUnknownFields(c.result, ['kind','active'], 'compiler control result');
+        if (c.kind === 'conditional') return {kind: c.kind, opening: encodeControlSite(c.opening), result: {...c.result},
+            ...(c.elseDirective ? {elseDirective: encodeControlSite(c.elseDirective)} : {}),
+            ...(c.finDirective ? {finDirective: encodeControlSite(c.finDirective)} : {})};
+        return {kind: c.kind, opening: encodeControlSite(c.opening), result: {...c.result}};
+    };
     const encodeOccurrence = (o: IncludeOccurrence): IncludeOccurrenceWire => {
         rejectUnknownFields(o, ['id','sourceUri','source','sites','expandedSpan'], 'include occurrence');
         for (const site of o.sites) {
@@ -241,7 +287,7 @@ export function encodeAnalysisResult(result: AnalysisResult): AnalysisResultWire
         rejectUnknownFields(analysis, ['source','tokens','ast','problems','macroReferences',
             'preprocessorConditionalBlocks','semanticContext','symbolReferences',
             'symbolReferenceResolutions','symbolOccurrences','macroDefinitions','macroOccurrences',
-            'activeBlockComments','sourceHighlights','cachedCallSignatureIndex',
+            'activeBlockComments','sourceHighlights','compilerInactiveRegions','compilerControls','cachedCallSignatureIndex',
             'cachedCallSignatureHelp','cachedBlockComments'], 'Analysis');
         return {
         sourceId: sources.encodeSource(analysis.source),
@@ -251,7 +297,9 @@ export function encodeAnalysisResult(result: AnalysisResult): AnalysisResultWire
         blocks: [...analysis.preprocessorConditionalBlocks].map(encodeConditional),
         definitions: analysis.macroDefinitions.map(encodeDefinition),
         comments: analysis.activeBlockComments.map(encodeToken),
-        highlights: analysis.sourceHighlights.map(encodeHighlight)
+        highlights: analysis.sourceHighlights.map(encodeHighlight),
+        inactiveRegions: analysis.compilerInactiveRegions.map(encodeInactiveRegion),
+        controls: analysis.compilerControls.map(encodeControl)
         };
     });
     const allProblems = [...result.problems].map(encodeProblem);
@@ -277,7 +325,9 @@ export function encodeAnalysisResult(result: AnalysisResult): AnalysisResultWire
             preprocessorConditionalBlocks: extra.blocks,
             macroDefinitions: extra.definitions,
             activeBlockComments: extra.comments,
-            sourceHighlights: extra.highlights
+            sourceHighlights: extra.highlights,
+            compilerInactiveRegions: extra.inactiveRegions,
+            compilerControls: extra.controls
         });
     }
     if (!graph) throw new Error('AnalysisResult must contain a root analysis');
@@ -369,7 +419,52 @@ export function decodeAnalysisResult(wire: AnalysisResultWire): AnalysisResult {
         location(block.endifLocation), block.conditionSatisfied, block.includeOccurrenceId,
         block.macroUndefinitionLocation === undefined ? undefined : location(block.macroUndefinitionLocation)
     );
+    const decodeControlSite = (site: CompilerControlSiteWire): CompilerControlSite => {
+        if (typeof site.keyword !== 'string' || typeof site.text !== 'string' || !Array.isArray(site.anchors)) {
+            throw new Error('Malformed compiler control site');
+        }
+        return {keyword: site.keyword, text: site.text, anchors: site.anchors.map((id: number) => {
+            const anchor = sourceValues.resolve(id);
+            if (typeof anchor.value !== 'string' || !anchor.location || !anchor.lexicalLocation) {
+                throw new Error('Malformed compiler control anchor');
+            }
+            return anchor as import('../../core/sourceValue').SourceValue<string>;
+        })};
+    };
+    const decodeControl = (c: CompilerControlWire): CompilerControlMetadata => {
+        const result = c.result;
+        if (!result || typeof result.active !== 'boolean') throw new Error('Malformed compiler control result');
+        if (c.kind === 'conditional') {
+            if (!(result.kind === 'evaluated' || (result.kind === 'error' && result.active) || (result.kind === 'skipped' && !result.active))) {
+                throw new Error('Malformed compiler conditional result');
+            }
+            return {kind: c.kind, result: {...c.result}, opening: decodeControlSite(c.opening),
+                ...(c.elseDirective ? {elseDirective: decodeControlSite(c.elseDirective)} : {}),
+                ...(c.finDirective ? {finDirective: decodeControlSite(c.finDirective)} : {})};
+        }
+        if (c.kind === 'switched-comment') {
+            if (!(result.kind === 'evaluated' || (!result.active && ['unknown','not-constant','unsupported-type','deferred'].includes(result.kind)))) {
+                throw new Error('Malformed switched comment result');
+            }
+            return {kind: c.kind, result: {...c.result}, opening: decodeControlSite(c.opening)};
+        }
+        throw new Error('Unknown compiler control kind');
+    };
     const decodedAnalyses = wire.analyses.map((a: AnalysisWire, index: number) => {
+        if (!Array.isArray(a.compilerInactiveRegions)) {
+            throw new Error('Missing compiler inactive regions at transport boundary');
+        }
+        const inactiveRegions = a.compilerInactiveRegions.map((r: CompilerInactiveRegionWire): CompilerInactiveRegion => {
+            if (r.kind !== 'conditional' && r.kind !== 'switched-comment') {
+                throw new Error(`Unsupported compiler inactive region kind: ${r.kind}`);
+            }
+            return {
+                kind: r.kind, location: location(r.location), lexicalLocation: location(r.lexicalLocation),
+                ...(r.includeOccurrenceId === undefined ? {} : {includeOccurrenceId: r.includeOccurrenceId})
+            };
+        });
+        if (!Array.isArray(a.compilerControls)) throw new Error('Missing compiler controls at transport boundary');
+        const controls = a.compilerControls.map(decodeControl);
         const blocks = new PreprocessorConditionalBlockCollection();
         for (const block of a.preprocessorConditionalBlocks) blocks.add(decodeConditional(block));
         const refs = a.macroReferences.map((id: number) => resolve(references,id,'macro reference'));
@@ -392,7 +487,7 @@ export function decodeAnalysisResult(wire: AnalysisResultWire): AnalysisResult {
             decoded.ast.resolve(a.astId), collection(a.problems), refs, blocks,
             a.hasSemanticContext ? entry.context : undefined,
             entry.references, entry.resolutions, entry.occurrences,
-            defs, new MacroOccurrenceIndex(defs,refs), comments, highlights
+            defs, new MacroOccurrenceIndex(defs,refs), comments, highlights, inactiveRegions, controls
         );
     });
     const root = resolve(decodedAnalyses,wire.rootIndex,'root analysis');

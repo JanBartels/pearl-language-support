@@ -6,6 +6,7 @@ import {
     PreprocessorDirectiveKind
 } from "../preproc/preprocessorConditionalLookupResult";
 
+import { conditionalEvaluationDocumentation } from "./conditionalEvaluationDocumentation";
 import { md } from "./markdownUtils";
 
 export class PreprocessorConditionalBlockDocumentationProvider {
@@ -20,9 +21,7 @@ export class PreprocessorConditionalBlockDocumentationProvider {
             block.ifdef ? "#ifdef" : "#ifndef";
 
         const evaluation =
-            block.conditionSatisfied
-                ? "Bedingung erfüllt."
-                : "Bedingung nicht erfüllt.";
+            conditionalEvaluationDocumentation(block.conditionSatisfied);
 
         const macroDefinition =
             block.macroDefinition

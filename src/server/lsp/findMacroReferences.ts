@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jan Bartels
 
 import type { Location as LspLocation, Position } from 'vscode-languageserver';
+import type { Source } from '../source/source';
 import { AMBIGUOUS_MACRO_OCCURRENCE, type MacroOccurrenceIndex } from '../preproc/macroOccurrenceIndex';
 import type { DocumentRegistry } from '../utility/documentRegistry';
 import { mapLspLocation } from './lspLocationMapper';
@@ -16,16 +17,19 @@ export function findMacroReferences(
     uri: string,
     position: Position,
     includeDeclaration: boolean,
-    registry: DocumentRegistry
+    registry: DocumentRegistry,
+    occurrenceSource?: Source
 ): LspLocation[] | undefined {
     const document = registry.get(uri);
     if (!document) return undefined;
 
-    let occurrence = index.lookupAt({ uri, offset: document.offsetAt(position) });
+    const lookup = (point: Position) => index.lookupAt({uri, offset: document.offsetAt(point),
+        ...(occurrenceSource ? {occurrenceSource} : {})});
+    let occurrence = lookup(position);
     if (occurrence === undefined) {
         const fallback = identifierEndFallbackPosition(document, position);
         if (fallback) {
-            occurrence = index.lookupAt({ uri, offset: document.offsetAt(fallback) });
+            occurrence = lookup(fallback);
         }
     }
     if (occurrence === undefined) return undefined;

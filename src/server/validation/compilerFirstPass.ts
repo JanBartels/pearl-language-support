@@ -7,6 +7,8 @@ import { LexerTokenStream } from '../lexer/lexerTokenStream';
 import { Parser } from '../parser/parser';
 import { ConditionalStack } from '../preproc/conditionalStack';
 import { CompilerIncludeManager } from '../preproc/compilerIncludeManager';
+import { collectCompilerControlMetadata } from '../preproc/compilerControlMetadata';
+import { CompilerInactiveRegionCollector } from '../preproc/compilerInactiveRegionCollector';
 import { createPredefinedMacroTable } from '../preproc/createPredefinedMacroTable';
 import type { IncludeSourceResolver } from '../preproc/includeSourceResolver';
 import { InternalPreprocessor } from '../preproc/internalPreprocessor';
@@ -70,11 +72,15 @@ export function runCompilerFirstPass(input: ReturnType<typeof preprocessCompiler
         includeOccurrences: context.includeOccurrences,
         watchedIncludeUris: [...context.watchedIncludeUris]
     };
+    const compilerInactiveRegions = new CompilerInactiveRegionCollector().collect(
+        expanded.source.rootSource, stream.inactiveConditionalLocations,
+        internal.switchedComments, metadata.includeOccurrences);
     const compilerConditions = internal.blocks.flatMap(block => block.condition ? [block.condition] : []);
     // Closing order differs from opening order for nested conditions. Preserve
     // compiler-source order (including the identity of repeated includes).
     compilerConditions.sort((a, b) => a.keyword.lexicalLocation!.span.start - b.keyword.lexicalLocation!.span.start);
     return { ast, state, source, metadata, lexicalProblems, parserProblems, compilerConditions,
-        switchedComments: internal.switchedComments,
+        switchedComments: internal.switchedComments, compilerInactiveRegions,
+        compilerControls: collectCompilerControlMetadata(internal.blocks, internal.switchedComments),
         compilerBlockComments: collectBlockComments(stream.comments) };
 }

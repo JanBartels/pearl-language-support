@@ -62,13 +62,13 @@ import { ConnectionLogger } from './utility/logging/connectionLogger';
 import { SemanticTokenService } from './semanticTokens/semanticTokenService';
 import { TokenLegend } from './semanticTokens/tokenLegend';
 import { CompilerOptionLookup } from './lexer/compilerOptionLookup';
+import { compilerMacroDocumentation } from './documentation/compilerMacroDocumentation';
 import { PreprocessorConditionalBlockLookup } from './preproc/preprocessorConditionalBlockLookup';
 import { AnalysisResult } from './validation/analysisResult';
-import { MacroDocumentationProvider } from './documentation/macroDocumentationProvider';
 import { CompilerOptionDocumentationProvider } from './documentation/compilerOptionDocumentProvider';
 import { PreprocessorConditionalBlockDocumentationProvider } from './documentation/preprocessorConditionalBlockDocumentationProvider';
 import { AstLookupResultDocumentationProvider } from './documentation/astLookupResultDocumentationProvider';
-import { lookupSymbolDefinition, lookupBoundSymbol } from './semantic/bindingIndex';
+import { lookupBoundSymbol } from './semantic/bindingIndex';
 import { appendIncludeOriginDocumentation } from './documentation/includeOriginDocumentation';
 import { lookupLocalSpecificationRelation } from './semantic/localSpecificationRelation';
 import { createFoldingRangesForDocument } from './lsp/createFoldingRangesForDocument';
@@ -85,8 +85,8 @@ import { WorkerAnalysisExecutor } from './utility/workerAnalysisExecutor';
 import { WorkerPoolAnalysisExecutor } from './utility/workerPoolAnalysisExecutor';
 import { SourceOffset, mapToOriginalLocation, containsSourceOffset } from './core/sourceOffset';
 import { createSignatureHelp } from './lsp/createSignatureHelp';
-import { lookupIncludeTarget } from './preproc/includeOccurrence';
-import { definitionNavigationContext, matchesDefinitionTarget } from './lsp/definitionNavigationContext';
+import { lookupDefinitionTarget } from './lsp/definitionTarget';
+import { definitionTargetNavigationContext } from './lsp/definitionNavigationContext';
 import type { DefinitionNavigationContextRequest } from './lsp/definitionNavigationContext';
 
 const connection = createConnection(ProposedFeatures.all);
@@ -531,19 +531,9 @@ connection.onHover(params => {
         return createHover( PreprocessorConditionalBlockDocumentationProvider.getDocumentation(conditional) );
     }
 
-    //
-    // Macro hover
-    //
-    const macro = repeatedInclude ? undefined : analysisResult.lookupMacro(position);
-    if (macro) {
-        const markdown = MacroDocumentationProvider.getDocumentation(macro);
-        return createHover(appendIncludeOriginDocumentation(
-            markdown,
-            macro.definition.location,
-            position.uri,
-            analysisResult.rootAnalysis.source.uri
-        ));
-    }
+    // A macro invocation can also have an effective compiler-control result.
+    const compilerOrMacro = compilerMacroDocumentation(analysisResult, position, repeatedInclude);
+    if (compilerOrMacro) return createHover(compilerOrMacro);
 
     //
     // AST hover
@@ -623,77 +613,20 @@ connection.onDefinition(params => {
         : undefined;
     const repeatedInclude = documentRegistry.hasRepeatedSourceOccurrences(uri, document.version);
     const occurrenceId = documentRegistry.getSelectedIncludeContextOption(uri, document.version)?.occurrence?.id;
-    const include = lookupIncludeTarget(analysisResult.includeOccurrences,
-        analysisResult.rootAnalysis.source.uri, uri, position.offset,
-        uri === analysisResult.rootAnalysis.source.uri ? undefined : occurrenceId);
-    if (include) {
-        const start = { line: 0, character: 0 };
-        return { uri: include.sourceUri, range: { start, end: start } };
-    }
-    const blocks = analysisResult.rootAnalysis.preprocessorConditionalBlocks;
-    const undefinition = repeatedInclude && occurrenceId === undefined ? undefined : (
-        PreprocessorConditionalBlockLookup.lookupUndefinition(blocks, position, occurrenceId)
-        ?? (fallbackPosition ? PreprocessorConditionalBlockLookup.lookupUndefinition(blocks, fallbackPosition, occurrenceId) : undefined)
-    );
-    if (undefinition) {
-        const target = mapLspLocation(undefinition, documentRegistry);
-        navigationTrace(id, `END reason=macro-undefinition target=${JSON.stringify(target)}`);
-        return target;
-    }
-    const macro = repeatedInclude ? undefined : (
-        analysisResult.lookupMacro(position)
-        ?? (fallbackPosition ? analysisResult.lookupMacro(fallbackPosition) : undefined)
-    );
-    // BEGIN TEMP-MACRO-NAV-DIAG: report HIT/MISS separately from AST lookup.
-    navigationTrace(id, `macroLookup=${macro ? 'HIT' : 'MISS'} macroName=${macro?.definition.name ?? 'missing'} macroDefinitionLocation=${formatMacroLocation(macro?.definition.location)}`);
-    // END TEMP-MACRO-NAV-DIAG
-    if (macro?.definition.location) {
-        const target = mapLspLocation(macro.definition.location, documentRegistry);
-        navigationTrace(id, `END reason=macro target=${JSON.stringify(target)}`);
-        return target;
-    }
-    const semanticContext = analysisResult.rootAnalysis.semanticContext;
-    let lookup = analysisResult.rootAnalysis.ast.lookupSourceValue(position);
-    let relation = lookup && semanticContext
-        ? lookupLocalSpecificationRelation(semanticContext.localSpecificationRelations, lookup.element)
-        : undefined;
-    let definition = lookup && semanticContext
-        ? relation?.definition ?? lookupSymbolDefinition(semanticContext.bindings, lookup.element)
-        : undefined;
-
-    // An editor selection can put the caret immediately after the identifier.
-    // Retry only if the exact position has no resolvable definition. Keep the
-    // AST and its half-open SourceValue locations unchanged.
-    if (!definition?.location && fallbackPosition && semanticContext) {
-        const leftLookup = analysisResult.rootAnalysis.ast.lookupSourceValue(fallbackPosition);
-        if (leftLookup) {
-            const leftRelation = lookupLocalSpecificationRelation(
-                semanticContext.localSpecificationRelations, leftLookup.element
-            );
-            const leftDefinition = leftRelation?.definition
-                ?? lookupSymbolDefinition(semanticContext.bindings, leftLookup.element);
-            if (leftDefinition?.location) {
-                lookup = leftLookup;
-                definition = leftDefinition;
-                // TEMP-NAV-DEBUG: caret-at-identifier-end fallback.
-                navigationTrace(id, `identifierEndFallback=${fallbackCursor?.line}:${fallbackCursor?.character}`);
-            }
-        }
-    }
-    navigationTrace(id, `lookup=${lookup ? JSON.stringify(lookup.element.value) : 'missing'} semanticContext=${!!semanticContext}`);
-    if (!lookup || !semanticContext) {
-        navigationTrace(id, `END reason=${!lookup ? 'lookup-missing' : 'semantic-context-missing'}`);
-        return undefined;
-    }
-    const bound = lookupBoundSymbol(semanticContext.bindings, lookup.element);
-    navigationTrace(id, `boundSymbol=${bound ? String(bound.name.value) : 'missing'}`);
-    if (!definition?.location) {
+    const target = lookupDefinitionTarget(analysisResult, position, fallbackPosition, occurrenceId, repeatedInclude);
+    if (!target) {
         navigationTrace(id, 'END reason=definition-missing');
         return undefined;
     }
-    const target = mapLspLocation(definition.location, documentRegistry);
-    navigationTrace(id, `END reason=resolved target=${JSON.stringify(target)}`);
-    return target;
+    if (target.kind === 'include') {
+        const start = { line: 0, character: 0 };
+        navigationTrace(id, `END reason=include occurrence=${target.occurrence.id}`);
+        return { uri: target.occurrence.sourceUri, range: { start, end: start } };
+    }
+    const location = target.kind === 'semantic' ? target.definition.location : target.location;
+    const mapped = location && mapLspLocation(location, documentRegistry);
+    navigationTrace(id, `END reason=${target.kind} target=${JSON.stringify(mapped)}`);
+    return mapped;
 });
 
 // ------------------------------
@@ -708,39 +641,19 @@ connection.onRequest('pearl/resolveDefinitionContext', (request: DefinitionNavig
   const source = documentRegistry.get(request.textDocument.uri);
   if (!source) return null;
   const result = documentRegistry.getAnalysisResultForSource(source.uri, source.version);
-  const semantic = result?.rootAnalysis.semanticContext;
   if (!result) return null;
 
   const position = documentRegistry.getSourceLookupPosition(
     source.uri, source.version, source.offsetAt(request.position)
   );
-  const unitUri = result.rootAnalysis.source.uri;
-  const include = lookupIncludeTarget(result.includeOccurrences, unitUri,
-    source.uri, position.offset, source.uri === unitUri ? undefined :
-      documentRegistry.getSelectedIncludeContextOption(source.uri, source.version)?.occurrence?.id);
-  if (include) {
-    return include.sourceUri === request.targetUri && request.targetStart.line === 0
-      && request.targetStart.character === 0
-      ? { uri: include.sourceUri, unitUri, occurrenceId: include.id } : null;
-  }
-  if (!semantic) return null;
   const fallback = identifierEndFallbackPosition(source, request.position);
-  const positions: SourceOffset[] = [position];
-  if (fallback) positions.push(documentRegistry.getSourceLookupPosition(
+  const fallbackPosition = fallback && documentRegistry.getSourceLookupPosition(
     source.uri, source.version, source.offsetAt(fallback)
-  ));
-  for (const candidate of positions) {
-    const lookup = result.rootAnalysis.ast.lookupSourceValue(candidate);
-    if (!lookup) continue;
-    const relation = lookupLocalSpecificationRelation(
-      semantic.localSpecificationRelations, lookup.element
-    );
-    const definition = relation?.definition
-      ?? lookupSymbolDefinition(semantic.bindings, lookup.element);
-    if (!definition?.location || !matchesDefinitionTarget(definition, request, documentRegistry)) continue;
-    return definitionNavigationContext(result, definition, request.targetUri) ?? null;
-  }
-  return null;
+  );
+  const target = lookupDefinitionTarget(result, position, fallbackPosition,
+    documentRegistry.getSelectedIncludeContextOption(source.uri, source.version)?.occurrence?.id,
+    documentRegistry.hasRepeatedSourceOccurrences(source.uri, source.version));
+  return definitionTargetNavigationContext(result, target, request, documentRegistry) ?? null;
 });
 
 /** Only a real editor navigation may call this operation. */
@@ -810,11 +723,13 @@ connection.onReferences(params => {
         navigationTrace(id, 'END count=0 reason=analysis-unavailable');
         return [];
     }
-    const macros = documentRegistry.hasRepeatedSourceOccurrences(uri, document.version)
+    const occurrenceSource = documentRegistry.getSourceLookupPosition(uri, document.version,
+        document.offsetAt(params.position)).occurrenceSource;
+    const macros = documentRegistry.hasRepeatedSourceOccurrences(uri, document.version) && !occurrenceSource
         ? undefined
         : findMacroReferences(
             analysisResult.rootAnalysis.macroOccurrences,
-            uri, params.position, params.context.includeDeclaration, documentRegistry
+            uri, params.position, params.context.includeDeclaration, documentRegistry, occurrenceSource
         );
     if (macros !== undefined) {
         navigationTrace(id, `END count=${macros.length} reason=macro`);

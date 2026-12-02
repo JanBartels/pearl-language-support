@@ -14,7 +14,9 @@ interface OpenConditional {
 
 /**
  * Collect folding structure from the physical source, without evaluating
- * macros or consulting a translation unit / include occurrence.
+ * macros, compiler constants or consulting a translation unit / include occurrence.
+ * External and internal directives form independent nesting stacks; neither
+ * phase can close a block of the other phase.
  *
  * The lexer prevents directive-like text in comments, strings and opaque
  * #define replacements from being treated as structural directives.
@@ -23,23 +25,32 @@ interface OpenConditional {
  */
 export class PhysicalPreprocessorFoldingCollector {
     static collect(source: Source, tokens: readonly Token[], regions: FoldingRegionCollection): void {
-        const stack: OpenConditional[] = [];
+        const external: OpenConditional[] = [];
+        const internal: OpenConditional[] = [];
         for (const token of tokens) {
-            if (token.kind !== TokenKind.PreprocessorDirective
-                || token.location.source !== source) continue;
+            if (token.location.source !== source) continue;
+            const stack = token.kind === TokenKind.PreprocessorDirective ? external
+                : token.kind === TokenKind.CompilerDirective ? internal
+                : undefined;
+            if (!stack) continue;
 
             const directive = source.getText(token.location.span);
             switch (directive) {
                 case '#ifdef':
                 case '#ifndef':
+                case '#IF':
+                case '#IFDEF':
+                case '#IFUDEF':
                     stack.push({ ifToken: token });
                     break;
-                case '#else': {
+                case '#else':
+                case '#ELSE': {
                     const current = stack[stack.length - 1];
                     if (current && !current.elseToken) current.elseToken = token;
                     break;
                 }
-                case '#endif': {
+                case '#endif':
+                case '#FIN': {
                     const current = stack.pop();
                     if (!current) break;
                     const first = createExclusiveFoldingRegion(

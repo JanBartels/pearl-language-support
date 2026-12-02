@@ -17,6 +17,8 @@ import { SymbolOccurrenceIndex } from '../semantic/symbolOccurrenceIndex';
 import { CallSignatureIndex } from '../semantic/callSignatureIndex';
 import { CallSignatureHelpIndex } from '../semantic/callSignatureHelpIndex';
 import type { SourceHighlight } from '../semantic/sourceHighlight';
+import type { CompilerControlMetadata } from '../preproc/compilerControlMetadata';
+import type { CompilerInactiveRegion } from '../preproc/compilerInactiveRegionCollector';
 
 export function collectBlockComments(tokens: readonly Token[]): readonly CommentToken[] {
     return tokens.filter(
@@ -63,7 +65,13 @@ export class Analysis {
         readonly activeBlockComments: readonly CommentToken[] = [],
 
         /** Classifications from compiler passes, independent of LSP presentation. */
-        readonly sourceHighlights: readonly SourceHighlight[] = []
+        readonly sourceHighlights: readonly SourceHighlight[] = [],
+
+        /** Physical and lexical ranges skipped by the internal compiler preprocessor. */
+        readonly compilerInactiveRegions: readonly CompilerInactiveRegion[] = [],
+
+        /** Executed compiler control frames and their first-pass results. */
+        readonly compilerControls: readonly CompilerControlMetadata[] = []
 
     ) {
     }

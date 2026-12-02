@@ -7,6 +7,7 @@ import { mapToOriginalLocation } from '../core/sourceOffset';
 import { findIncludeOccurrenceIdAt } from '../preproc/includeOccurrence';
 import type { AnalysisResult } from '../validation/analysisResult';
 import type { DocumentRegistry } from '../utility/documentRegistry';
+import type { DefinitionTarget } from './definitionTarget';
 
 /** Optional, side-effect-free metadata associated with a definition result. */
 export interface DefinitionNavigationContext {
@@ -69,4 +70,25 @@ export function matchesDefinitionTarget(
     const start = document.positionAt(physical.span.start);
     return start.line === request.targetStart.line
         && start.character === request.targetStart.character;
+}
+
+/** The context request must describe the very same target as F12. Neither
+ * request changes the editor's selected occurrence. */
+export function definitionTargetNavigationContext(
+    result: AnalysisResult,
+    target: DefinitionTarget | undefined,
+    request: DefinitionNavigationContextRequest,
+    registry: DocumentRegistry
+): DefinitionNavigationContext | undefined {
+    if (target?.kind === 'include') {
+        const include = target.occurrence;
+        return include.sourceUri === request.targetUri && request.targetStart.line === 0
+            && request.targetStart.character === 0
+            ? { uri: include.sourceUri, unitUri: result.rootAnalysis.source.uri, occurrenceId: include.id }
+            : undefined;
+    }
+    if (target?.kind !== 'semantic' || !matchesDefinitionTarget(target.definition, request, registry)) {
+        return undefined;
+    }
+    return definitionNavigationContext(result, target.definition, request.targetUri);
 }

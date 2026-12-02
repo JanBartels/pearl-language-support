@@ -2237,7 +2237,8 @@ Referenzimplementierungen:
 Folding hat zwei voneinander getrennte Informationsquellen:
 
 - **Physische Quelltextstruktur:** Mehrzeilige Blockkommentare und die
-  syntaktische Schachtelung von `#ifdef`, `#ifndef`, `#else` und `#endif`
+  syntaktische Schachtelung von `#ifdef`, `#ifndef`, `#else`, `#endif`
+  sowie `#IF`, `#IFDEF`, `#IFUDEF`, `#ELSE`, `#FIN`
   werden lexikalisch aus dem *geöffneten Dokument* ermittelt, unabhängig
   von einer Übersetzungseinheit, der Makroauswertung oder einem ausgewählten
   Include-Vorkommen. Das funktioniert bereits vor Abschluss einer Analyse.
@@ -3189,7 +3190,7 @@ die zuvor ausgewertete Bedingung bleibt maßgeblich. Für diese LSP-Funktion
 wird weder erneut präprozessiert noch ein alternativer Makroindex aufgebaut.
 
 Folding verwendet die **physische URI des angefragten Dokuments**.
-Die syntaktischen `#ifdef`/`#ifndef`-Regionen und Blockkommentare werden
+Die syntaktischen externen und internen Bedingungsregionen und Blockkommentare werden
 für jedes Editor-Dokument unabhängig von der Include-Ausführung lexikalisch
 gesammelt; hierzu dient `PhysicalPreprocessorFoldingCollector`. Der
 bisherige `PreprocessorFoldingCollector`, der evaluierte Bedingungsblöcke
@@ -5279,3 +5280,247 @@ Semantik FIXED(15). Die Aktivierung eines Kommentars ändert keine
 Positionsanforderungen anderer Direktiven: insbesondere wird ein `#INCLUDE`
 hinter dem Schaltpräfix weiterhin nicht als Direktive am Zeilenanfang
 akzeptiert. Diese spezielle Kombination ist nicht am Originalcompiler geprüft.
+
+### 10a – Erfassung inaktiver Compilerbereiche
+
+Die Quelle der Inaktivitätsinformation ist der tatsächlich ausgeführte
+Überspringmodus, nicht eine nachträgliche Auswertung der Bedingungen oder
+Suche nach Direktiven im Editor. `Lexer.nextInactiveToken()` hält die
+übersprungenen Compiler-Locations bis zum nächsten strukturellen Direktiven-
+Token bzw. bis EOF fest. Die bereits vorhandene `retainLocation`-Infrastruktur
+schützt auch diese Locations im gelesenen Präfix vor INCLUDE-Einfügungen.
+Argumente und Abschlüsse struktureller Direktiven bleiben außerhalb dieser
+Bereiche, auch bei inneren, nicht ausgewerteten Bedingungen. Ein inaktiver
+Textrest hinter einem Semikolon wird erfasst, ebenso ein inaktiver Rest bei
+fehlendem FIN. Die bestehende lexikalische Recovery und Direktivenauswertung
+werden nicht verändert. Lookahead erzeugt keine doppelten Bereiche.
+
+`CompilerInactiveRegionCollector` verwendet diese Locations und die
+vorhandenen `SwitchedComment`-Ergebnisse. Bei einem tatsächlich ausgewerteten,
+deaktivierten Schalter ist nur dessen Payload inaktiv, nicht das Präfix oder
+der Schaltername. Nicht erreichte Schalter in einem inaktiven IF-Zweig werden
+bereits als Teil des übersprungenen bedingten Textes erfasst. Eine nicht an
+Grammatikgrenzen ausgewertete Schalter-Recovery wird nicht nachträglich als
+reguläre Schalterauswertung dargestellt. Leere/Whitespace-only-Bereiche
+werden nicht an die nachgelagerte Darstellung weitergegeben.
+
+Die physische Projektion geschieht erst nach Abschluss des ersten Passes,
+nach `CompilerSource.seal()` und mit finalen Include-Vorkommen. Der Collector
+nutzt `originalSourceFragments` und erhält pro direktem Teilstück sowohl die
+physische Location als auch die dazugehörige lexikalische Location. Er
+erfindet keine zusammenhängenden Bereiche über externe Direktivenlücken oder
+Dateigrenzen hinweg. Die exakte physische Source-Identität und die
+`expandedSpan` des Include-Vorkommens bestimmen die `includeOccurrenceId`;
+mehrdeutige bzw. nicht zuordenbare Include-Teilstücke werden nicht als
+kontextfreie Hinweise publizierbar gemacht. Generierte Makrofragmente und
+künstliche INCLUDE-Zeilentrenner werden vorläufig nicht physisch markiert:
+ein Makroaufruf kann zugleich aktiven und inaktiven Text erzeugen. Eine
+sichere Projektion solcher Anker gehört zur phasenübergreifenden Integration
+(10f). Der lexikalische Überspringmodus erfasst den erzeugten Text dennoch.
+
+`InactiveSourceRegion` liegt als gemeinsamer, phasenunabhängiger Resulttyp
+in `preproc/inactiveSourceRegion.ts`; der bisherige Export bleibt kompatibel.
+`CompilerInactiveRegion` erweitert diesen Vertrag um `kind`
+(conditional / switched-comment) und `lexicalLocation`.
+Die externen Regionen bleiben unverändert und werden noch nicht vereinigt.
+`runCompilerFirstPass()` liefert `compilerInactiveRegions` als separates,
+LSP-unabhängiges Ergebnis. Die Übernahme in `Analysis`, die explizite
+Graphtransport-Erweiterung und die Veröffentlichung als vorkommensgebundene
+Unnecessary-Hinweise erfolgen gemeinsam in 10b. Insbesondere wird kein Feld
+in Analysis ergänzt, das beim Worker-Transport verloren gehen würde.
+
+### 10b – Transport und Veröffentlichung inaktiver Compilerbereiche
+
+`Analysis.compilerInactiveRegions` übernimmt die vom ersten Compilerpass
+bereits physisch projizierten Regionen als unveränderte Compiler-Metadaten.
+`AnalysisResultTransport` (Version 3) kodiert `kind`, physische `location`,
+`lexicalLocation` und optionale `includeOccurrenceId` über den gemeinsamen
+SourceGraph. Beide Source-Identitäten bleiben erhalten; unbekannte Felder
+werden wie bisher an der Kodierungsgrenze abgelehnt. Leere Listen sind auch
+bei manuellen Analysen der Standard. Fehlende Listen oder unbekannte Arten
+werden beim Dekodieren abgelehnt.
+
+Der `Validator` verwendet für externe und interne Regionen denselben
+Hint-Erzeuger (`ProblemTag.Unnecessary`, Severity.Hint), mit getrennter
+Meldung (Präprozessor / Compiler). Der Collector bestimmt die Herkunft;
+bei der Hint-Erzeugung wird sie nicht erneut aus der URI abgeleitet.
+Die bestehende DiagnosticMapper-/DiagnosticPublicationManager-Infrastruktur
+übernimmt unverändert Mapping, kontextbezogene Veröffentlichung und
+Entfernung veralteter Hinweise. Insbesondere gibt es keine Abdunkelung
+mehrdeutiger Include-Dateien in der projektweiten Übersicht, während bei
+Auswahl eines konkreten Vorkommens genau dessen inaktive Regionen sichtbar
+sind. Normale Fehler, Warnungen und die Verwendungsanalyse werden nicht
+verändert. Die zwei Phasen werden nicht durch eine gemeinsame Range-Union
+zusammengeführt; die konservative Behandlung generierter Makroanker aus 10a
+bleibt bis 10f bestehen. Folding und Hover folgen separat.
+
+
+### 10c – Physisches Folding interner Compilerbedingungen
+
+`PhysicalPreprocessorFoldingCollector` verarbeitet die beiden bereits im
+physischen Lexer unterschiedenen TokenKinds `PreprocessorDirective` und
+`CompilerDirective` in einem Durchlauf, jedoch mit getrennten Stacks. Die
+internen Oeffner IF/IFDEF/IFUDEF, ELSE und FIN verwenden dieselbe Logik und
+`createExclusiveFoldingRegion` wie ifdef/ifndef, else und endif. Ein ELSE
+oder FIN der einen Phase kann keinen Block der anderen Phase abschliessen.
+Beide Zweige werden unabhaengig von ihrer Aktivitaet gefaltet. Geschlossene
+innere Bloecke bleiben auch bei einem nicht abgeschlossenen aeusseren Block
+faltbar. Ein fehlender Abschluss erzeugt keine kuenstliche Region bis EOF.
+
+Die physische Struktur ist ebenso wie bisher ohne AnalysisResult und ohne
+gewaehltes Include-Vorkommen verfuegbar. AST-Folding bleibt dagegen exakt
+an die Source-Identitaet des gewaehlten Vorkommens gebunden. Es werden
+keine neuen Folding-LSP-Typen und keine Transportfelder eingefuehrt. Die
+bestehende Mapping-/Deduplizierungslogik wird unveraendert verwendet.
+
+Die physische Sicht ist keine Rekonstruktion des effektiven Compilerinputs:
+Makroerzeugte Direktiven, ueber Dateigrenzen geoeffnete/geschlossene Bloecke,
+schaltbare Kommentar-Nutztexte und durch die andere Phase veraenderte
+Schachtelung werden nicht semantisch nachgebildet. Die Phasenintegration
+(10f) und der Transport der ausgewerteten Bedingungsmetadaten fuer Hover
+(10d) bleiben eigene Aufgaben. Folding fuehrt keine Auswertung durch.
+
+### 10d – Hover auf interner Compilersteuerung
+
+`CompilerControlMetadata` ist die kompakte, LSP-unabhängige Projektion der
+bereits abgeschlossenen `CompilerConditionalBlock`- und `SwitchedComment`-
+Ergebnisse. `collectCompilerControlMetadata()` wird nach dem ersten Pass
+und nach `CompilerSource.seal()` aufgerufen. Es speichert die effektive
+Bedingungsschreibweise, getrennte Direktivenstellen (IF/IFDEF/IFUDEF,
+ELSE, FIN) bzw. das Schaltpräfix und das tatsächliche Auswertungsergebnis.
+Es findet keine erneute Auswertung, keine nachträgliche Auflösung im finalen
+Scope und kein Einfügen von Bedingungsausdrücken in den effektiven AST statt.
+Die bestehende semantische Referenzinfrastruktur bleibt unverändert;
+Hover-Anker sind keine zusätzlichen Symbolreferenzen.
+
+Die Anker sind SourceValues mit direkter physischer und lexikalischer
+Location. Regulär lexikalisierte Argumenttokens sind einzeln adressierbar;
+bei übersprungenen Bedingungen wird nur der opake Argumenttext (ohne
+umgebenden Leerraum) als solcher übernommen. Kommentare, Terminatoren und
+Nutztext der schaltbaren Kommentare gehören nicht zum Hover-Bereich.
+Generierte oder nicht eindeutig direkt abbildbare Tokens erzeugen keinen
+physischen Hover-Anker. Die Makro-Dokumentation bleibt dort maßgeblich;
+phasenübergreifende Sonderfälle werden in 10f betrachtet. Direktiven eines
+Blocks können aus unterschiedlichen Dateien stammen. Die Zugehörigkeit
+zum Include-Vorkommen wird für jeden Anker getrennt über Source-Identität
+und lexikalische Location berücksichtigt, nicht über die URI der IF-Zeile.
+
+`Analysis.compilerControls` enthält diese Metadaten. AnalysisResultTransport
+(Version 4) transportiert die Resultate und Stellen explizit, Anker über den
+vorhandenen SourceValue-/SourceGraph. Der semantische Graph und der AST
+benötigen keine neue Version. Der Lookup benutzt `SourceValue.contains()`
+mit der vom DocumentRegistry bereits eingegrenzten SourceOffset-Position.
+Mehrere passende Anker unterschiedlicher Stellen liefern kein beliebiges
+Ergebnis. Bei nicht gewähltem mehrdeutigem Include-Kontext liefert die
+Registry weiterhin keine AnalysisResult für diese Datei.
+
+`CompilerControlLookup` und `CompilerControlDocumentationProvider` sind
+getrennt; der Hover-Handler delegiert an sie vor Makro-/AST-Hover.
+Die gemeinsame Formulierung erfolgreich ausgewerteter Bedingungen liegt
+in `conditionalEvaluationDocumentation` und wird auch vom externen
+PreprocessorConditionalBlockDocumentationProvider verwendet. Skipped und
+Error werden ausdrücklich nicht als falsche bzw. erfüllte Bedingung
+umgedeutet. Bei Error ist die Aktivität des Erstzweigs nur Recovery. Bei
+ENDIF/FIN wird keine weitere Bedingung ausgewertet. Fehlender FIN bleibt
+im Hover sichtbar; bei Schaltern wird neben der Aktivität des Zeilenrests
+auch der Grund für eine nicht mögliche Auswertung gezeigt. Schalter, die
+bereits in einem übersprungenen Zweig liegen, haben kein eigenes Resultat.
+Symbolnavigation in internen Direktiven bleibt Aufgabe von 10e. Externe
+Preprozessorsemantik, AST-Folding und Inaktivitätsdiagnosen bleiben
+unverändert.
+
+### 10e – Symbolnavigation in der internen Compilersteuerung
+
+`lookupDefinitionTarget()` ist die gemeinsame, rein lesende Zielermittlung
+für `textDocument/definition` und `pearl/resolveDefinitionContext`. Sie
+verwendet zunächst `lookupIncludeTarget()` (externe und interne Includes),
+dann die bisherige Undefinitions-/Makronavigation und anschließend die
+semantische Navigation. Die bestehende Identifier-End-Fallback-Regel
+bleibt erhalten. Für reguläre PEARL-Konstrukte bleiben AST-Lookup und
+SPC-/Definitionsrelation maßgeblich.
+
+Auf direkten, vom CompilerControlLookup erkannten Öffnungsankern von
+IF/IFDEF/IFUDEF und schaltbaren Kommentaren wird dagegen die vorhandene
+`SymbolReferenceResolutionIndex`-Bindung ausgewertet. Der Hover-Anker
+begrenzt die betreffende Syntax; er ist nicht der semantische SourceValue.
+Nur ein eindeutig passender Referenz-SourceValue mit derselben lexikalischen
+Herkunft und einer physischen Deklaration liefert ein Definitionsziel.
+Es erfolgt keine erneute Auflösung im finalen Scope. Übersprungene
+Bedingungen, unbekannte Namen und synthetische Compilerkonstanten ohne
+Deklarationsort liefern kein solches Ziel. Makroerzeugte Argumente behalten
+die bisherigen Makroregeln; weitere Phasengrenzfälle gehören zu 10f.
+`Find References` nutzt unverändert den SymbolOccurrenceIndex, der seit
+08e.6k bzw. 09 die Compilerreferenzen bereits enthält; beide Richtungen
+(Verwendung und Deklaration) benutzen dieselbe Symbolidentität.
+
+F12 auf einer ausgeführten `#INCLUDE`-Direktive oder ihrem Pfad navigiert
+wie bei `#include` zum Anfang der tatsächlich eingebundenen Datei, auch
+bei verschachtelten oder wiederholten Includes. Nicht ausgeführte oder
+fehlgeschlagene Includes haben kein Include-Ziel. Die zugehörige
+`definitionTargetNavigationContext()`-Projektion prüft das wirkliche
+LSP-Ziel und verwendet dessen exakte Include-Ausführung. Abfragen sind
+weiterhin zustandsfrei; erst die vorhandene Client-Aktivierung bei realer
+Navigation übernimmt den Kontext. Keine Änderung der Client-Protokolle,
+des AST, der Sprachsemantik oder der Transportversionen ist nötig.
+
+
+### 10f – Integration beider Präprozessorphasen
+
+Die Ausführungsreihenfolge bleibt unverändert: Der externe Präprozessor
+liefert seinen vollständigen expandierten Text; erst danach arbeitet der
+interne Compilerpass. Intern eingebundene Dateien durchlaufen nicht erneut
+den externen Präprozessor. Die LSP-Integration verändert diese Sprachregeln
+nicht und führt keine zusätzliche Auswertung durch.
+
+Der `CompilerInactiveRegionCollector` berücksichtigt jetzt auch vollständig
+übersprungene generierte Makroausgaben. Die Gesamtprojektion erfolgt anhand
+der originalSourceFragments des finalen Compilerinputs. Der Schlüssel für
+einen Makroanker ist die exakte physische Source-Identität samt Span, nicht
+URI oder Makroname. Rekursive Expansionen behalten den äußeren Aufruf als
+Anker. Nur wenn das gesamte zusammenhängende generierte Textstück innerhalb
+eines tatsächlich übersprungenen Bereichs liegt, wird der physische Aufruf
+mit der dazugehörigen lexikalischen Location publiziert. Teilweise aktive
+Ausgaben, mehrere getrennte Stücke und synthetische Zeilentrenner werden
+nicht als vollständig inaktiv markiert. Direkt abbildbare Textstücke
+bleiben exakt, ebenso die Zuordnung zum jeweiligen Include-Vorkommen. Die
+lexikalische Länge eines CompilerInactiveRegion kann bei einem generierten
+Anker von der physischen Länge abweichen. Die ursprüngliche externe
+Inaktivitätserfassung bleibt davon unabhängig.
+
+CompilerControlMetadata enthält auch für generierte Argumente und
+Direktiven physische Anker mit den entsprechenden lexikalischen
+Teilstücken. Ein Makro kann mehrere Anker derselben Direktivenstelle
+besitzen. Der CompilerControlLookup liefert weiterhin nur eine eindeutige
+Stelle, keinen beliebigen Treffer bei mehreren Direktiven. Bei gemischter
+Herkunft bleiben die einzelnen Teilstücke erhalten; generierte Anker sind
+keine eigenständig geschriebenen Symbolnamen. Der neue gemeinsame
+`compilerMacroDocumentation()`-Einstieg zeigt zuerst die vorhandene
+Makrodokumentation, dann (falls eindeutig vorhanden) das effektive
+Compilersteuerungsresultat. Externe Bedingungs- und Compileroptions-Hover
+behalten ihren bisherigen Vorrang. Ein mehrdeutiger Compilerresultat-Hover
+wird nicht erfunden.
+
+F12 behält die Reihenfolge ausgeführtes INCLUDE, Undefinition/Makro,
+semantische Definition. Generierte Anker erlauben keinen direkten
+semantischen Definitionssprung. Ein mehrdeutiger Makrotreffer oder ein
+vordefiniertes Makro ohne Definition im Quelltext darf nicht auf einen
+zufällig darunterliegenden semantischen Namen zurückfallen. Bei gewähltem
+wiederholtem Include kann der MacroOccurrenceIndex mit der exakten
+physischen Source-Identität des Vorkommens abgefragt werden. Fehlt diese,
+bleibt die bisherige konservative Behandlung erhalten. FindMacroReferences
+verwendet dieselbe Source-Eingrenzung auch beim Identifier-End-Fallback.
+Die semantischen Referenzen an generierten Compilerargumenten bleiben
+für Usage und Referenzsuche von der eigentlichen Konstantendeklaration
+unverändert erhalten. Bei einem tatsächlich ausgeführten INCLUDE mit
+makrogeneriertem Pfad bleibt das Dateiziel maßgeblich.
+
+Es werden keine neuen Transportfelder benötigt: Die vorhandenen
+SourceValues, SourceGraph- und CompilerInactiveRegion-Verträge aus
+10a–10e tragen die zusätzlichen Anker vollständig. Folding bleibt
+physisch/kontextfrei und rekonstruiert keine makrogenerierten Blöcke.
+Über Dateigrenzen oder sich überkreuzende bedingte Strukturen wird keine
+künstliche gemeinsame Faltung erzeugt. Semantische Tokenprioritäten und
+die konservative Behandlung von Makro-Hervorhebungen bei wiederholten
+Includes bleiben unverändert. Damit sind die beiden Phasen weiterhin
+getrennt auswertbar; nur ihre bereits auf Originalpositionen projizierten
+Ergebnisse werden im LSP zusammengeführt.

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jan Bartels
 
 import type { Span } from '../core/span';
+import type { Location } from '../core/location';
 import type { ProblemCollection } from '../core/problemCollection';
 import type { Source } from '../source/source';
 import type { Logger } from '../utility/logging/logger';
@@ -27,6 +28,10 @@ export class LexerTokenStream implements ForwardTokenStream {
     /** Lexical comments encountered so far, in input order, exactly once. */
     get comments(): readonly CommentToken[] {
         return this.collectedComments;
+    }
+
+    get inactiveConditionalLocations(): readonly Location[] {
+        return this.lexer.inactiveConditionalLocations;
     }
 
     current(): Token {
