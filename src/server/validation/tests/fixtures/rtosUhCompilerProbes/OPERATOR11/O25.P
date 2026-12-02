@@ -1,0 +1,19 @@
+! O25: REF operand by IDENT
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO25;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A REF Pair IDENT, B FIXED(15)) RETURNS(FIXED(15));
+    RETURN(A.Value);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Ptr REF Pair;
+    DCL N FIXED(15);
+    Ptr=X;
+    N=Ptr+1(15);
+END;
+MODEND;

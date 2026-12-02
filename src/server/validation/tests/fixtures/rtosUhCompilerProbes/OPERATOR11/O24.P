@@ -1,0 +1,19 @@
+! O24: Operator result as PROC IDENT
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO24;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT, B FIXED(15)) RETURNS(Pair);
+    RETURN(A);
+END;
+Consume: PROC(A INV Pair IDENT);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    CALL Consume(X+1(15));
+END;
+MODEND;

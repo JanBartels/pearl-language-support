@@ -1,0 +1,17 @@
+! O29: Comparison spelling exact
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO29;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR /=(A INV Pair IDENT, B INV Pair IDENT) RETURNS(BIT);
+    RETURN(A.Value/=B.Value);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    Flag=X/=X;
+END;
+MODEND;

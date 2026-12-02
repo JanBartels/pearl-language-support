@@ -28,7 +28,7 @@ import {
 import type { SourceLocationWire } from './sourceGraphTransport';
 
 /** All IDs are local to one AnalysisResultWire; do not reuse them across jobs. */
-export const ANALYSIS_RESULT_TRANSPORT_VERSION = 4 as const;
+export const ANALYSIS_RESULT_TRANSPORT_VERSION = 5 as const;
 
 interface ProblemWire {
     readonly id: number;

@@ -1,0 +1,21 @@
+! O09: Incomparable two-operand ranks
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO09;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT, B FIXED(31)) RETURNS(Pair);
+    RETURN(A);
+END;
+OPERATOR +(A INV STRUCT[Value FIXED] IDENT, B FIXED(15)) RETURNS(BIT);
+    RETURN('1'B);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    DCL N FIXED(15);
+    X=X+N;
+END;
+MODEND;

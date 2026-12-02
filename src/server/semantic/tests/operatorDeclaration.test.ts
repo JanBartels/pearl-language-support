@@ -17,7 +17,12 @@ import { encodeAnalysisResult, decodeAnalysisResult } from '../../utility/transp
 import { encodeAstGraph, decodeAstGraph } from '../../utility/transport/astGraphTransport';
 import { SemanticAnalyzer } from '../semanticAnalyzer';
 import { SemanticDiagnosticCode, SemanticDiagnosticSeverity } from '../semanticDiagnostic';
-import { ScopeKind } from '../scope';
+import { ScopeKind, createScope } from '../scope';
+import { createEnvironment, type Environment } from '../environment';
+import { OperatorDeclarationIndex, visibleOperatorOverloads } from '../operatorDeclarationIndex';
+import { resolveSymbol } from '../symbolResolver';
+import { SemanticAnalysisState } from '../semanticAnalysisState';
+import { SemanticTypeKind } from '../semanticType';
 import { SymbolKind } from '../symbolKind';
 
 const logger = { info() {}, warn() {}, error() {} };
@@ -163,4 +168,190 @@ test('malformed operator header is diagnosed without losing the next procedure',
     assert.equal(operators(r.ast).length,2);
     assert.equal(r.state.procedureSymbols.size,1);
     assert.equal([...r.state.procedureSymbols.values()][0]!.name.value,'Later');
+});
+
+test('operator index retains distinct overload identities, operand metadata and named types', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A INV Pair IDENT, B FIXED(31)) RETURNS(Pair); RETURN(A); END;
+        OPERATOR +(A INV Pair IDENT, B FIXED(15)) RETURNS(Pair); RETURN(A); END;
+        OPERATOR +(A INV Pair IDENT) RETURNS(Pair); RETURN(A); END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r), []);
+    const nodes = operators(r.ast);
+    const entries = [...r.state.operatorDeclarations.values()];
+    assert.equal(entries.length, 3);
+    for (const [i, entry] of entries.entries()) {
+        const node = nodes[i]!;
+        assert.equal(entry, r.state.operatorDeclarations.get(node));
+        assert.equal(entry.declaration, node);
+        assert.equal(entry.name, node.operator);
+        assert.equal(entry.scope, r.state.scopes.get(node)!.parent);
+        assert.equal(entry.parameters[0]!.name, node.parameters[0]!.identifiers!.identifiers[0]);
+        assert.equal(entry.parameters[0]!.assignmentProtected, true);
+        assert.equal(entry.parameters[0]!.byIdentification, true);
+        assert.equal(entry.parameters[0]!.type?.kind, SemanticTypeKind.Named);
+        assert.equal(entry.resultType?.kind, SemanticTypeKind.Named);
+    }
+    assert.deepEqual(entries.slice(0, 2).map(e => e.parameters[1]!.type), [
+        {kind: SemanticTypeKind.Fixed, precision: 31}, {kind: SemanticTypeKind.Fixed, precision: 15}
+    ]);
+    assert.notEqual(entries[0], entries[1]);
+    assert.equal(entries[2]!.parameters.length, 1);
+    assert.equal(r.state.procedureSymbols.size, 0);
+});
+
+test('operator candidates respect environment snapshots, arity, scopes and ordinary names', () => {
+    const r = early(`OPERATOR +(A FIXED) RETURNS(FIXED); RETURN(A); END;
+        OPERATOR +(A FIXED,B FIXED) RETURNS(FIXED); RETURN(A); END;
+        OPERATOR +(A FLOAT,B FLOAT) RETURNS(FLOAT); RETURN(A); END;`);
+    const entries = [...r.state.operatorDeclarations.values()];
+    const index = new OperatorDeclarationIndex();
+    const scope = createScope(ScopeKind.Module, undefined);
+    const initial = createEnvironment(scope, undefined);
+    const introduce = (env: Environment, i: number) => {
+        const entry = entries[i]!;
+        return index.introduce(env, entry.declaration, entry.parameters, entry.resultType);
+    };
+    const first = introduce(initial, 0);
+    const second = introduce(first, 1);
+    const child = createEnvironment(createScope(ScopeKind.Block, scope), second);
+    const third = introduce(child, 2);
+    const sibling = createEnvironment(createScope(ScopeKind.Block, scope), second);
+    const candidates = (env: Environment, arity: 1 | 2) =>
+        visibleOperatorOverloads(env, '+', arity).map(e => e.declaration);
+    assert.deepEqual(candidates(initial, 1), []);
+    assert.deepEqual(candidates(first, 2), []);
+    assert.deepEqual(candidates(second, 1), [entries[0]!.declaration]);
+    assert.deepEqual(candidates(third, 2), [entries[2]!.declaration, entries[1]!.declaration]);
+    assert.deepEqual(candidates(sibling, 2), [entries[1]!.declaration]);
+    assert.deepEqual(visibleOperatorOverloads(third, '-', 2), []);
+    assert.equal(resolveSymbol(third, '+'), undefined);
+    assert.deepEqual(scope.symbols, []);
+});
+
+test('operator index skips malformed headers and retains unresolved type information', () => {
+    const r = early(`OPERATOR +(A FIXED,B FIXED,C FIXED) RETURNS(FIXED); RETURN(A); END;
+        OPERATOR -(A FIXED); RETURN(A); END;
+        OPERATOR *(A Missing) RETURNS(FIXED); RETURN(1); END;`);
+    const nodes = operators(r.ast);
+    assert.equal(r.state.operatorDeclarations.get(nodes[0]!), undefined);
+    assert.equal(r.state.operatorDeclarations.get(nodes[1]!), undefined);
+    const incomplete = r.state.operatorDeclarations.get(nodes[2]!);
+    assert.ok(incomplete);
+    assert.equal(incomplete.parameters[0]!.type, undefined);
+    assert.equal([...r.state.operatorDeclarations.values()].length, 1);
+});
+
+test('AST-only completion registers the same operand signature', () => {
+    const body = 'OPERATOR +(A INV FIXED IDENT,B FIXED(31)) RETURNS(FIXED); RETURN(A); END;';
+    const file = new FileSource(uri, header + body + ' MODEND;');
+    const problems = new ProblemCollection();
+    const ast = new Parser(new LexerTokenStream(file,problems,logger),problems,logger).parse();
+    const state = new SemanticAnalysisState();
+    new SemanticAnalyzer().analyzeWithState(ast, state);
+    const direct = [...state.operatorDeclarations.values()][0]!;
+    const integrated = [...early(body).state.operatorDeclarations.values()][0]!;
+    assert.ok(direct && integrated);
+    const signature = (entry: typeof direct) => ({
+        name: entry.name.value,
+        parameters: entry.parameters.map(p => ({...p, name: p.name.value})),
+        resultType: entry.resultType
+    });
+    assert.deepEqual(signature(direct), signature(integrated));
+});
+
+test('overload resolution selects exact FIXED precision and records the declared result type', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A INV Pair IDENT, B FIXED(31)) RETURNS(Pair); RETURN(A); END;
+        OPERATOR +(A INV Pair IDENT, B FIXED(15)) RETURNS(Pair); RETURN(A); END;
+        OPERATOR -(A INV Pair IDENT) RETURNS(Pair); RETURN(A); END;
+        Use: PROC; DCL X Pair; DCL W FIXED(31); DCL N FIXED(15);
+        X=X+W; X=X+N; X=-X; END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r), []);
+    const entries = [...r.state.operatorDeclarations.values()];
+    const bindings = [...r.state.operatorBindings.values()];
+    assert.deepEqual(bindings, [entries[0], entries[1], entries[2]]);
+    const useExpressions = descendants(r.ast).filter(n => n.kind === AstKind.DyadicExpression || n.kind === AstKind.MonadicExpression);
+    assert.equal(useExpressions.length, 3);
+    assert.ok(useExpressions.every(n => r.state.expressionTypes.get(n as import('../../ast/problem/expressions/expressionNode').ExpressionNode)?.kind === SemanticTypeKind.Named));
+});
+
+test('operator chaining identifies a read-only temporary structure result, on either side', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+        OPERATOR ==(A INV Pair IDENT,B INV Pair IDENT) RETURNS(BIT); RETURN(A.Value==B.Value); END;
+        Use: PROC; DCL X Pair; DCL Flag BIT; Flag=(X+1)==(X+2); END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r), []);
+    assert.deepEqual([...r.state.operatorBindings.values()].map(e=>e.name.value), ['+', '+', '==']);
+});
+
+test('temporary structure identification never makes a writable operand or an ordinary PROC actual addressable', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+        OPERATOR -(A Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+        Consume: PROC(A INV Pair IDENT); END;
+        Use: PROC; DCL X Pair; X=(X+1)-1; CALL Consume(X+1); END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r).map(d=>d.code), [SemanticDiagnosticCode.InvalidExpressionOperands,
+        SemanticDiagnosticCode.InvalidIdentificationArgument]);
+    assert.deepEqual([...r.state.operatorBindings.values()].map(e=>e.name.value), ['+', '+']);
+});
+
+test('a rejected writable IDENT candidate emits no diagnostic if a read-only overload wins', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A INV Pair IDENT,B FIXED(31)) RETURNS(Pair); RETURN(A); END;
+        OPERATOR +(A Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+        Use: PROC(X INV Pair IDENT); DCL Y Pair; Y=X+1; END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r), []);
+    assert.equal([...r.state.operatorBindings.values()][0], [...r.state.operatorDeclarations.values()][0]);
+});
+
+test('a rejected exact IDENT overload cannot displace an applicable wider by-value overload', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A INV Pair IDENT,B FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+        OPERATOR +(A INV Pair IDENT,B FIXED(31)) RETURNS(Pair); RETURN(A); END;
+        Use: PROC; DCL X Pair; X=X+1; END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r), []);
+    assert.equal([...r.state.operatorBindings.values()][0], [...r.state.operatorDeclarations.values()][1]);
+});
+
+test('equally ranked candidates produce one ambiguity with both declaration locations', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+        OPERATOR +(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+        Use: PROC; DCL X Pair; X=X+1; END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r).map(d=>d.code), [SemanticDiagnosticCode.AmbiguousOperator]);
+    assert.equal(errors(r)[0]!.relatedLocations?.length, 2);
+    assert.equal(r.state.operatorBindings.size, 0);
+});
+
+test('standard scalar arithmetic stays intrinsic even with a visible overload', () => {
+    const r = early(`OPERATOR +(A FIXED,B FIXED) RETURNS(FIXED); RETURN(A+B); END;
+        Use: PROC; DCL X FIXED; X=X+1; END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r), []);
+    assert.equal(r.state.operatorBindings.size, 0);
+});
+
+test('different nominal structure types do not match just because their layouts coincide', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED]; TYPE Other STRUCT[Value FIXED];
+        OPERATOR +(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+        Use: PROC; DCL X Other; X=X+1; END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r).map(d=>d.code), [SemanticDiagnosticCode.InvalidExpressionOperands]);
+    assert.equal(r.state.operatorBindings.size, 0);
+});
+
+test('operator result type is checked by the containing assignment', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+        Use: PROC; DCL X Pair; DCL Y FIXED; Y=X+1; END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r).map(d=>d.code), [SemanticDiagnosticCode.InvalidAssignmentValueType]);
+    assert.equal(r.state.operatorBindings.size, 1);
 });

@@ -11,9 +11,10 @@ import type { Analysis } from '../validation/analysis';
 import type { DocumentRegistry } from '../utility/documentRegistry';
 import { mapLspLocation } from './lspLocationMapper';
 import { identifierEndFallbackPosition } from './identifierEndFallback';
+import { isOperatorAtPosition, operatorEndFallback } from './operatorCursor';
 
 /**
- * Converts compiler symbol occurrences to the original physical documents.
+ * Converts compiler symbol and operator occurrences to the original physical documents.
  * This layer does not resolve names or scopes and never scans source text.
  */
 export function findReferences(
@@ -27,14 +28,15 @@ export function findReferences(
     occurrenceSpan?: Readonly<Span>,
     occurrenceSource?: Source
 ): LspLocation[] {
-    const index = analysis.symbolOccurrences;
+    const occurrences = [...analysis.symbolOccurrences.all,
+        ...(analysis.semanticContext?.operators.occurrences ?? [])];
     const candidates: SymbolOccurrences[] = [];
 
     // Match an editor position using URI and range. The AST has a source-aware
     // lookup too; the occurrence index preserves semantic identity here.
-    for (const group of index.all) {
-        const occurrences = [...group.declarations, ...group.references];
-        if (occurrences.some(value => atCursor(value, uri, position, registry, occurrenceSpan, occurrenceSource))) {
+    for (const group of occurrences) {
+        const sites = [...group.declarations, ...group.references];
+        if (sites.some(value => atCursor(value, uri, position, registry, occurrenceSpan, occurrenceSource))) {
             candidates.push(group);
         }
     }
@@ -44,25 +46,33 @@ export function findReferences(
     // lookup found no occurrence and this is an identifier boundary.
     if (candidates.length === 0) {
         const document = registry.get(uri);
-        const fallback = document && identifierEndFallbackPosition(document, position);
+        const sourcePosition = document && {
+            uri, offset: document.offsetAt(position),
+            ...(occurrenceSpan ? {occurrenceSpan} : {}),
+            ...(occurrenceSource ? {occurrenceSource} : {})
+        };
+        const operatorFallback = sourcePosition && operatorEndFallback(analysis, sourcePosition);
+        const fallback = document && sourcePosition && (operatorFallback
+            ? document.positionAt(operatorFallback.offset)
+            : !isOperatorAtPosition(analysis, sourcePosition) && identifierEndFallbackPosition(document, position));
         if (fallback) {
-            for (const group of index.all) {
-                const occurrences = [...group.declarations, ...group.references];
-                if (occurrences.some(value => atCursor(value, uri, fallback, registry, occurrenceSpan, occurrenceSource))) {
+            for (const group of occurrences) {
+                const sites = [...group.declarations, ...group.references];
+                if (sites.some(value => atCursor(value, uri, fallback, registry, occurrenceSpan, occurrenceSource))) {
                     candidates.push(group);
                 }
             }
             if (candidates.length > 0) {
                 // TEMP-NAV-DEBUG: keep the general navigation diagnostics.
-                trace?.(`identifierEndFallback=${fallback.line}:${fallback.character} cursorCandidates=${candidates.length}`);
+                trace?.(`navigationEndFallback=${fallback.line}:${fallback.character} cursorCandidates=${candidates.length}`);
             }
         }
     }
 
     // BEGIN TEMP-NAV-DEBUG: index lookup diagnostics
-    trace?.(`occurrenceGroups=${index.all.length} cursorCandidates=${candidates.length}`);
+    trace?.(`occurrenceGroups=${occurrences.length} cursorCandidates=${candidates.length}`);
     if (candidates.length === 1) {
-        trace?.(`matchedGroup declarations=${candidates[0].declarations.length} references=${candidates[0].references.length}`);
+        trace?.(`matchedGroup declarations=${candidates[0]!.declarations.length} references=${candidates[0]!.references.length}`);
     }
     // END TEMP-NAV-DEBUG
     // Distinct macro expansions can map to the same invocation range.
@@ -73,7 +83,7 @@ export function findReferences(
         return [];
     }
 
-    const group = candidates[0];
+    const group = candidates[0]!;
     const results: LspLocation[] = [];
     const seen = new Set<string>();
     const values = includeDeclaration

@@ -1,0 +1,17 @@
+! O32: Named monadic operator
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO32;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR Negate(A INV Pair IDENT) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    X=Negate X;
+END;
+MODEND;

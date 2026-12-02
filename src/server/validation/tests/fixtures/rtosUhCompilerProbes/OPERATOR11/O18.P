@@ -1,0 +1,17 @@
+! O18: Writable IDENT on mutable object
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO18;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A Pair IDENT, B FIXED(15)) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    X=X+1(15);
+END;
+MODEND;

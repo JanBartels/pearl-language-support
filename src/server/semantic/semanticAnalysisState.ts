@@ -79,6 +79,8 @@ import { DeclarationIndex, IndexedDeclaration } from './declarationIndex';
 import type { ResolvedModuleHeaderControls } from './moduleControlResolver';
 import type { LocalSpecificationRelation } from './localSpecificationRelation';
 import { TypeIndex } from './typeIndex';
+import { OperatorDeclarationIndex, type OperatorOverload } from './operatorDeclarationIndex';
+import { OperatorBindingIndex } from './operatorBindingIndex';
 import { SystemObjectDeclaration, SystemObjectIndex } from './systemObjectIndex';
 import {
     SemanticTypeResolver,
@@ -182,6 +184,8 @@ export class SemanticAnalysisState implements
     readonly moduleConfigurationsByScope = new Map<Scope, ModuleConfiguration>();
     readonly declarationIndex = new DeclarationIndex();
     readonly typeIndex = new TypeIndex();
+    readonly operatorDeclarations = new OperatorDeclarationIndex();
+    readonly operatorBindings = new Map<SourceValue<string>, OperatorOverload>();
     readonly systemObjectIndex = new SystemObjectIndex();
     readonly scopes = new Map<AstNode, Scope>();
     /** Completed structural indexing operations, keyed by AST identity and enclosing scope. */
@@ -304,7 +308,11 @@ export class SemanticAnalysisState implements
             undefined,
             this.monadicOperatorBindings,
             this.referenceInitializerIdentifiers,
-            this.nameAccessProtections
+            this.nameAccessProtections,
+            new OperatorBindingIndex(
+                new Map([...this.operatorDeclarations.values()].map(overload => [overload.name, overload])),
+                new Map([...this.operatorBindings].map(([site, overload]) => [site, overload.name]))
+            )
         );
     }
 
@@ -323,6 +331,25 @@ export class SemanticAnalysisState implements
 
     recordExpressionType(expression: ExpressionNode, type: SemanticType): void {
         this.expressionTypes.set(expression, type);
+    }
+
+    bindOperator(source: SourceValue<string>, overload: OperatorOverload): void {
+        this.operatorBindings.set(source, overload);
+    }
+
+    isBoundOperator(source: SourceValue<string>): boolean {
+        return this.operatorBindings.has(source);
+    }
+
+    reportAmbiguousOperator(source: SourceValue<string>, candidates: readonly OperatorOverload[]): void {
+        this.addDiagnostic({
+            code: SemanticDiagnosticCode.AmbiguousOperator,
+            severity: SemanticDiagnosticSeverity.Error,
+            location: source.location,
+            message: `Mehrdeutige Überladung für Operator '${source.value}'.`,
+            relatedLocations: candidates.map(candidate => ({ location: candidate.name.location,
+                message: 'Passende Operatordeklaration.' }))
+        });
     }
 
     reportInvalidExpressionOperands(source: SourceValue<string>): void {

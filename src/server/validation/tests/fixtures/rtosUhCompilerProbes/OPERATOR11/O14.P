@@ -1,0 +1,22 @@
+! O14: Scalar alias exact versus underlying
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO14;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+TYPE Count FIXED(15);
+OPERATOR +(A INV Pair IDENT, B FIXED(15)) RETURNS(Pair);
+    RETURN(A);
+END;
+OPERATOR +(A INV Pair IDENT, B Count) RETURNS(BIT);
+    RETURN('1'B);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    DCL N Count;
+    Flag=X+N;
+END;
+MODEND;

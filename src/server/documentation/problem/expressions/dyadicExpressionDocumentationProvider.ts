@@ -6,6 +6,7 @@ import type { DyadicExpressionNode } from '../../../ast/problem/expressions/dyad
 import type { SemanticContext } from '../../../semantic/semanticContext';
 import { DocumentationProvider } from '../../documentationProvider';
 import { md } from '../../markdownUtils';
+import { operatorSignatureDocumentation } from '../../operatorSignatureDocumentation';
 import { appendExpressionTypeDocumentation } from './expressionTypeDocumentation';
 
 export class DyadicExpressionDocumentationProvider extends DocumentationProvider<DyadicExpressionNode> {
@@ -15,8 +16,9 @@ export class DyadicExpressionDocumentationProvider extends DocumentationProvider
         semanticContext?: SemanticContext
     ): string | undefined {
         if (lookup.element !== node.operator) return undefined;
+        const overload = semanticContext?.operators.lookup(node.operator);
         return appendExpressionTypeDocumentation(
-            md`# Dyadic operator
+            overload ? operatorSignatureDocumentation(overload) : md`# Dyadic operator
 
 Operator \`${node.operator.value}\` combines two operands.`,
             node,

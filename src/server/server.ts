@@ -540,6 +540,9 @@ connection.onHover(params => {
     //
     const result = analysisResult.rootAnalysis.ast.lookupSourceValue(position);
     if (result) {
+        const operators = analysisResult.rootAnalysis.semanticContext?.operators;
+        const operator = operators?.lookup(result.element);
+        if (operator && operators?.lookupAt(position) !== operator) return undefined;
 
         const markdown = AstLookupResultDocumentationProvider.getDocumentation(
             result,
@@ -551,7 +554,8 @@ connection.onHover(params => {
                 && lookupBoundSymbol(analysisResult.rootAnalysis.semanticContext.bindings, result.element);
             return createHover(appendIncludeOriginDocumentation(
                 markdown,
-                (symbol?.definition ?? symbol?.name)?.location,
+                analysisResult.rootAnalysis.semanticContext?.operators.lookup(result.element)?.name.location
+                    ?? (symbol?.definition ?? symbol?.name)?.location,
                 position.uri,
                 analysisResult.rootAnalysis.source.uri
             ));

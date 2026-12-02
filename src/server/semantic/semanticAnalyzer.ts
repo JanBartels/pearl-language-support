@@ -253,8 +253,10 @@ export class SemanticAnalyzer {
             if (!scope) throw new Error('OPERATOR declaration without semantic scope.');
             const resultType = operator.resultType ? state.typeResolver.resolve(operator.resultType, environment) : undefined;
             const parameterTypes = this.resolveFormalParameterTypes(operator.parameters, environment, state);
-            this.analyzeCallableBody(operator, scope, environment, parameterTypes, resultType, state);
-            return environment;
+            const outerEnvironment = state.operatorDeclarations.introduce(environment, operator,
+                this.callableParameterSignature(operator.parameters, parameterTypes), resultType);
+            this.analyzeCallableBody(operator, scope, outerEnvironment, parameterTypes, resultType, state);
+            return outerEnvironment;
         }
 
         if (node.kind === AstKind.TaskDeclaration) {
@@ -674,13 +676,7 @@ export class SemanticAnalyzer {
         const parameterTypes = this.resolveFormalParameterTypes(node.parameters, environment, state);
         const signature: ProcedureType = {
             kind: SemanticTypeKind.Procedure,
-            parameters: node.parameters.flatMap(parameter =>
-                Array.from({ length: parameter.identifiers?.identifiers.length ?? 1 }, () => ({
-                    type: parameterTypes.get(parameter),
-                    byIdentification: parameter.identKeyword !== undefined,
-                    assignmentProtected: parameter.invKeyword !== undefined
-                }))
-            ),
+            parameters: this.callableParameterSignature(node.parameters, parameterTypes),
             hasResult: node.returnsKeyword !== undefined,
             resultType,
             callingConvention: 'PEARL'
@@ -753,6 +749,19 @@ export class SemanticAnalyzer {
             }
         }
         return parameterTypes;
+    }
+
+    private callableParameterSignature(
+        parameters: ProcedureDeclarationNode['parameters'],
+        parameterTypes: ReturnType<SemanticAnalyzer['resolveFormalParameterTypes']>
+    ): ProcedureType['parameters'] {
+        return parameters.flatMap(parameter =>
+            Array.from({ length: parameter.identifiers?.identifiers.length ?? 1 }, () => ({
+                type: parameterTypes.get(parameter),
+                byIdentification: parameter.identKeyword !== undefined,
+                assignmentProtected: parameter.invKeyword !== undefined
+            }))
+        );
     }
 
     private analyzeCallableBody(

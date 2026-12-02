@@ -5880,3 +5880,209 @@ als Version 4 gelesen.
 
 Namens-, Arity- und SPC/PROC-Konflikte im externen Referenzprojekt bleiben
 normale Diagnosen. Es gibt keine projektspezifischen Ausnahmen oder Filter.
+
+### Semantisches Operatormodell (V0.5.2, Paket 01)
+
+`OperatorDeclarationIndex` besitzt die Identitaet der im abschliessenden
+Semantikpass eingefuehrten OPERATOR-Deklarationen. Ein `OperatorOverload`
+verweist auf den Original-AST-Knoten, den Original-SourceValue der Schreibweise,
+den umgebenden Scope, die geordneten Operanden und den Ergebnistyp. Die
+Operanden erweitern `ProcedureParameterType` um ihren SourceValue; Typaufloesung,
+Expansion der Parameterpositionen und INV-/IDENT-Attribute werden mit PROC
+geteilt. Benannte Typen bleiben erhalten und werden nicht fuer den Index auf
+ihren zugrundeliegenden Typ reduziert. Unvollstaendig aufgeloeste Typen sind
+weiterhin als solche darstellbar. Syntaktisch unvollstaendige Namens-/RETURNS-
+Header und unzulaessige Operandenzahlen oder Namensgruppen werden nicht als
+Ueberladung registriert.
+
+Die Sichtbarkeit verwendet dieselbe persistente Environment-Kette wie normale
+Deklarationen, jedoch einen getrennten Eintrag `introducedOperator`. Ein
+OPERATOR wird im umgebenden Environment vor der Analyse seines Rumpfs
+registriert; nach dem Rumpf steht dieses Environment fuer folgende Knoten zur
+Verfuegung. Der eigene Scope und seine formalen Parameter bleiben unveraendert.
+`visibleOperatorOverloads` sammelt passende Schreibweise und Stelligkeit entlang
+`previous` und `outer`; es gibt keine Mutation von aelteren Environment-Staenden
+und keine Uebernahme lokaler Operatoren in einen Geschwisterscope. Die Reihenfolge
+(neueste/zunaechst lokale Eintraege) ist keine Ueberladungsrangfolge. Normale
+Namensaufloesung, DeclarationIndex und SymbolKind bleiben unveraendert.
+
+Die Einfuehrung vor dem Rumpf und die lexikalische Kandidatensammlung sind
+vorlaeufig analog zu PROC und muessen durch RTOS-UH-Proben abgesichert werden
+(insbesondere Selbstreferenz, Vorwaertsverwendung und Verdeckung). Der Index
+entscheidet weder ueber Signaturgleichheit noch ueber die Anwendbarkeit eines
+Operators, implizite Konversionen, Praezision, INV/IDENT oder Vorrang vor den
+Standardoperatoren. Diese Regeln gehoeren in den nachfolgenden Resolver.
+Der Index ist vorerst nur Bestandteil des SemanticAnalysisState; es entstehen
+noch keine Operatorbindungen und kein neues Transportformat. Die bestehende
+Ausdruckssemantik und ihre Diagnosen bleiben in Paket 01 unveraendert.
+
+### Aufloesung von Operatorueberladungen (V0.5.2, Paket 02)
+
+`ExpressionTypeResolver` behaelt die vorhandene Standardoperatorsemantik
+und loest beide Operanden nur einmal auf. Wo kein anwendbarer Standardoperator
+existiert, fragt er fuer die syntaktisch bereits unterstuetzten ueberladbaren
+symbolischen Operatoren den `OperatorOverloadResolver` mit den originalen
+(deklarierten, nicht vorzeitig entfalteten) Operandentypen und dem aktuellen
+Environment. Insbesondere bleiben benoetigte TYPE-Identitaeten und die
+Stelligkeit erhalten. Eine erfolgreiche Aufloesung liefert den deklarierten
+Ergebnistyp, einschliesslich TYPE-Alias; nachfolgende Zuweisungs-, RETURN- und
+Ausdruckspruefungen arbeiten damit wie bisher. Die Zuordnung vom originalen
+Operator-SourceValue zur konkreten `OperatorOverload`-Identitaet wird im
+`SemanticAnalysisState.operatorBindings` erfasst. Paket 03 uebernimmt sie
+in SemanticContext, Transport und LSP; keine kuenstlichen Symbole.
+
+Die Kandidatenpruefung verwendet die existierende Parameterpruefung fuer PROC
+und ENTRY mit einem diagnosefreien Pruefkontext. Nur der eindeutig gewaehlte
+Kandidat wird mit dem produktiven Diagnosekontext erneut geprueft. Damit
+entstehen weder spekulative IDENT-Fehler noch Schutzverlustwarnungen aus
+verworfenen Kandidaten. Typidentitaet, Parameterkompatibilitaet und die Wahl
+zwischen mehreren passenden Signaturen sind getrennte Entscheidungen.
+Vorlaeufig gilt je Operand: exakte deklarierte Typidentitaet vor exakter
+aufgeloester Typidentitaet vor einer durch die Parameterregeln akzeptierten
+Konversion. Verschiedene nominale STRUCT-Typen werden nicht allein aufgrund
+identischen Layouts gleichgesetzt. Ein Kandidat muss in jeder Position
+mindestens gleich gut und in einer besser sein, um einen anderen zu
+verdraengen. Deklarationsreihenfolge und Ergebnistyp sind keine Rangregeln.
+Gleichrangige bzw. nicht vergleichbare beste Kandidaten erzeugen die Diagnose
+`semantic.ambiguous-operator` mit den Deklarationsorten. Unaufgeloeste
+Operandentypen oder unvollstaendige Kandidatensignaturen begruenden keine
+willkuerliche Bindung. Existiert kein passender Kandidat, gelten weiterhin
+die vorhandenen Operandendiagnosen; bei sichtbaren, sicher unpassenden
+Kandidaten wird ein Operandentypfehler gemeldet.
+
+Die bisherige Standardoperatorsemantik hat Vorrang vor den Erweiterungen.
+Dies, die nominelle STRUCT-Identitaet, das Verhalten bei Konversionen,
+REF-/IDENT-Sonderfaellen, symbolischen Vergleichsaliasen und lexikalischer
+Verdeckung muessen noch durch gezielte Originalcompilerproben abgesichert
+werden. Gleiche Konversionsraenge werden nicht durch erfundene Praezisions-
+abstaende oder implizite Praeferenz von IDENT gegen VALUE unterschieden.
+Benutzerdefinierte Bezeichner als Operatoranwendungen und deren Praezedenz
+sind nicht Gegenstand dieses Pakets; es erweitert die Grammatik nicht.
+Ebenso bleiben NIL-Operatoren und allgemeine kontextuelle REF-Arithmetik
+ausserhalb der belegten Regeln unveraendert. Es gibt noch keine gesonderte
+Diagnose fuer doppelte Deklarationen ohne Anwendung.
+
+Das fehlerfrei uebersetzte externe Referenzprojekt HTTP-Server belegt eine
+Operator-spezifische IDENT-Ausnahme: Ein temporaeres STRUCT-Ergebnis einer
+bereits aufgeloesten Operatoranwendung kann durch einen nachfolgenden
+`INV ... IDENT`-Operanden identifiziert werden. Dies gilt auch mit Klammern
+und auf beiden Seiten eines dyadischen Operators. Der Resolver liefert der
+gemeinsamen Parameterpruefung dafuer explizit einen Herkunftsnachweis.
+Dieser erlaubt nur nicht-REF-STRUCT-Ergebnisse bei geschuetzten STRUCT-
+Formalparametern; Typkompatibilitaet und alle weiteren Pruefungen bleiben
+wirksam. Es aendert sich weder die allgemeine Objektklassifikation noch die
+Adressierbarkeit gewoehnlicher Werte oder PROC/ENTRY-Aktualparameter.
+Ob auch andere temporaere Werte zugelassen sind, bleibt Compilerproben
+vorbehalten. Der Quelltext des Referenzprojekts bleibt ausserhalb des
+Repositories; die Tests verwenden kleine eigenstaendige Programme.
+
+### Operatorbindungen in der LSP-Infrastruktur (V0.5.2, Paket 03)
+
+Der abschliessende Semantikpass projiziert die im `OperatorDeclarationIndex`
+registrierten Ueberladungen und die in `operatorBindings` getroffenen
+Entscheidungen in einen `OperatorBindingIndex` im `SemanticContext`. Die
+`OperatorSignature` enthaelt den originalen Deklarations-SourceValue,
+Operandennamen, Typen und Transferattribute sowie den Ergebnistyp. Der
+fertige Index enthaelt keine Scopes, Environments oder lebenden
+`OperatorOverload`-Objekte. Eine Anwendung verweist auf genau den
+Deklarations-SourceValue; Schreibweise, typgleiche Signatur und physischer
+Dateioffset sind keine Identitaetskriterien. Die Indexbildung erfolgt vor
+Publikation der Analyse, nicht bei einer LSP-Anfrage. Auch die Kopien des
+SemanticContext mit zusaetzlichen Diagnosen oder Symbolverwendungsdaten
+behalten diesen Index.
+
+Die monadischen und dyadischen DocumentationProvider zeigen bei einer
+gebundenen Anwendung die konkrete Signatur und den bereits aufgeloesten
+Ausdruckstyp. Die OPERATOR-Deklaration verwendet dieselbe Darstellung.
+Die bestehende Include-Herkunftsdokumentation verwendet den Ort der
+Operator-Deklaration. Ungebundene Standardoperatoren und fehlerhafte
+Anwendungen behalten die bisherige generische Dokumentation. Es findet
+keine spekulative Auswahl eines Kandidaten beim Hover statt.
+
+Go to Definition verwendet den gebundenen Deklarations-SourceValue und
+somit die vorhandene DefinitionTarget- und Include-Kontext-Infrastruktur.
+Find References verwendet zusaetzlich zum SymbolOccurrenceIndex die
+Vorkommensgruppen des OperatorBindingIndex; includeDeclaration,
+Quelltextabbildung, Sortierung, Deduplizierung und die Auswahl der
+Include-Ausfuehrung bleiben gemeinsam. Operatoren werden nicht als
+kuenstliche Symbole eingefuehrt. Mehrdeutige physische Zuordnungen ohne
+gewaehlte Include-Ausfuehrung liefern kein geratenes Navigationsziel.
+An einer bereits erkannten Operatorposition unterbleibt der
+Identifier-End-Fallback auf einen links benachbarten Bezeichner. Die
+Operator-Klassifikation des Compilers bleibt dafuer massgeblich. Die
+Macro-Prioritaet bleibt erhalten. Der OperatorHighlightCollector markiert
+registrierte Operatornamen an Deklarationen zusaetzlich als Declaration;
+Anwendungen bleiben Operator-Tokens.
+
+Die SemanticGraph-Transportversion steigt von 3 auf 4, die umschliessende
+AnalysisResult-Transportversion von 4 auf 5. Deklarationen, Operandennamen,
+Typen und Bindungen referenzieren die vorhandenen SourceValue- und Type-IDs;
+der Decoder rekonstruiert den Index ohne Namensaufloesung und lehnt
+unbekannte Bindungsziele und doppelte Map-Schluessel ab. Der AST-Graph und
+das Symbolmodell werden nicht geaendert. Server und Worker muessen gemeinsam
+gebaut werden. Transport- und Navigationstests pruefen insbesondere zwei
+verschieden typisierte Deklarationen aus derselben wiederholt eingebundenen
+Datei, identische SourceValues innerhalb des dekodierten Graphen sowie
+Standardoperatoren und mehrdeutige Anwendungen ohne Bindung. Das externe
+HTTP-Referenzprojekt bleibt ausserhalb des Repositories. Rename, freie
+Operatorbezeichner in Ausdruecken und zusaetzliche Aufloesungsregeln sind
+nicht Gegenstand dieses Pakets.
+
+Die VS-Code-Sprachkonfiguration ergaenzt die Identifier-Worterkennung um
+alle symbolischen Namen der OPERATOR-Grammatik (mehrstellige vor
+kurzen Operatoren). Dies ist eine Editor-Interaktionsregel, keine zweite
+Lexer- oder Typsemantik: Die Strg+Hover-Linkanzeige von VS Code setzt
+`getWordAtPosition` voraus. Bei Definition und References wird ausserdem
+am rechten Rand eines physisch vorhandenen, eindeutig gebundenen Operators
+vor Whitespace bzw. EOF einmal auf das letzte Operatorzeichen zurueckgegangen.
+Exakte Treffer haben Vorrang. Ungebundene Standardoperatoren, mehrdeutige
+Include-Ausfuehrungen und andere Nachbartokens werden nicht umgedeutet.
+Die Compiler-Locations bleiben halboffen; der Fallback findet nur in der
+LSP-Schicht statt. Der HTTP-Server bleibt extern; die Regression verwendet
+kleine Vergleichsoperator-Beispiele mit und ohne Worker-Transport.
+
+### Operator-Compilerproben und Regression (V0.5.2, Paket 04)
+
+Die 100 bereits gemessenen Original-Compilerproben der Runden 5 bis 10
+bleiben unveraendert. Die neue Runde OPERATOR11 (O00 bis O35) ist ein
+Versuchsbestand, noch kein Originalcompiler-Orakel. Die PEARL-Quellen
+liegen separat von den bereits gemessenen Runden und werden mit
+`EX RUNTEST` auf RTOS-UH ausschliesslich uebersetzt (CO=NO), nicht
+ausgefuehrt. Das externe HTTP-Referenzprojekt bleibt ausserhalb des
+Repositories. Die Proben enthalten insbesondere auch absichtlich
+fehlerhafte bzw. rekursive Konstruktionen.
+
+Die Versuche trennen exakte FIXED-Praezision, Literalpraezision, implizite
+Konversionen und konkurrierende Rangkombinationen (O00-O09), Vorrang der
+Standardoperatoren und Ergebnis-Kontext (O10-O11), nominelle TYPE-Identitaet
+und Aliasbildung (O12-O14), doppelte Signaturen und unterschiedliche
+Ergebnistypen (O15-O17), INV/IDENT und temporaere Ergebnisse (O18-O25),
+Sichtbarkeit in Quelltextreihenfolge und Selbstreferenz (O26-O27),
+monadische und symbolische Vergleichsoperatoren einschliesslich Alias
+(O28-O30), freie Operatorbezeichner (O31-O32) sowie Transfer- und
+Konversionsrangregeln (O33-O35). Verschiedene Ergebnistypen machen die
+Kandidatenauswahl teilweise ueber die Zuweisung pruefbar; dies ist kein
+unabhaengiger Beweis fuer die Auswahl, falls der Compiler den Ergebnistyp
+selbst in die Aufloesung einbezieht. Zusammengehoerige Kontrollproben
+sind deshalb gemeinsam auszuwerten.
+
+`rtosUhOperatorProbes.test.ts` prueft in der produktiven Validator-Pipeline
+mit expliziter Compilerfamilie powerpc die derzeitigen, bewusst vorlaeufigen
+LSP-Erwartungen: Anzahl der Deklarationen, konkrete Bindungsziele in
+Quelltextreihenfolge, primaere Fehlerorte und semantische Fehlercodes,
+keine zusaetzlichen fachlichen Warnungen sowie die Integritaet des
+OperatorBindingIndex vor und nach einem vollstaendigen Worker-Transport.
+Die Vollstaendigkeit des Quellbestands und des RUNTEST-Skripts wird
+separat geprueft. O31/O32 dokumentieren explizit die noch nicht
+unterstuetzten Anwendungen frei benannter Operatoren. Deren Praezedenz,
+weitere lexikalische Verdeckungsfaelle in inneren Scopes und weitere
+REF-Sonderfaelle sind durch diese Runde nicht abschliessend geklaert.
+
+Erst nach Erhalt und fachlicher Auswertung der echten LP-Dateien werden
+Quellen und Listings in den gemessenen Orakelbestand uebernommen und
+abweichende Regeln im Compiler begruendet angepasst. Ein bestandener
+vorlaeufiger LSP-Test ist keine Aussage ueber das RTOS-UH-Verhalten.
+Paket 04 aendert keine produktive Semantik, keinen Parser und keine
+Transportversion; die noch unbestaetigten Regeln aus Paket 02 bleiben
+unveraendert. V0.5.2 kann als PreRelease mit der belegten HTTP-Referenz
+freigegeben werden; die allgemeine Operatorsemantik bleibt vorlaeufig.

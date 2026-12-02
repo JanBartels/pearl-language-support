@@ -23,6 +23,7 @@ import type { ModuleConfiguration } from './moduleConfiguration';
 import type { SemanticType } from './semanticType';
 import type { DataObjectSymbol, TypeSymbol } from './symbol';
 import { SymbolUsageIndex } from './symbolUsageIndex';
+import { OperatorBindingIndex } from './operatorBindingIndex';
 
 export class SemanticContext {
     readonly typeDefinitions: ReadonlyMap<TypeSymbol, SemanticType>;
@@ -44,6 +45,7 @@ export class SemanticContext {
     readonly symbolUsages: SymbolUsageIndex;
     /** Effective object protection for bound occurrences, including selectors and REF boundaries. */
     readonly nameAccessProtections: ReadonlyMap<SourceValue<string>, boolean>;
+    readonly operators: OperatorBindingIndex;
 
     constructor(
         typeDefinitions: ReadonlyMap<TypeSymbol, SemanticType> = new Map(),
@@ -63,8 +65,10 @@ export class SemanticContext {
         symbolUsages: SymbolUsageIndex = new SymbolUsageIndex(),
         monadicOperatorBindings: ReadonlySet<SourceValue<string>> = new Set(),
         referenceInitializerIdentifiers: ReadonlySet<SourceValue<string>> = new Set(),
-        nameAccessProtections: ReadonlyMap<SourceValue<string>, boolean> = new Map()
+        nameAccessProtections: ReadonlyMap<SourceValue<string>, boolean> = new Map(),
+        operators: OperatorBindingIndex = new OperatorBindingIndex()
     ) {
+        this.operators = operators;
         this.symbolUsages = symbolUsages;
         this.typeDefinitions = new Map(typeDefinitions);
         this.expressionTypes = new Map(expressionTypes);
@@ -150,7 +154,8 @@ export class SemanticContext {
             this.symbolUsages,
             this.monadicOperatorBindings,
             this.referenceInitializerIdentifiers,
-            this.nameAccessProtections
+            this.nameAccessProtections,
+            this.operators
         );
     }
 
@@ -173,7 +178,8 @@ export class SemanticContext {
             usages,
             this.monadicOperatorBindings,
             this.referenceInitializerIdentifiers,
-            this.nameAccessProtections
+            this.nameAccessProtections,
+            this.operators
         );
     }
 

@@ -13,6 +13,7 @@ import { lookupSymbolDefinition } from '../semantic/bindingIndex';
 import { lookupLocalSpecificationRelation } from '../semantic/localSpecificationRelation';
 import type { Analysis } from '../validation/analysis';
 import type { AnalysisResult } from '../validation/analysisResult';
+import { isOperatorAtPosition, operatorEndFallback } from './operatorCursor';
 
 export type DefinitionTarget =
     | { readonly kind: 'include'; readonly occurrence: IncludeOccurrence }
@@ -42,6 +43,8 @@ function lookupSemanticDefinition(analysis: Analysis, position: SourceOffset): S
     const semantic = analysis.semanticContext;
     const lookup = semantic && analysis.ast.lookupSourceValue(position);
     if (!semantic || !lookup) return undefined;
+    const operator = semantic.operators.lookup(lookup.element);
+    if (operator) return semantic.operators.lookupAt(position) === operator ? operator.name : undefined;
     return lookupLocalSpecificationRelation(semantic.localSpecificationRelations, lookup.element)?.definition
         ?? lookupSymbolDefinition(semantic.bindings, lookup.element);
 }
@@ -60,7 +63,7 @@ export function lookupDefinitionTarget(
         position.uri, position.offset, position.uri === unitUri ? undefined : parentId);
     if (include) return { kind: 'include', occurrence: include };
 
-    const positions = fallback ? [position, fallback] : [position];
+    const positions = fallback && !isOperatorAtPosition(analysis, position) ? [position, fallback] : [position];
     if (!repeatedInclude || parentId !== undefined) {
         for (const candidate of positions) {
             const location = PreprocessorConditionalBlockLookup.lookupUndefinition(
@@ -81,6 +84,11 @@ export function lookupDefinitionTarget(
     }
     for (const candidate of positions) {
         const definition = lookupSemanticDefinition(analysis, candidate);
+        if (definition?.location) return { kind: 'semantic', definition };
+    }
+    const operatorFallback = operatorEndFallback(analysis, position);
+    if (operatorFallback) {
+        const definition = lookupSemanticDefinition(analysis, operatorFallback);
         if (definition?.location) return { kind: 'semantic', definition };
     }
     return undefined;

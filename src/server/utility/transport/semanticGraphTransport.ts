@@ -12,6 +12,8 @@ import type { Location } from '../../core/location';
 import type { ProblemTag } from '../../core/problemTag';
 import type { Source } from '../../source/source';
 import { SemanticContext } from '../../semantic/semanticContext';
+import { OperatorBindingIndex } from '../../semantic/operatorBindingIndex';
+import type { OperatorSignature } from '../../semantic/operatorDeclarationIndex';
 import { SemanticTypeKind, type SemanticType, type StructComponentType } from '../../semantic/semanticType';
 import { SymbolKind } from '../../semantic/symbolKind';
 import type { SemanticSymbol, TypeSymbol, DataObjectSymbol, ProcedureSymbol, TaskSymbol } from '../../semantic/symbol';
@@ -40,7 +42,7 @@ import type { SourceLocationWire } from './sourceGraphTransport';
  * produce Symbol -> Type -> Symbol cycles. Decoding allocates their plain data
  * records first, then populates them using the same identity tables.
  */
-export const SEMANTIC_GRAPH_TRANSPORT_VERSION = 3 as const;
+export const SEMANTIC_GRAPH_TRANSPORT_VERSION = 4 as const;
 
 type TypePayload =
     | { readonly kind: SemanticTypeKind.Fixed | SemanticTypeKind.Float; readonly precision?: number }
@@ -134,7 +136,15 @@ interface UsageWire {
     readonly unused: boolean;
 }
 
+interface OperatorSignatureWire {
+    readonly parameters: readonly { readonly name: number; readonly type?: number;
+        readonly byIdentification: boolean; readonly assignmentProtected: boolean }[];
+    readonly resultType?: number;
+}
+
 export interface SemanticContextWire {
+    readonly operatorDeclarations: readonly (readonly [number, OperatorSignatureWire])[];
+    readonly operatorBindings: readonly (readonly [number, number])[];
     readonly typeDefinitions: readonly (readonly [number, number])[];
     readonly bindings: readonly (readonly [number, number])[];
     readonly builtinBindings: readonly (readonly [number, string])[];
@@ -433,6 +443,13 @@ export class SemanticGraphEncoder {
         const map=<K,V,R>(entries:ReadonlyMap<K,V>, key:(x:K)=>number, value:(x:V)=>R):readonly (readonly [number,R])[] =>
             [...entries].map(([k,val]):readonly [number,R]=>[key(k),value(val)]);
         const contextWire:SemanticContextWire={
+            operatorDeclarations:map(context.operators.declarations,v,o=>({
+                parameters:o.parameters.map(p=>({name:v(p.name),
+                    ...(p.type===undefined?{}:{type:t(p.type)}),
+                    byIdentification:p.byIdentification,assignmentProtected:p.assignmentProtected})),
+                ...(o.resultType===undefined?{}:{resultType:t(o.resultType)})
+            })),
+            operatorBindings:map(context.operators.bindings,v,v),
             typeDefinitions:map(context.typeDefinitions,s,t),
             bindings:map(context.bindings,v,s),
             builtinBindings:map(context.builtinBindings,v,b=>this.builtinName(b)),
@@ -651,6 +668,20 @@ export function decodeSemanticGraphBundle(
     };
     const decodeEntry = (entry: SemanticGraphContextEntryWire): DecodedSemanticContextEntry => {
     const c = entry.context;
+    const operatorDeclarations = new Map<SourceValue<string>, OperatorSignature>();
+    if (!Array.isArray(c.operatorDeclarations) || !Array.isArray(c.operatorBindings))
+        throw new Error('Malformed operator binding transport');
+    for (const [id, signature] of c.operatorDeclarations) {
+        const name = v(id);
+        if (operatorDeclarations.has(name)) throw new Error('Duplicate operator declaration');
+        operatorDeclarations.set(name, {name,
+            parameters: signature.parameters.map((p: OperatorSignatureWire['parameters'][number]) => ({
+                name:v(p.name),type:p.type===undefined?undefined:resolveType(p.type),
+                byIdentification:p.byIdentification,assignmentProtected:p.assignmentProtected
+            })),
+            resultType:signature.resultType===undefined?undefined:resolveType(signature.resultType)
+        });
+    }
     const context=new SemanticContext(
         map(c.typeDefinitions,id=>resolveSymbol(id) as TypeSymbol,resolveType),
         map(c.bindings,v,resolveSymbol),
@@ -669,7 +700,8 @@ export function decodeSemanticGraphBundle(
         new SymbolUsageIndex(c.symbolUsages.map(u)),
         new Set(c.monadicOperatorBindings.map(v)),
         new Set(c.referenceInitializerIdentifiers.map(v)),
-        mapData(c.nameAccessProtections,v,x=>x)
+        mapData(c.nameAccessProtections,v,x=>x),
+        new OperatorBindingIndex(operatorDeclarations,map(c.operatorBindings,v,v))
     );
     let referenceIndex:SymbolReferenceIndex|undefined;
     let resolutionIndex:SymbolReferenceResolutionIndex|undefined;

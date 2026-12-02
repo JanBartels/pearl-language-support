@@ -1,0 +1,20 @@
+! O23: Procedure result as IDENT operand
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO23;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT, B FIXED(15)) RETURNS(Pair);
+    RETURN(A);
+END;
+Make: PROC(A INV Pair IDENT) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    X=Make(X)+1(15);
+END;
+MODEND;

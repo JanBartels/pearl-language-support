@@ -54,7 +54,8 @@ export function validateProcedureActualParameters(
     target: SourceValue<string>, signature: ProcedureType,
     expressions: readonly (ExpressionNode | undefined)[],
     types: readonly (SemanticType | undefined)[],
-    environment: Environment, context: ProcedureActualParameterValidationContext
+    environment: Environment, context: ProcedureActualParameterValidationContext,
+    isReadOnlyStructureTemporary?: (expression: ExpressionNode) => boolean
 ): boolean {
     let valid = true;
     for (let index = 0; index < signature.parameters.length; index++) {
@@ -79,7 +80,14 @@ export function validateProcedureActualParameters(
         // Other literals or computed values cannot satisfy IDENT even if they
         // have no standalone type (NIL). Avoid duplicating type errors for names
         // that have not yet been resolved.
-        if (formal.byIdentification && classifyObjectExpression(expression, environment,
+        // Operator chaining in RTOS-UH can identify a temporary structure
+        // result through an INV operand. Only the operator resolver supplies
+        // this provenance predicate; ordinary PROC/ENTRY calls stay unchanged.
+        const temporaryIdentification = formal.assignmentProtected
+            && expected?.kind === SemanticTypeKind.Struct
+            && actual !== undefined && context.resolveUnderlyingType(actual)?.kind === SemanticTypeKind.Struct
+            && isReadOnlyStructureTemporary?.(expression) === true;
+        if (formal.byIdentification && !temporaryIdentification && classifyObjectExpression(expression, environment,
             type => context.resolveUnderlyingType(type)) === 'value') {
             context.reportInvalidIdentificationArgument(expressionSource(expression) ?? target,
                 target, index + 1);

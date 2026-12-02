@@ -6,6 +6,7 @@ import type { MonadicExpressionNode } from '../../../ast/problem/expressions/mon
 import type { SemanticContext } from '../../../semantic/semanticContext';
 import { DocumentationProvider } from '../../documentationProvider';
 import { md } from '../../markdownUtils';
+import { operatorSignatureDocumentation } from '../../operatorSignatureDocumentation';
 import { appendExpressionTypeDocumentation } from './expressionTypeDocumentation';
 
 export class MonadicExpressionDocumentationProvider extends DocumentationProvider<MonadicExpressionNode> {
@@ -15,8 +16,9 @@ export class MonadicExpressionDocumentationProvider extends DocumentationProvide
         semanticContext?: SemanticContext
     ): string | undefined {
         if (lookup.element !== node.operator) return undefined;
+        const overload = semanticContext?.operators.lookup(node.operator);
         return appendExpressionTypeDocumentation(
-            md`# Monadic operator
+            overload ? operatorSignatureDocumentation(overload) : md`# Monadic operator
 
 Operator \`${node.operator.value}\` acts on one operand.`,
             node,

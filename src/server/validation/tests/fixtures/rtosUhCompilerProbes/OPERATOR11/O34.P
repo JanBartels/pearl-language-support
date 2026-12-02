@@ -1,0 +1,19 @@
+! O34: Read-only versus writable candidate
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO34;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A Pair IDENT, B FIXED(15)) RETURNS(BIT);
+    RETURN('1'B);
+END;
+OPERATOR +(A INV Pair IDENT, B FIXED(31)) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC(Arg INV Pair IDENT);
+    DCL X Pair;
+    X=Arg+1(15);
+END;
+MODEND;

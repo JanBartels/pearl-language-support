@@ -1,0 +1,17 @@
+! O30: Comparison spelling alias
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO30;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR /=(A INV Pair IDENT, B INV Pair IDENT) RETURNS(BIT);
+    RETURN(A.Value/=B.Value);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    Flag=X NE X;
+END;
+MODEND;

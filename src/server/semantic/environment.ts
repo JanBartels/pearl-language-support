@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jan Bartels
 
 import type { Scope } from './scope';
+import type { OperatorOverload } from './operatorDeclarationIndex';
 import type { SemanticSymbol } from './symbol';
 
 export interface Environment {
@@ -13,6 +14,9 @@ export interface Environment {
     readonly outer: Environment | undefined;
 
     readonly introducedSymbols: readonly SemanticSymbol[];
+
+    /** Separate overload namespace; never participates in ordinary name lookup. */
+    readonly introducedOperator?: OperatorOverload;
 }
 
 export function introduceSymbol(environment: Environment, symbol: SemanticSymbol): Environment {

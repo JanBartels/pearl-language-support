@@ -1,0 +1,18 @@
+! O12: Nominally different structures
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO12;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+TYPE Other STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT, B FIXED(15)) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Other;
+    DCL Y Pair;
+    Y=X+1(15);
+END;
+MODEND;

@@ -10,7 +10,7 @@ import type { DyadicExpressionNode } from '../ast/problem/expressions/dyadicExpr
 import type { MonadicExpressionNode } from '../ast/problem/expressions/monadicExpressionNode';
 import type { SignedConstantExpressionNode } from '../ast/problem/expressions/signedConstantExpressionNode';
 import type { SourceValue } from '../core/sourceValue';
-import { SourceHighlightKind, type SourceHighlight } from './sourceHighlight';
+import { SourceHighlightKind, SourceHighlightAttribute, type SourceHighlight } from './sourceHighlight';
 import type { SemanticContext } from './semanticContext';
 
 /**
@@ -26,10 +26,11 @@ export class OperatorHighlightCollector {
         const highlights: SourceHighlight[] = [];
         const seen = new Set<SourceValue<string>>();
 
-        const add = (element: SourceValue<string> | undefined): void => {
+        const add = (element: SourceValue<string> | undefined, declaration = false): void => {
             if (!element?.location || seen.has(element)) return;
             seen.add(element);
-            highlights.push({ element, kind: SourceHighlightKind.Operator });
+            highlights.push({ element, kind: SourceHighlightKind.Operator,
+                ...(declaration ? {attributes: [SourceHighlightAttribute.Declaration]} : {}) });
         };
 
         const visit = (node: AstNode): void => {
@@ -61,6 +62,8 @@ export class OperatorHighlightCollector {
         // NameExpression in the AST. Only the semantic resolver can say that
         // this occurrence is an operator rather than a procedure invocation.
         for (const operator of semantic.monadicOperatorBindings) add(operator);
+
+        for (const name of semantic.operators.declarations.keys()) add(name, true);
 
         return highlights;
     }

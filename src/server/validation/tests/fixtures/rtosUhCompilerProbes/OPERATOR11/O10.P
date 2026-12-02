@@ -1,0 +1,19 @@
+! O10: Standard operator versus overload
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO10;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A FIXED(15), B FIXED(15)) RETURNS(Pair);
+    DCL R Pair;
+    RETURN(R);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    DCL N FIXED(15);
+    N=N+N;
+END;
+MODEND;

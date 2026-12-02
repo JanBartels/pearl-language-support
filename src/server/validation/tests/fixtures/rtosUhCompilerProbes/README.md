@@ -77,3 +77,29 @@ ablegen, die explizite Rundenliste im Test ergänzen, Compilerfamilie und
 Listingformat prüfen und die fachlich begründeten Diagnoseerwartungen
 festlegen. Ein neuer Befund oder eine Abweichung muss einzeln erklärt werden;
 keine automatische Aktualisierung von Erwartungen aus LSP-Ausgaben.
+
+## Vorbereitete Runde 11: Operatoren (V0.5.2)
+
+`OPERATOR11` enthält 36 neue, eigenständige Versuchsprogramme (O00–O35)
+mit `RUNTEST` und einer Beschreibung der jeweiligen Fragestellung. Es gibt
+noch keine gemessenen `.LP`-Dateien; die Runde ist daher **nicht** Teil der
+obigen 100 Original-Compilerproben oder ihres Listing-Orakels.
+
+Auf RTOS-UH in das Rundenverzeichnis wechseln und `EX RUNTEST` ausführen.
+Das Skript verwendet wie die bisherigen Runden `P ... CO=NO` und sammelt
+für jede Probe ein Listing. Die Programme nicht starten, insbesondere
+nicht die Rekursionsprobe O27. Alle Listings, auch die fehlgeschlagenen
+Übersetzungen, werden für die Auswertung benötigt.
+
+Bis dahin prüft eine getrennte Testsuite ausschließlich die ausdrücklich
+festgelegten vorläufigen LSP-Erwartungen, einschließlich der Identität
+gewählter Operatorüberladungen vor und nach dem Worker-Transport:
+
+```sh
+npx tsx --test src/server/validation/tests/rtosUhOperatorProbes.test.ts
+```
+
+Die Tests sind kein Nachweis der Übereinstimmung mit RTOS-UH. Änderungen
+nach Vorlage der Listings sind ausdrücklich zu erwarten. Die Rundenliste
+des Listing-Orakels bleibt bis zur Auswertung unverändert. Die Dateien in
+`OPERATOR11` sind neue Proben und keine übernommenen HTTP-Server-Quellen.

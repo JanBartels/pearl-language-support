@@ -1,0 +1,17 @@
+! O28: Monadic overload
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO28;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR -(A INV Pair IDENT) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    X=-X;
+END;
+MODEND;

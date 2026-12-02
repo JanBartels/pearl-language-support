@@ -27,6 +27,8 @@ import type { CharacterTransferDiagnosticContext } from './procedureActualParame
 import { lookupBuiltin } from './builtins/builtinCatalog';
 import type { BuiltinDefinition } from './builtins/builtinSignature';
 import { matchBuiltinSignature, builtinExpectedArity, acceptsBuiltinArity } from './builtins/builtinSignature';
+import { resolveOperatorOverload, type OperatorResolution } from './operatorOverloadResolver';
+import type { OperatorOverload } from './operatorDeclarationIndex';
 import { isMonadicWordOperator } from '../parser/problem/expressions/monadicOperators';
 
 /** The expression resolver is a semantic phase, never a dependency of the parser/AST. */
@@ -34,6 +36,9 @@ export interface ExpressionTypeResolverContext {
     bind(source: SourceValue<string>, symbol: SemanticSymbol): void;
     bindBuiltin(source: SourceValue<string>, builtin: BuiltinDefinition): void;
     bindMonadicOperator(source: SourceValue<string>): void;
+    bindOperator(source: SourceValue<string>, overload: OperatorOverload): void;
+    isBoundOperator(source: SourceValue<string>): boolean;
+    reportAmbiguousOperator(source: SourceValue<string>, candidates: readonly OperatorOverload[]): void;
     reportInvalidBuiltinCallArity(source: SourceValue<string>, expected: string, actual: number): void;
     reportInvalidBuiltinArgumentType(source: SourceValue<string>, builtinName: string): void;
     reportUnknownIdentifier(source: SourceValue<string>): void;
@@ -466,7 +471,14 @@ export class ExpressionTypeResolver {
             this.context.reportUnsupportedContExpression(node.operator);
             return undefined;
         }
-        return this.monadicResult(node.operator, this.resolve(node.operand, environment));
+        const original = this.resolve(node.operand, environment);
+        const operand = original && this.context.resolveUnderlyingType(original);
+        if (node.operand && original && (node.operator.value === '+' || node.operator.value === '-')
+            && operand && !this.numeric(operand) && operand.kind !== SemanticTypeKind.Duration) {
+            const resolved = this.overloaded(node.operator, [node.operand], [original], environment);
+            if (resolved.kind !== 'none') return resolved.kind === 'bound' ? resolved.resultType : undefined;
+        }
+        return this.monadicResult(node.operator, original);
     }
 
     /** A parenthesized operator spelling is also a syntactically valid call.
@@ -569,6 +581,25 @@ export class ExpressionTypeResolver {
         return undefined;
     }
 
+    private overloaded(operator: SourceValue<string>, operands: readonly ExpressionNode[],
+        types: readonly (SemanticType | undefined)[], environment: Environment): OperatorResolution {
+        const result = resolveOperatorOverload(operator, operands, types, environment, this.context,
+            expression => this.isOperatorTemporary(expression));
+        if (result.kind === 'bound') this.context.bindOperator(operator, result.overload);
+        else if (result.kind === 'ambiguous') this.context.reportAmbiguousOperator(operator, result.candidates);
+        else if (result.kind === 'inapplicable') this.context.reportInvalidExpressionOperands(operator);
+        return result;
+    }
+
+    private isOperatorTemporary(expression: ExpressionNode): boolean {
+        let current: ExpressionNode | undefined = expression;
+        while (current?.kind === AstKind.ParenthesizedExpression) {
+            current = (current as ParenthesizedExpressionNode).expression;
+        }
+        return (current instanceof DyadicExpressionNode || current instanceof MonadicExpressionNode)
+            && this.context.isBoundOperator(current.operator);
+    }
+
     private dyadic(node: DyadicExpressionNode, environment: Environment): SemanticType | undefined {
         const originalLeft = this.resolve(node.left, environment);
         const originalRight = this.resolve(node.right, environment);
@@ -618,20 +649,28 @@ export class ExpressionTypeResolver {
             const valueRight = this.comparisonValueOperand(right);
             // Unknown/unsupported dereferencing must not trigger speculative
             // secondary diagnostics (e.g. an unresolved or VOID reference).
-            if (!valueLeft || !valueRight) return undefined;
             const ordered = !['==', '/=', 'EQ', 'NE'].includes(op);
-            if (this.numeric(valueLeft) && this.numeric(valueRight)
+            if (valueLeft && valueRight && (this.numeric(valueLeft) && this.numeric(valueRight)
                 || valueLeft.kind === SemanticTypeKind.Clock && valueRight.kind === SemanticTypeKind.Clock
                 || valueLeft.kind === SemanticTypeKind.Duration && valueRight.kind === SemanticTypeKind.Duration
                 || valueLeft.kind === SemanticTypeKind.Character && valueRight.kind === SemanticTypeKind.Character
-                || !ordered && valueLeft.kind === SemanticTypeKind.Bit && valueRight.kind === SemanticTypeKind.Bit) {
+                || !ordered && valueLeft.kind === SemanticTypeKind.Bit && valueRight.kind === SemanticTypeKind.Bit)) {
                 return { kind: SemanticTypeKind.Bit, length: 1 };
             }
-            this.context.reportInvalidExpressionOperands(node.operator);
+            const resolved = this.overloaded(node.operator, [node.left, node.right], [originalLeft, originalRight], environment);
+            if (resolved.kind !== 'none') return resolved.kind === 'bound' ? resolved.resultType : undefined;
+            if (valueLeft && valueRight) this.context.reportInvalidExpressionOperands(node.operator);
             return undefined;
         }
-        // The other operators do not yet have full contextual REF rules.
-        if (this.reference(left) || this.reference(right)) return undefined;
+        // A typed REF can also be the declared operand of an overload. The
+        // unresolved intrinsic REF cases retain their previous recovery rule.
+        if (this.reference(left) || this.reference(right)) {
+            if (['+', '-', '*', '/', '//', '**', '<>', '><'].includes(op)) {
+                const resolved = this.overloaded(node.operator, [node.left, node.right], [originalLeft, originalRight], environment);
+                if (resolved.kind === 'bound') return resolved.resultType;
+            }
+            return undefined;
+        }
 
         if (op === 'FIT') {
             // FIT changes the precision to that of the right operand. Both
@@ -678,6 +717,10 @@ export class ExpressionTypeResolver {
         if (['+', '-', '*', '/', '//', 'REM', '**'].includes(op)) {
             const result = this.arithmetic(op, left, right);
             if (result) return result;
+            if (op !== 'REM') {
+                const resolved = this.overloaded(node.operator, [node.left, node.right], [originalLeft, originalRight], environment);
+                if (resolved.kind !== 'none') return resolved.kind === 'bound' ? resolved.resultType : undefined;
+            }
             this.context.reportInvalidExpressionOperands(node.operator);
             return undefined;
         }
@@ -696,6 +739,10 @@ export class ExpressionTypeResolver {
             if (left.kind === SemanticTypeKind.Bit && right.kind === SemanticTypeKind.Fixed) {
                 return { kind: SemanticTypeKind.Bit, length: left.length };
             }
+            if (op === '<>') {
+                const resolved = this.overloaded(node.operator, [node.left, node.right], [originalLeft, originalRight], environment);
+                if (resolved.kind !== 'none') return resolved.kind === 'bound' ? resolved.resultType : undefined;
+            }
             this.context.reportInvalidExpressionOperands(node.operator);
             return undefined;
         }
@@ -709,6 +756,10 @@ export class ExpressionTypeResolver {
                 return { kind: SemanticTypeKind.Character,
                     length: left.length === undefined || right.length === undefined
                         ? undefined : left.length + right.length };
+            }
+            if (op === '><') {
+                const resolved = this.overloaded(node.operator, [node.left, node.right], [originalLeft, originalRight], environment);
+                if (resolved.kind !== 'none') return resolved.kind === 'bound' ? resolved.resultType : undefined;
             }
             if (left.kind === SemanticTypeKind.Bit && right.kind === SemanticTypeKind.Bit) {
                 this.context.reportUnsupportedBitConcatenation(node.operator);

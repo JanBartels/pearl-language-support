@@ -42,6 +42,7 @@ export enum SemanticDiagnosticCode {
     InvalidTaskingPriorityType = 'semantic.invalid-tasking-priority-type',
     InvalidSemaSetValue = 'semantic.invalid-semaset-value',
     InvalidSynchronizationOperand = 'semantic.invalid-synchronization-operand',
+    AmbiguousOperator = 'semantic.ambiguous-operator',
     InvalidExpressionOperands = 'semantic.invalid-expression-operands',
     UnsupportedBitConcatenation = 'semantic.unsupported-bit-concatenation',
     InvalidArrayIndexCount = 'semantic.invalid-array-index-count',
