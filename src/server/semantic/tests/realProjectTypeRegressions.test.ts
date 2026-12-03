@@ -187,7 +187,7 @@ test('CHAR IDENT requires exact length, including a dereferenced REF actual', ()
         END;`);
     assert.deepEqual(r.syntax, []);
     assert.equal(r.errors.length, 3);
-    assert.ok(r.errors.every(error => /Aktualparameter 1/.test(error.message)));
+    assert.ok(r.errors.every(error => /Argument 1/.test(error.message)));
     assert.match(r.errors[0].message, /CHAR\(3\).*CHAR\(1\)/);
     assert.match(r.errors[1].message, /CHAR\(3\).*CHAR\(8\)/);
     assert.match(r.errors[2].message, /CHAR\(3\).*REF CHAR\(8\)/);

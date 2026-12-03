@@ -185,7 +185,7 @@ test('a grouped SPC matches an individually declared PROC and retains exact arit
     assert.deepEqual(result.problems, []);
     const errors = result.semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error);
     assert.equal(errors.length, 1);
-    assert.match(errors[0]!.message, /2 Aktualparameter/);
+    assert.match(errors[0]!.message, /2 arguments/);
 });
 
 test('grouped names in REF PROC use the same signature expansion', () => {

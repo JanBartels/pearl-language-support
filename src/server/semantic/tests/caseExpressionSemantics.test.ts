@@ -122,7 +122,7 @@ test('nested expression diagnoses and CASE branch RETURN work together', () => {
 test('invalid assignment operator in CASE selector is diagnosed at token', () => {
     const r = analyze(`CASE I = 1 ALT RETURN; FIN;`);
     assert.equal(r.syntax.length, 1);
-    assert.match(r.syntax[0], /Operator '='.*nicht zulässig/);
+    assert.match(r.syntax[0], /Operator '='.*is not allowed/);
     assert.equal(r.statements[0].selector, undefined);
 });
 
@@ -153,7 +153,7 @@ test('CASE selector handles array references and function results', () => {
 test('ALT selector assignment operator generates parser diagnostic', () => {
     const r = analyze(`CASE I ALT (I=1) RETURN; FIN;`);
     assert.equal(r.syntax.length, 1);
-    assert.match(r.syntax[0], /Operator '='.*nicht zulässig/);
+    assert.match(r.syntax[0], /Operator '='.*is not allowed/);
 });
 
 test('RTOS-UH rejects FIXED(31) CASE selectors', () => {
@@ -206,6 +206,12 @@ test('overlaps are detected inside one ALT and for overlapping FIXED ranges', ()
     const diagnostics = r.semantic.diagnostics.filter(d => (r.codes as readonly SemanticDiagnosticCode[]).includes(d.code));
     assert.deepEqual(diagnostics.map(d => d.severity), [SemanticDiagnosticSeverity.Warning,
         SemanticDiagnosticSeverity.Warning, SemanticDiagnosticSeverity.Warning]);
+    assert.deepEqual(diagnostics.map(d => d.message), [
+        'ALT selection value 4 overlaps a selection already covered by this ALT alternative.',
+        'ALT selection value 12 overlaps a selection already covered by this ALT alternative.',
+        'ALT range 3:9 overlaps another ALT alternative.'
+    ]);
+    assert.ok(diagnostics.every(d => d.relatedLocations?.[0]?.message === 'This selection value is already covered here.'));
 });
 
 test('named FIXED constants and arithmetic expressions compare by evaluated values', () => {

@@ -33,7 +33,7 @@ export class DationControlStatementValidator {
             if (first && target?.kind !== SemanticTypeKind.Dation
                 && (type || resolveSymbol(env, first.value))) {
                 this.report(state, SemanticDiagnosticCode.InvalidDationControlTarget,
-                    first, `${node.keyword.value} erwartet eine DATION oder REF DATION.`);
+                    first, `${node.keyword.value} requires a DATION or REF DATION.`);
             }
         }
 
@@ -48,24 +48,24 @@ export class DationControlStatementValidator {
                 : ['CAN', 'PRM'].includes(kind);
             if (!allowed) {
                 this.report(state, SemanticDiagnosticCode.InvalidDationControlOption,
-                    option.keyword, `${kind} ist keine gültige Option für ${name}.`);
+                    option.keyword, `${kind} is not a valid option for ${name}.`);
             }
             if (seen.has(kind)) {
                 this.report(state, SemanticDiagnosticCode.DuplicateDationControlOption,
-                    option.keyword, `${kind} ist in ${name} mehrfach angegeben.`);
+                    option.keyword, `${kind} is specified more than once in ${name}.`);
             } else seen.set(kind, option);
 
             if (kind === 'NEW' || kind === 'OLD' || kind === 'ANY') {
                 if (fileMode && fileMode.keyword.value !== kind) {
                     this.report(state, SemanticDiagnosticCode.ConflictingDationControlOptions,
-                        option.keyword, 'NEW, OLD und ANY schließen einander aus.');
+                        option.keyword, 'NEW, OLD, and ANY are mutually exclusive.');
                 }
                 fileMode ??= option;
             }
             if (kind === 'CAN' || kind === 'PRM') {
                 if (closeMode && closeMode.keyword.value !== kind) {
                     this.report(state, SemanticDiagnosticCode.ConflictingDationControlOptions,
-                        option.keyword, 'CAN und PRM schließen einander aus.');
+                        option.keyword, 'CAN and PRM are mutually exclusive.');
                 }
                 closeMode ??= option;
             }
@@ -77,7 +77,7 @@ export class DationControlStatementValidator {
         if (name === 'OPEN' && seen.has('EXCLUSIVE') && !fileMode && seen.has('IDF')) {
             this.report(state, SemanticDiagnosticCode.InvalidDationControlOption,
                 seen.get('EXCLUSIVE')!.keyword,
-                'EXCLUSIVE erfordert NEW, OLD oder ANY.');
+                'EXCLUSIVE requires NEW, OLD, or ANY.');
         }
 
         // UH's NEW/OLD/ANY and EXCLUSIVE extend OPEN BY IDF(...).
@@ -85,7 +85,7 @@ export class DationControlStatementValidator {
             for (const option of node.options) {
                 if (['NEW', 'OLD', 'ANY', 'EXCLUSIVE'].includes(option.keyword.value)) {
                     this.report(state, SemanticDiagnosticCode.InvalidDationControlOption,
-                        option.keyword, `${option.keyword.value} erfordert OPEN ... BY IDF(...).`);
+                        option.keyword, `${option.keyword.value} requires OPEN ... BY IDF(...).`);
                 }
             }
         }
@@ -99,7 +99,7 @@ export class DationControlStatementValidator {
         if (actual && actual.kind !== SemanticTypeKind.Character) {
             this.report(state, SemanticDiagnosticCode.InvalidDationControlIdf,
                 expressionSource(option.argument) ?? option.keyword,
-                'IDF(...) erwartet einen CHARACTER-Ausdruck.');
+                'IDF(...) requires a CHAR expression.');
         }
     }
 

@@ -27,7 +27,7 @@ export class DationControlStatementParser extends ParserBase {
 
         const dation = new NameExpressionParser(this.context).parse();
         if (!dation) {
-            this.problems.error(this.location(), `Expected DATION after ${this.tokenText(keyword)}.`);
+            this.problems.error(this.location(), `Expected a DATION after ${this.tokenText(keyword)}.`);
         }
 
         this.skipTrivia();
@@ -40,7 +40,7 @@ export class DationControlStatementParser extends ParserBase {
                 this.skipTrivia();
                 if (this.isOperator(';') || this.isKeyword(BOUNDARIES)) {
                     if (expectsOption) {
-                        this.problems.error(this.location(), "Expected option after 'BY' or ','.");
+                        this.problems.error(this.location(), "Expected an option after 'BY' or ','.");
                     }
                     break;
                 }
@@ -77,7 +77,7 @@ export class DationControlStatementParser extends ParserBase {
         const invalidRst = this.acceptKeyword('RST');
         if (invalidRst) {
             this.problems.error(this.location(invalidRst),
-                'RTOS-UH OPEN/CLOSE does not support RST(...).');
+                'RTOS-UH OPEN and CLOSE do not support RST(...).');
             this.skipTrivia();
             if (this.acceptOperator('(')) {
                 this.synchronize([')', ',', ';', ...BOUNDARIES]);
@@ -88,7 +88,7 @@ export class DationControlStatementParser extends ParserBase {
 
         const keyword = this.acceptKeyword(OPTIONS);
         if (!keyword) {
-            this.problems.error(this.location(), 'Expected OPEN/CLOSE BY option.');
+            this.problems.error(this.location(), 'Expected an OPEN or CLOSE BY option.');
             this.synchronize([',', ';', ...BOUNDARIES]);
             return undefined;
         }
@@ -106,7 +106,7 @@ export class DationControlStatementParser extends ParserBase {
 
         const argument = new ExpressionParser(this.context).parse();
         if (!argument) {
-            this.problems.error(this.location(), 'Expected CHARACTER expression in IDF(...).');
+            this.problems.error(this.location(), 'Expected a CHARACTER expression in IDF(...).');
         }
 
         this.skipTrivia();

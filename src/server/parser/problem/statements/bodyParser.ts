@@ -47,7 +47,7 @@ export class BodyParser extends ParserBase {
                 const empty = new StatementParser(this.context).parse();
                 if (empty) nodes.push(empty);
                 this.problems.warning(location,
-                    'Überflüssiges Semikolon vor den Anweisungen.');
+                    'Superfluous semicolon before the statements.');
                 continue;
             }
 

@@ -14,11 +14,11 @@ export class DclDationAttributeParser extends ParserBase {
 
         const direction = this.expectKeyword(
             ['IN', 'OUT', 'INOUT'],
-            "Expected 'IN', 'OUT' or 'INOUT' after 'DATION'."
+            "Expected IN, OUT, or INOUT after DATION."
         );
         const dationClass = this.expectKeyword(
             ['ALPHIC', 'BASIC', 'ALL'],
-            'Expected DATION class (ALPHIC, BASIC or ALL).'
+            'Expected a DATION class (ALPHIC, BASIC, or ALL).'
         );
 
         let controlKeyword;
@@ -27,18 +27,18 @@ export class DclDationAttributeParser extends ParserBase {
         const controlToken = this.acceptKeyword('CONTROL');
         if (controlToken) {
             controlKeyword = this.tokenValue(controlToken);
-            this.expectLeftParenthesis("Expected '(' after 'CONTROL'.");
-            const all = this.expectKeyword('ALL', "Expected 'ALL' in CONTROL attribute.");
+            this.expectLeftParenthesis("Expected '(' after CONTROL.");
+            const all = this.expectKeyword('ALL', "Expected ALL in the CONTROL attribute.");
             controlAll = all ? this.tokenValue(all) : undefined;
-            this.expectRightParenthesis("Expected ')' after 'CONTROL(ALL'.");
+            this.expectRightParenthesis("Expected ')' to close the CONTROL attribute.");
         }
 
         const global = new GlobalAttributeParser(this.context).parse();
-        const createdToken = this.expectKeyword('CREATED', "Expected 'CREATED' in DATION declaration.");
+        const createdToken = this.expectKeyword('CREATED', "Expected CREATED in the DATION declaration.");
         let systemDation;
         if (createdToken) {
-            this.expectLeftParenthesis("Expected '(' after 'CREATED'.");
-            const identifier = this.expectIdentifier('Expected system DATION name in CREATED(...).');
+            this.expectLeftParenthesis("Expected '(' after CREATED.");
+            const identifier = this.expectIdentifier('Expected a system DATION name in CREATED(...).');
             systemDation = identifier ? this.tokenValue(identifier) : undefined;
             this.expectRightParenthesis("Expected ')' after CREATED system DATION name.");
         }

@@ -40,7 +40,7 @@ export class BasicTransferStatementParser extends ParserBase {
                 if (object) objects.push(object);
                 else {
                     this.problems.error(this.location(),
-                        `Expected ${take ? 'variable' : 'expression'} in ${this.tokenText(keyword)} data list.`);
+                        `Expected ${take ? 'a variable' : 'an expression'} in ${this.tokenText(keyword)} data list.`);
                     this.synchronize([',', direction, ';', ...BOUNDARIES]);
                 }
                 this.skipTrivia();
@@ -49,7 +49,7 @@ export class BasicTransferStatementParser extends ParserBase {
                 commas.push(this.tokenValue(comma));
                 this.skipTrivia();
                 if (this.isKeyword(direction) || this.isOperator(';') || this.isKeyword(BOUNDARIES)) {
-                    this.problems.error(this.location(), `Expected data object after ',' in ${this.tokenText(keyword)}.`);
+                    this.problems.error(this.location(), `Expected a data object after ',' in ${this.tokenText(keyword)}.`);
                     break;
                 }
             }
@@ -66,7 +66,7 @@ export class BasicTransferStatementParser extends ParserBase {
         this.skipTrivia();
         const dation = directionToken ? new NameExpressionParser(this.context).parse() : undefined;
         if (directionToken && !dation) {
-            this.problems.error(this.location(), `Expected BASIC DATION after '${direction}'.`);
+            this.problems.error(this.location(), `Expected a BASIC DATION after '${direction}'.`);
         }
 
         this.skipTrivia();
@@ -74,7 +74,7 @@ export class BasicTransferStatementParser extends ParserBase {
         if (by) {
             // Unlike the PEARL report, RTOS-UH rejects BY RST, S, CONTROL
             // before any format-specific semantic validation is meaningful.
-            this.problems.error(this.location(by), 'RTOS-UH TAKE/SEND does not support BY options.');
+            this.problems.error(this.location(by), 'RTOS-UH TAKE and SEND do not support BY options.');
             this.synchronize([';', ...BOUNDARIES]);
         }
 

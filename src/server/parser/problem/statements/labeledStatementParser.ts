@@ -38,7 +38,7 @@ export class LabeledStatementParser extends ParserBase {
         }
 
         if (this.eof() || this.isKeyword('MODEND')) {
-            this.problems.error(this.location(), 'Expected statement after label.');
+            this.problems.error(this.location(), 'Expected a statement after the label.');
             return new LabeledStatementNode([label], [separator], undefined);
         }
 

@@ -11,7 +11,7 @@ export class GotoStatementParser extends ParserBase {
         if (!keyword) return undefined;
 
         this.skipTrivia();
-        const target = this.expectIdentifier("Expected label after 'GOTO'.");
+        const target = this.expectIdentifier("Expected a label after 'GOTO'.");
 
         this.skipTrivia();
         if (!this.expectSemicolon("Expected ';' after GOTO.")) {

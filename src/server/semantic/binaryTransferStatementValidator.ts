@@ -37,11 +37,11 @@ export class BinaryTransferStatementValidator {
             const source = expressionSource(node.dation) ?? node.directionKeyword ?? node.keyword;
             if (target && target.kind !== SemanticTypeKind.Dation) {
                 this.report(state, SemanticDiagnosticCode.InvalidBinaryTransferDation,
-                    source, `${node.keyword.value} erwartet eine DATION oder REF DATION.`);
+                    source, `${node.keyword.value} requires a DATION or REF DATION.`);
             } else if (target?.kind === SemanticTypeKind.Dation
                 && !dationSupportsDirection(target, direction)) {
                 this.report(state, SemanticDiagnosticCode.InvalidBinaryTransferDirection,
-                    source, `${node.keyword.value} benötigt eine DATION mit Richtung ${direction} oder INOUT.`);
+                    source, `${node.keyword.value} requires a DATION with direction ${direction} or INOUT.`);
             }
         }
 
@@ -59,7 +59,7 @@ export class BinaryTransferStatementValidator {
                 && (info.category !== 'object' || info.assignmentProtected === true))) {
                 this.report(state, SemanticDiagnosticCode.InvalidBinaryReadTarget,
                     expressionSource(target) ?? node.keyword,
-                    'READ erwartet eine beschreibbare Variable (auch Feld oder Struktur).');
+                    'READ requires a writable variable (including arrays and structures).');
             }
         }
 
@@ -77,7 +77,7 @@ export class BinaryTransferStatementValidator {
                 || info.category !== 'object' || info.assignmentProtected !== false) {
                 this.report(state, SemanticDiagnosticCode.InvalidBinaryTransferSFormat,
                     expressionSource(format.variable) ?? format.keyword,
-                    'S(...) erwartet eine beschreibbare FIXED(31)-Variable.');
+                    'S(...) requires a writable FIXED(31) variable.');
             }
         }
     }

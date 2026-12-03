@@ -92,7 +92,7 @@ test('Reg1: CASE reads the FIXED value addressed by RX (RTOS-UH 5.6.2.3)', () =>
 
 test('Reg2: surplus semicolon before a declaration gives a warning', () => {
     assert.deepEqual(parserAt(19).map(d => d.severity), [Severity.Warning]);
-    assert.match(parserAt(19)[0].message, /Semikolon/);
+    assert.match(parserAt(19)[0].message, /Superfluous semicolon/);
     assert.deepEqual(parserAt(20), []);
 });
 
@@ -131,7 +131,7 @@ test('Reg5: clock/duration sub-resolution values produce compiler LIMIT errors',
 test('Reg6: leading + in FLOAT or DURATION INIT is a syntax error', () => {
     for (const line of [39, 40]) {
         assert.deepEqual(parserAt(line).map(d => d.severity), [Severity.Error]);
-        assert.match(parserAt(line)[0].message, /führendes \+/);
+        assert.match(parserAt(line)[0].message, /leading '\+'/);
     }
 });
 

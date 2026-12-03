@@ -77,13 +77,13 @@ test('missing arguments and delimiters do not swallow following statements', () 
     const r = parse('OPEN Disk BY IDF(), NEW; CLOSE Disk BY PRM; OPEN Disk DISABLE Alarm;');
     assert.equal(r.statements.length, 3);
     assert.ok(r.nodes.some(n => n instanceof InterruptStatementNode));
-    assert.ok(r.syntax.some(m => /Expected CHARACTER expression/.test(m)));
+    assert.ok(r.syntax.some(m => /Expected a CHARACTER expression/.test(m)));
     assert.ok(r.syntax.some(m => /Expected ';'/.test(m)));
 });
 
 test('unknown BY option recovers at comma and preserves the next option', () => {
     const r = parse('OPEN Disk BY UNKNOWN, IDF(Name); CLOSE Disk;');
-    assert.ok(r.syntax.some(m => /Expected OPEN\/CLOSE BY option/.test(m)));
+    assert.ok(r.syntax.some(m => /Expected an OPEN or CLOSE BY option/.test(m)));
     assert.equal(r.statements.length, 2);
     assert.deepEqual(r.statements[0].options.map(o => o.keyword.value), ['IDF']);
 });
@@ -112,7 +112,7 @@ test('original RTOS-UH compiler rejects RST in both OPEN and CLOSE, recovering a
         CLOSE Disk BY RST(Status);
         OPEN Disk; CLOSE Disk;`);
     assert.equal(r.statements.length, 6);
-    assert.equal(r.syntax.filter(m => m.includes('does not support RST')).length, 4);
+    assert.equal(r.syntax.filter(m => m.includes('do not support RST')).length, 4);
     assert.deepEqual(r.statements.map(s => s.options.map(o => o.keyword.value)),
         [['IDF', 'OLD'], ['PRM'], [], [], [], []]);
     assert.ok(r.statements.every(s => s.semicolon));

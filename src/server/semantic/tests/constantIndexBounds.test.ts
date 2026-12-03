@@ -77,8 +77,8 @@ test('custom lower bounds and multiple dimensions are checked independently', ()
        R: PROC RETURNS(FIXED); RETURN(Table(-3, 8)); END;`);
     assert.deepEqual(result.syntax, []);
     assert.equal(result.errors.filter(d => d.code === SemanticDiagnosticCode.ConstantIndexOutOfBounds).length, 2);
-    assert.match(result.errors[0].message, /Dimension 1.*-2:3/);
-    assert.match(result.errors[1].message, /Dimension 2.*4:7/);
+    assert.match(result.errors[0].message, /dimension 1.*-2:3/);
+    assert.match(result.errors[1].message, /dimension 2.*4:7/);
 });
 
 test('named INV FIXED constants are evaluated; initialized mutable variables are not', () => {

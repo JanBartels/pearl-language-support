@@ -163,7 +163,7 @@ test('compiler INCLUDE diagnoses direct and indirect recursion and resumes at th
             [uri('B')]: '#INCLUDE A;\n#INCLUDE ../project/main.P;\n#DEFINE BValue = 3;'
         },{uriLookup});
         assert.equal(f.problems.size(),3);
-        assert.ok(f.problems.toArray().every(p=>/Recursive compiler INCLUDE/.test(p.message)));
+        assert.ok(f.problems.toArray().every(p=>/Recursive #INCLUDE/.test(p.message)));
         assert.equal(value(f,'Kept'),9n); assert.equal(value(f,'AValue'),2n); assert.equal(value(f,'BValue'),3n);
         assert.equal(f.calls.length,5);
         assert.equal(f.targets.length,0);
@@ -257,7 +257,7 @@ test('closed source snapshots replay active internal INCLUDEs and propagate unca
     ];
     const f=compile(text,{}, {resolver:new SnapshotIncludeSourceResolver(root,{sources:[a],resolutions})});
     assert.deepEqual(f.problems.toArray().map(p=>p.message),[
-        "Recursive compiler INCLUDE 'A'.", "Compiler INCLUDE file not found: 'Missing'."
+        "Recursive #INCLUDE 'A'.", "#INCLUDE file 'Missing' not found."
     ]);
     assert.equal(value(f,'Last'),3n);
     assert.throws(()=>compile(text,{}, {resolver:new SnapshotIncludeSourceResolver(root,{sources:[a],resolutions:resolutions.slice(0,2)})}),/Uncaptured include lookup/);

@@ -103,13 +103,13 @@ test('argument diagnostics work with and without the late parameter-name index',
     report();
     assert.equal(state.diagnostics.length, 3);
     for (const diagnostic of state.diagnostics) {
-        assert.match(diagnostic.message, /Aktualparameter 1 von 'F'/);
+        assert.match(diagnostic.message, /Argument 1 of 'F'/);
     }
     state.setProcedureParameterNameIndex(index);
     report();
     assert.equal(state.diagnostics.length, 6);
     for (const diagnostic of state.diagnostics.slice(3)) {
-        assert.match(diagnostic.message, /Aktualparameter 1 \('Arg'\) von 'F'/);
+        assert.match(diagnostic.message, /Argument 1 \('Arg'\) of 'F'/);
     }
 });
 

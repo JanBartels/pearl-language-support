@@ -44,10 +44,10 @@ export class CompilerIncludeParser {
             return error('#INCLUDE must start a source line.');
         }
         whitespace();
-        if (i === 0 || text.startsWith('/*', i)) return error('Expected unquoted file path after #INCLUDE.');
+        if (i === 0 || text.startsWith('/*', i)) return error('Expected an unquoted file path after #INCLUDE.');
         const pathStart = i;
         while (i < text.length && !/[ \t;!"'#]/.test(text[i]!)) i++;
-        if (i === pathStart) return error('Expected unquoted file path after #INCLUDE.');
+        if (i === pathStart) return error('Expected an unquoted file path after #INCLUDE.');
         const path = value(text.slice(pathStart, i), pathStart, i);
         whitespace();
         let setLine: SourceValue<number> | undefined;
@@ -59,7 +59,7 @@ export class CompilerIncludeParser {
             while (i < text.length && /[0-9]/.test(text[i]!)) i++;
             const number = Number(text.slice(numberStart, i));
             if (i === numberStart || !Number.isSafeInteger(number)) {
-                return error('Expected non-negative integer after SETLINE.');
+                return error('Expected a non-negative integer after SETLINE.');
             }
             setLine = value(number, numberStart, i);
             whitespace();
@@ -69,10 +69,10 @@ export class CompilerIncludeParser {
         // A trailing comment is not further PEARL source on the INCLUDE line.
         while (text.startsWith('/*', i)) {
             const end = text.indexOf('*/', i + 2);
-            if (end < 0) return error('Unterminated comment on #INCLUDE line.');
+            if (end < 0) return error('Unterminated comment on the #INCLUDE line.');
             i = end + 2; whitespace();
         }
-        if (i !== text.length && text[i] !== '!') return error('Unexpected text on #INCLUDE line.');
+        if (i !== text.length && text[i] !== '!') return error('Unexpected text on the #INCLUDE line.');
         return { keyword: directive.keyword, path, lineEnd,
             ...(setLine ? { setLine } : {}), ...(semicolon ? { semicolon } : {}) };
     }

@@ -26,7 +26,7 @@ export class ProblemDataAttributeParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                "Expected data type after 'INV'."
+                "Expected a data type after INV."
             );
 
             this.synchronizeProblemDataAttribute();
@@ -46,7 +46,7 @@ export class ProblemDataAttributeParser extends ParserBase {
         if (initialization && this.isKeyword("GLOBAL")) {
             this.problems.error(
                 this.location(),
-                "GLOBAL attribute must precede INIT."
+                "The GLOBAL attribute must precede INIT."
             );
 
             new GlobalAttributeParser(

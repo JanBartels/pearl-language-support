@@ -69,7 +69,7 @@ for (const [code, message] of [
     ['@', "Unexpected character '@'."],
     ['/* unclosed', 'Unterminated block comment.'],
     ["DCL S CHAR(3) INIT('abc);", 'Unterminated string literal.'],
-    ['DCL F FLOAT INIT(1E+);', 'Expected exponent.']
+    ['DCL F FLOAT INIT(1E+);', 'Expected exponent digits.']
 ] as const) {
     test(`active lexical error is diagnosed once, by the compiler lexer: ${message}`, async () => {
         const f = fixture(header + '#IF 0;\n#ELSE;\n' + code + '\n#FIN;' + footer);
@@ -108,7 +108,7 @@ test('macro-generated compiler comments can hide provisional lexical errors; act
 test('external directive lexical and syntax errors remain even in an internally inactive region', () => {
     const f = fixture(header + '#IF 0;\n#define @\n#include "missing.inc"\n#FIN;' + footer);
     assert.ok([...f.external].some(p => p.message === "Unexpected character '@'."));
-    assert.ok([...f.external].some(p => p.message === 'Expected macro name after #define.'));
+    assert.ok([...f.external].some(p => p.message === 'Expected a macro name after #define.'));
     assert.ok([...f.external].some(p => p.message.includes('missing.inc') && p.severity === Severity.Error));
     assert.equal(f.first.lexicalProblems.size(), 0);
 });

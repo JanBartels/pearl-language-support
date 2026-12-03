@@ -213,7 +213,7 @@ MODEND;`).analyze();
     }
     assert.deepEqual(usages.filter(u=>u.unused).map(u=>u.declaration.value),['Unused']);
     assert.deepEqual([...result.problems].filter(p=>p.code==='semantic.unused-symbol').map(p=>p.message),
-        ["Symbol 'Unused' wird nicht verwendet."]);
+        ["Symbol 'Unused' is unused."]);
 });
 
 test('skipped conditional references and negative existence tests do not bind later or nonconstant symbols', async () => {

@@ -51,7 +51,7 @@ test('STRUCT by value checks exact component types for CALL', () => {
         END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(e => e.code), [mismatch]);
-    assert.match(result.errors[0].message, /Aktualparameter 1/);
+    assert.match(result.errors[0].message, /Argument 1/);
 });
 
 test('STRUCT by value uses identical rules for a function in expressions', () => {

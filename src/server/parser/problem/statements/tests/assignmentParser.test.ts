@@ -109,14 +109,14 @@ test('labels can prefix assignments without changing implicit calls', () => {
 
 test('malformed RHS reports an error and preserves the following statement', () => {
     const result = parse('A := I + ; P(1); B := 2;');
-    assert.ok(result.errors.some(e => e.includes("Expected expression after '+'")));
+    assert.ok(result.errors.some(e => e.includes("Expected an expression after '+'")));
     assert.deepEqual(result.assignments.map(a => a.target.segments[0].identifier.value), ['A', 'B']);
     assert.deepEqual(result.calls.map(c => c.target?.value), ['P']);
 });
 
 test('empty RHS and missing semicolon recover without consuming END', () => {
     const result = parse('A := ; B := 2');
-    assert.ok(result.errors.some(e => e.includes('Expected expression in assignment.')));
+    assert.ok(result.errors.some(e => e.includes('Expected an expression in assignment.')));
     assert.ok(result.errors.some(e => e.includes("Expected ';' after assignment.")));
     assert.equal(result.assignments.length, 2);
     assert.equal(result.assignments[0].expression, undefined);
@@ -124,7 +124,7 @@ test('empty RHS and missing semicolon recover without consuming END', () => {
 
 test('invalid assignment index reports parser diagnostics without becoming CALL', () => {
     const result = parse('MyArray(1,) := 2; After;');
-    assert.ok(result.errors.some(e => e.includes("Expected expression after ','")));
+    assert.ok(result.errors.some(e => e.includes("Expected an expression after ','")));
     assert.equal(result.assignments.length, 1);
     assert.deepEqual(result.calls.map(c => c.target?.value), ['After']);
 });

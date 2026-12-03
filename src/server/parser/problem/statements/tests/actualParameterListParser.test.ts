@@ -100,7 +100,7 @@ test('empty parameter slots and trailing comma survive recovery without changing
     assert.equal(list.commas.length, 2);
     assert.equal(list.closeParenthesis?.value, ')');
     assert.equal(calls[0].argumentsList?.length, 2);
-    assert.deepEqual(problems, ['Expected CALL argument.', 'Expected CALL argument after comma.']);
+    assert.deepEqual(problems, ['Expected a CALL argument.', "Expected a CALL argument after ','."]);
 });
 
 test('unfinished calls preserve their open parenthesis, comma and trailing empty slot', () => {
@@ -135,6 +135,6 @@ test('selector and array assignments are not converted to calls or parameter AST
 
 test('incomplete array assignment is parsed as an assignment, never a speculative CALL', () => {
     const { calls, problems } = parse('Array(1,) = 5; After;');
-    assert.deepEqual(problems, ["Expected expression after ','."]);
+    assert.deepEqual(problems, ["Expected an expression after ','."]);
     assert.deepEqual(calls.map(c => c.target?.value), ['After']);
 });

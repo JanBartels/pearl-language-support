@@ -193,7 +193,7 @@ test('missing ACTIVATE target and incomplete priority are recoverable', () => {
         AFTER 2 SEC ACTIVATE Worker;
     `);
     assert.ok(result.messages.some(m => /ACTIVATE requires/.test(m)));
-    assert.ok(result.messages.some(m => /Expected expression.*task priority/.test(m)));
+    assert.ok(result.messages.some(m => /Expected an expression.*task priority/.test(m)));
     assert.equal(result.statements.length, 3);
     assert.ok(result.statements[2].startCondition instanceof TaskingTimedStartNode);
 });
@@ -254,7 +254,7 @@ test('UNTIL and DURING without ALL are diagnosed and the tasking verb remains pa
 
 test('a malformed start condition does not consume a following RETURN statement', () => {
     const result = parse(`AT 12:00:00 RETURN; ACTIVATE Worker;`);
-    assert.ok(result.messages.some(m => /Expected ACTIVATE, CONTINUE or RESUME/.test(m)));
+    assert.ok(result.messages.some(m => /Expected ACTIVATE, CONTINUE, or RESUME/.test(m)));
     assert.equal(result.nodes.filter(n => n instanceof ReturnStatementNode).length, 1);
     assert.deepEqual(result.statements.map(s => s.keyword.value), ['ACTIVATE']);
 });

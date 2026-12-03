@@ -33,10 +33,10 @@ function contextDiagnostic(
     const sorted = [...origins].sort();
     return {
         ...base,
-        message: `${message} (${sorted.length} ${sorted.length === 1 ? 'Kontext' : 'Kontexte'})`,
+        message: `${message} (${sorted.length} ${sorted.length === 1 ? 'context' : 'contexts'})`,
         relatedInformation: [{
             location: { uri: include, range: base.range },
-            message: `Betroffene Kontexte: ${sorted.join(', ')}`
+            message: `Affected contexts: ${sorted.join(', ')}`
         }]
     };
 }
@@ -188,7 +188,7 @@ const scopedOccurrences: IncludeOccurrence[] = [10, 20].map((directiveOffset, in
 });
 
 function inactiveHint(occurrenceId: string): Diagnostic & { includeOccurrenceId: string } {
-    return { ...diagnostic('Inaktiver Code (Präprozessor).', DiagnosticSeverity.Hint),
+    return { ...diagnostic('Inactive code (preprocessor).', DiagnosticSeverity.Hint),
         tags: [DiagnosticTag.Unnecessary], includeOccurrenceId: occurrenceId };
 }
 
@@ -226,7 +226,7 @@ test('chosen execution is retained across reanalysis, and stale scope does not l
     sent.length = 0;
     publisher.publish(moduleA, new Map([[include, [inactiveHint(second)]]]),
         [include], scopedOccurrences);
-    assert.deepEqual(sent.at(-1), { uri: include, diagnostics: [{ ...diagnostic('Inaktiver Code (Präprozessor).', DiagnosticSeverity.Hint),
+    assert.deepEqual(sent.at(-1), { uri: include, diagnostics: [{ ...diagnostic('Inactive code (preprocessor).', DiagnosticSeverity.Hint),
         tags: [DiagnosticTag.Unnecessary] }] });
     sent.length = 0;
     publisher.publish(moduleA, new Map([[include, [diagnostic('Other')]]]),
@@ -260,7 +260,7 @@ test('shared include exposes all compiler errors in the project overview', () =>
 test('warnings scoped to the active execution disappear in a guarded execution', () => {
     const { publisher, sent } = fixture();
     const warning = {
-        ...diagnostic("Variable 'ExtVar' wird gelesen, aber niemals beschrieben.", DiagnosticSeverity.Warning),
+        ...diagnostic("Variable 'ExtVar' is read but never written.", DiagnosticSeverity.Warning),
         includeOccurrenceId: scopedOccurrences[0]!.id
     };
     publisher.publish(moduleA, new Map([[include, [warning]]]),
@@ -364,7 +364,7 @@ test('unused warnings stay searchable without dimming unrelated include executio
 
 test('selected and other unit reporting the same error produce one diagnostic', () => {
     const { publisher, sent } = fixture();
-    const same = diagnostic("Der Bezeichner 'GlobProcHuhu' ist in diesem Gültigkeitsbereich bereits vereinbart.");
+    const same = diagnostic("Identifier 'GlobProcHuhu' is already declared in this scope.");
     publisher.publish(moduleA, new Map([[include, [same]]]), [include]);
     publisher.publish(moduleB, new Map([[include, [same]]]), [include]);
     sent.length = 0;
@@ -444,12 +444,12 @@ test('nineteen owning units keep the message first and attach one provenance det
     assert.ok(last);
     assert.equal(last.diagnostics.length, 1);
     const actual = last.diagnostics[0]!;
-    assert.equal(actual.message, 'Undefined identifier EXTERNAL_VALUE (19 Kontexte)');
+    assert.equal(actual.message, 'Undefined identifier EXTERNAL_VALUE (19 contexts)');
     assert.equal(actual.relatedInformation?.length, 1);
     assert.equal(actual.relatedInformation?.[0]?.location.uri, include);
     assert.equal(actual.relatedInformation?.[0]?.location.range.start.line, 0);
     assert.equal(actual.relatedInformation?.[0]?.message,
-        `Betroffene Kontexte: ${Array.from({length: 19}, (_, i) =>
+        `Affected contexts: ${Array.from({length: 19}, (_, i) =>
             `STRESS_${String(i + 1).padStart(2, '0')}.P`).join(', ')}`);
 });
 
@@ -464,8 +464,8 @@ test('context presentation keeps pre-existing related diagnostic information', (
     publisher.publish(moduleB, new Map([[include, [{ ...original, relatedInformation: [extra] }]]]), [include]);
     const last = sent.filter(item => item.uri === include).at(-1);
     assert.equal(last?.diagnostics.length, 1);
-    assert.equal(last?.diagnostics[0]?.message, 'Problem with original related location (2 Kontexte)');
+    assert.equal(last?.diagnostics[0]?.message, 'Problem with original related location (2 contexts)');
     assert.deepEqual(last?.diagnostics[0]?.relatedInformation?.[0], extra);
     assert.equal(last?.diagnostics[0]?.relatedInformation?.[1]?.message,
-        'Betroffene Kontexte: Module1.P, Module2.P');
+        'Affected contexts: Module1.P, Module2.P');
 });

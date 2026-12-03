@@ -13,14 +13,14 @@ export class SemaSetStatementParser extends ParserBase {
         const keyword = this.acceptKeyword('SEMASET');
         if (!keyword) return undefined;
         const value = new ExpressionParser(this.context).parse();
-        if (!value) this.problems.error(this.location(), 'Expected FIXED expression after SEMASET.');
+        if (!value) this.problems.error(this.location(), 'Expected a FIXED expression after SEMASET.');
         this.skipTrivia();
         const comma = this.acceptOperator(',');
         if (!comma) this.problems.error(this.location(), "Expected ',' after SEMASET value.");
         const sema = comma ? new NameExpressionParser(this.context).parse() : undefined;
-        if (comma && !sema) this.problems.error(this.location(), 'Expected SEMA object after comma.');
+        if (comma && !sema) this.problems.error(this.location(), "Expected a SEMA object after ','.");
         this.skipTrivia();
-        if (!this.expectSemicolon('Expected semicolon after SEMASET statement.')) {
+        if (!this.expectSemicolon("Expected ';' after the SEMASET statement.")) {
             this.synchronize([';', 'END', 'MODEND', 'FIN', 'ELSE', 'ALT', 'OUT']);
             this.acceptSemicolon();
         }

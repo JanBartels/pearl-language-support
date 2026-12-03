@@ -62,7 +62,7 @@ export class IoSegmentParser extends ParserBase {
             this.skipTrivia();
             const next = this.acceptIdentifier() ?? this.acceptKeyword(['BIT', 'CHAR', 'CHARACTER']);
             if (!next) {
-                this.problems.error(this.location(), "Expected structure component after '.'.");
+                this.problems.error(this.location(), "Expected a structure component name after '.'.");
                 break;
             }
             segments.push(new NameSegmentNode(this.tokenValue(next), this.tokenValue(dot)));
@@ -79,7 +79,7 @@ export class IoSegmentParser extends ParserBase {
             this.skipTrivia();
             const value = new ExpressionParser(this.context).parse();
             if (!value) {
-                this.problems.error(this.location(), 'Expected FIXED expression in I/O segment.');
+                this.problems.error(this.location(), 'Expected a FIXED expression in the I/O segment.');
                 break;
             }
             this.skipTrivia();
@@ -94,7 +94,7 @@ export class IoSegmentParser extends ParserBase {
                 lower = value;
                 colon = this.tokenValue(separator);
                 upper = new ExpressionParser(this.context).parse();
-                if (!upper) this.problems.error(this.location(), "Expected upper index after ':'.");
+                if (!upper) this.problems.error(this.location(), "Expected an upper index after ':'.");
             } else {
                 this.problems.error(this.location(), "Expected ':' in the last dimension of I/O segment.");
             }

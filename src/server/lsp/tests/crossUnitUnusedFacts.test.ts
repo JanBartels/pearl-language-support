@@ -82,8 +82,8 @@ function warning(name: string, code: string = unusedSymbolCode): Diagnostic {
         severity: DiagnosticSeverity.Warning,
         code,
         message: code === UNUSED_MACRO_DIAGNOSTIC_CODE
-            ? `Makro '${name}' wird nicht verwendet.`
-            : `Symbol '${name}' wird nicht verwendet.`
+            ? `Macro '${name}' is unused.`
+            : `Symbol '${name}' is unused.`
     };
 }
 
@@ -109,7 +109,7 @@ test('project-wide unused DCL warning disappears when another execution uses the
     assert.equal(lastHeader(f).length, 2);
     f.publish(second, ['Var3']);
     assert.deepEqual(lastHeader(f).map(d => d.code), [unusedSymbolCode]);
-    assert.match(lastHeader(f)[0]!.message, /Var3.*2 Kontexte/);
+    assert.match(lastHeader(f)[0]!.message, /Var3.*2 contexts/);
     assert.equal(lastHeader(f)[0]!.relatedInformation?.length, 1);
     assert.equal(lastHeader(f)[0]!.relatedInformation?.[0]?.message.includes('Prog2.P'), true);
 });
@@ -119,7 +119,7 @@ test('explicitly selected include keeps the consolidated unused warning policy',
     f.publish(first, ['Var2', 'Var3']);
     f.publish(second, ['Var3']);
     assert.equal(f.publisher.selectContext(header, first), true);
-    assert.deepEqual(lastHeader(f).map(d => d.message), ["Symbol 'Var3' wird nicht verwendet."]);
+    assert.deepEqual(lastHeader(f).map(d => d.message), ["Symbol 'Var3' is unused."]);
 });
 
 test('removing the only using unit restores the warning', () => {
@@ -128,7 +128,7 @@ test('removing the only using unit restores the warning', () => {
     f.publish(second, ['Var3']);
     f.publisher.removeUnit(second);
     assert.deepEqual(lastHeader(f).map(d => d.message), [
-        "Symbol 'Var2' wird nicht verwendet.", "Symbol 'Var3' wird nicht verwendet."
+        "Symbol 'Var2' is unused.", "Symbol 'Var3' is unused."
     ]);
 });
 
@@ -201,7 +201,7 @@ test('a used #define suppresses another unit unused warning but never an actuall
             const line = name === 'M1' ? 0 : 1;
             return { range: { start: { line, character: 8 }, end: { line, character: 10 } },
                 severity: DiagnosticSeverity.Warning, code: UNUSED_MACRO_DIAGNOSTIC_CODE,
-                message: `Makro '${name}' wird nicht verwendet.` };
+                message: `Macro '${name}' is unused.` };
         })]]);
     const f = fixture();
     f.publisher.publish(first, diagnostics(true), [header], [], make(first, false));
@@ -240,7 +240,7 @@ test('a procedure from a shared include follows the same rule without changing i
         range: { start: { line: 0, character: 0 }, end: { line: 0, character: 6 } },
         code: unusedSymbolCode,
         severity: DiagnosticSeverity.Warning,
-        message: "Symbol 'Shared' wird nicht verwendet."
+        message: "Symbol 'Shared' is unused."
     };
     const f = fixture();
     f.publisher.publish(first, new Map([[header, [procWarning]]]), [header], [],
@@ -332,9 +332,9 @@ P: PROC; DCL A WORD; A := Var1 + Var2; END; MODEND;`]
     }
     const published = lastHeader(f);
     assert.equal(published.length, 2);
-    assert.deepEqual(published.map(d => d.message.replace(/ \(2 Kontexte\)$/, '')).sort(), [
-        "Makro 'NEVER' wird nicht verwendet.",
-        "Symbol 'Var3' wird nicht verwendet."
+    assert.deepEqual(published.map(d => d.message.replace(/ \(2 contexts\)$/, '')).sort(), [
+        "Macro 'NEVER' is unused.",
+        "Symbol 'Var3' is unused."
     ]);
     assert.deepEqual(published.map(d => d.code).sort(),
         [UNUSED_MACRO_DIAGNOSTIC_CODE, unusedSymbolCode].sort());

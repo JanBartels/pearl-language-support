@@ -43,7 +43,7 @@ export function expandMacroText(
             return;
         }
         if (stack.length >= maxDepth) {
-            onError(invocation, `Maximum macro depth (${maxDepth}) exceeded.`);
+            onError(invocation, `Maximum macro expansion depth (${maxDepth}) exceeded.`);
             return;
         }
         if (macro.replacement === null) return;

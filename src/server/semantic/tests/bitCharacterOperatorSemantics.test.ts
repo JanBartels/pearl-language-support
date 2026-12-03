@@ -197,7 +197,7 @@ test('negative SHIFT distance requires parentheses in RETURN expressions', () =>
         RETURN(B16 SHIFT -2);
     END;`);
     assert.deepEqual(invalid.syntax, [
-        'Negativer SHIFT-Abstand muss geklammert werden: SHIFT (-2).'
+        'A negative SHIFT distance must be enclosed in parentheses (e.g., SHIFT (-2)).'
     ]);
     const valid = analyze(`R: PROC RETURNS(BIT(16));
         DCL B16 BIT(16);

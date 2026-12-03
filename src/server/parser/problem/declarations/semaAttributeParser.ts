@@ -58,7 +58,7 @@ export class SemaAttributeParser extends ParserBase {
         if (!first) {
             this.problems.error(
                 this.location(),
-                "Expected constant FIXED expression in PRESET."
+                "Expected a constant FIXED expression in PRESET."
             );
 
             this.synchronize([
@@ -86,7 +86,7 @@ export class SemaAttributeParser extends ParserBase {
             if (!value) {
                 this.problems.error(
                     this.location(),
-                    "Expected constant FIXED expression after ','."
+                    "Expected a constant FIXED expression after ','."
                 );
 
                 this.synchronize([

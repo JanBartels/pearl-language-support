@@ -52,8 +52,8 @@ test('FIXED assignment widens implicitly but narrowing requires FIT', () => {
     END;`);
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.errors.map(e => e.code), [mismatch, mismatch]);
-    assert.match(r.errors[0].message, /erwartet FIXED\(15\), erhalten FIXED\(31\)/);
-    assert.match(r.errors[1].message, /erwartet FIXED\(15\), erhalten FLOAT\(31\)/);
+    assert.match(r.errors[0].message, /expected FIXED\(15\), but got FIXED\(31\)/);
+    assert.match(r.errors[1].message, /expected FIXED\(15\), but got FLOAT\(31\)/);
 });
 
 test('FLOAT assignment widens implicitly but narrowing requires FIT', () => {
@@ -66,7 +66,7 @@ test('FLOAT assignment widens implicitly but narrowing requires FIT', () => {
     END;`);
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.errors.map(e => e.code), [mismatch]);
-    assert.match(r.errors[0].message, /erwartet FLOAT, erhalten FLOAT\(31\)/);
+    assert.match(r.errors[0].message, /expected FLOAT, but got FLOAT\(31\)/);
 });
 
 test('BIT and CHAR assignments may narrow or widen lengths', () => {
@@ -90,7 +90,7 @@ test('STRUCT assignment preserves exact component types and named diagnostics', 
         END;`);
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.errors.map(e => e.code), [mismatch]);
-    assert.match(r.errors[0].message, /erwartet HS, erhalten Other/);
+    assert.match(r.errors[0].message, /expected HS, but got Other/);
 });
 
 test('anonymous STRUCT assignment checks each component, without scalar widening', () => {

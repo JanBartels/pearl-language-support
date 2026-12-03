@@ -78,7 +78,7 @@ export class FormattedIoFormatCompatibility {
                     const position = node.byKeyword ?? node.keyword;
                     this.report(state, SemanticDiagnosticCode.ImplicitFormatListRepetition,
                         SemanticDiagnosticSeverity.Warning, position,
-                        'Die Formatliste wird implizit wiederholt, um weitere Datenobjekte zu verarbeiten.');
+                        'The format list is implicitly repeated to process additional data objects.');
                 }
                 const kind = this.underlying(entry.type, state);
                 const seenKinds = reportedIncompatibilities.get(format) ?? new Set<SemanticTypeKind>();
@@ -87,10 +87,11 @@ export class FormattedIoFormatCompatibility {
                     seenKinds.add(kind.kind);
                     reportedIncompatibilities.set(format, seenKinds);
                     const source = format.keyword!;
-                    const dataName = this.dataName(entry.expression) ?? `Datenobjekt ${index + 1}`;
+                    const name = this.dataName(entry.expression);
+                    const dataName = name ? `data object '${name}'` : `data object ${index + 1}`;
                     this.report(state, SemanticDiagnosticCode.IncompatibleFormattedIoFormat,
                         SemanticDiagnosticSeverity.Error, source,
-                        `Format ${source.value} ist mit dem Datenobjekt ${dataName} (${this.typeName(kind.kind)}) nicht verträglich.`,
+                        `Format ${source.value} is incompatible with ${dataName} (${this.typeName(kind.kind)}).`,
                         expressionSource(entry.expression));
                 }
                 // In a homogeneous field, consecutive identical formats can
@@ -138,7 +139,7 @@ export class FormattedIoFormatCompatibility {
             }
             this.report(state, SemanticDiagnosticCode.ExcessFormattedIoFormats,
                 SemanticDiagnosticSeverity.Warning, next.item.keyword,
-                'Die Formatliste enthält weitere Datenformate, für die keine Datenobjekte mehr vorhanden sind.');
+                'The format list contains additional data formats with no remaining data objects.');
             return;
         }
     }
@@ -189,7 +190,12 @@ export class FormattedIoFormatCompatibility {
     }
 
     private typeName(kind: SemanticTypeKind): string {
-        return SemanticTypeKind[kind] ?? 'unbekannt';
+        if (kind === SemanticTypeKind.Character) return 'CHAR';
+        if (kind === SemanticTypeKind.Reference) return 'REF';
+        if (kind === SemanticTypeKind.VoidReference) return 'REF STRUCT[]';
+        if (kind === SemanticTypeKind.VirtualArray) return 'VIRTUAL ARRAY';
+        if (kind === SemanticTypeKind.Procedure) return 'PROC';
+        return SemanticTypeKind[kind]?.toUpperCase() ?? 'unknown';
     }
 
     private report(state: FormattedIoValidationContext, code: SemanticDiagnosticCode,
@@ -198,6 +204,6 @@ export class FormattedIoFormatCompatibility {
         if (!source.location) return;
         state.diagnostics.push({ code, severity, location: source.location, message,
             ...(related?.location ? { relatedLocations: [{ location: related.location,
-                message: 'Zu diesem Format zugeordnetes Datenobjekt.' }] } : {}) });
+                message: 'Data object associated with this format.' }] } : {}) });
     }
 }

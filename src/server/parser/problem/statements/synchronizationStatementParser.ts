@@ -23,7 +23,7 @@ export class SynchronizationStatementParser extends ParserBase {
             const operand = new NameExpressionParser(this.context).parse();
             if (!operand) {
                 this.problems.error(this.location(),
-                    `Expected synchronization object after '${this.tokenValue(keyword).value}'.`);
+                    `Expected a synchronization object after '${this.tokenValue(keyword).value}'.`);
                 break;
             }
             operands.push(operand);
@@ -34,7 +34,7 @@ export class SynchronizationStatementParser extends ParserBase {
         }
 
         this.skipTrivia();
-        if (!this.expectSemicolon('Expected semicolon after synchronization statement.')) {
+        if (!this.expectSemicolon("Expected ';' after the synchronization statement.")) {
             this.synchronize([';', 'END', 'MODEND', 'FIN', 'ELSE', 'ALT', 'OUT']);
             this.acceptSemicolon();
         }

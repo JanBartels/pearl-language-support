@@ -154,7 +154,7 @@ for (const [directory, prefix, count] of rounds) {
                 '#FIN without matching #IF/#IFDEF/#IFUDEF.'
             ]);
             if (id === 'N08' || id === 'N09') assert.deepEqual(actualErrors.map(p => p.message), [
-                'Compiler directive in switched-comment payload is not allowed.'
+                'Compiler directives are not permitted in the active text of a switched comment.'
             ]);
             assert.deepEqual(requestedIncludes, []);
             assertConstants(context, id);

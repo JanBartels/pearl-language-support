@@ -161,7 +161,7 @@ test('first pass exposes compiler regions and Validator publishes a scoped unnec
     assert.equal(f.regions[0]!.location.source, f.root);
     const regions = result.rootAnalysis.compilerInactiveRegions;
     assert.deepEqual(texts(regions), ['DCL Dead FIXED;']);
-    const hints = [...result.problems].filter(p => p.message === 'Inaktiver Code (Compiler).');
+    const hints = [...result.problems].filter(p => p.message === 'Inactive code (compiler).');
     assert.equal(hints.length, 1);
     assert.equal(hints[0]!.location, regions[0]!.location);
     assert.equal(hints[0]!.location.source, result.rootAnalysis.source);
@@ -194,7 +194,7 @@ MODEND;`;
     assert.deepEqual(regions.map(r => [r.kind, r.includeOccurrenceId, r.location.span, r.lexicalLocation.span]),
         original.rootAnalysis.compilerInactiveRegions.map(r => [r.kind, r.includeOccurrenceId, r.location.span, r.lexicalLocation.span]));
     assertDirect(regions);
-    const hints = [...restored.problems].filter(p => p.message === 'Inaktiver Code (Compiler).');
+    const hints = [...restored.problems].filter(p => p.message === 'Inactive code (compiler).');
     assert.equal(hints.length, regions.length);
     for (const [index, region] of regions.entries()) {
         const occurrence = restored.includeOccurrences.find(o => o.id === region.includeOccurrenceId);
@@ -248,7 +248,7 @@ MODEND;`;
         assert.equal(region.location.source, result.includeOccurrences[0]!.source);
         assert.equal(region.includeOccurrenceId, result.includeOccurrences[0]!.id);
         assert.equal(region.lexicalLocation.source.getText(region.lexicalLocation.span), 'DCL Dead FIXED;');
-        const hints = [...result.problems].filter(p => p.message === 'Inaktiver Code (Compiler).');
+        const hints = [...result.problems].filter(p => p.message === 'Inactive code (compiler).');
         assert.equal(hints.length, 1);
         assert.equal(hints[0]!.includeOccurrenceId, region.includeOccurrenceId);
     }

@@ -161,7 +161,7 @@ test('8.3f: assignment syntax recovery keeps following statements and no phantom
             P(1);
             A(2) := 3;
         END;`);
-    assert.ok(r.syntax.some(m => m.includes('Expected expression')));
+    assert.ok(r.syntax.some(m => m.includes('Expected an expression')));
     assert.equal(r.assignments.length, 2);
     assert.equal(r.assignments[1].target.segments[0].identifier.value, 'A');
     assert.equal(codes(r).length, 0);

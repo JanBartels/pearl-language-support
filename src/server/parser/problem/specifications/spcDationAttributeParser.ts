@@ -17,13 +17,13 @@ export class SpcDationAttributeParser extends ParserBase {
         this.skipTrivia();
         const direction = this.expectKeyword(
             ['IN', 'OUT', 'INOUT'],
-            "Expected 'IN', 'OUT' or 'INOUT' after 'DATION'."
+            "Expected IN, OUT, or INOUT after DATION."
         );
 
         this.skipTrivia();
         const dationClass = this.expectKeyword(
             ['ALPHIC', 'BASIC', 'ALL'],
-            "Expected 'ALPHIC', 'BASIC' or 'ALL' as DATION class."
+            "Expected a DATION class (ALPHIC, BASIC, or ALL)."
         );
 
         let controlKeyword;
@@ -33,12 +33,12 @@ export class SpcDationAttributeParser extends ParserBase {
         const controlToken = this.acceptKeyword('CONTROL');
         if (controlToken) {
             controlKeyword = this.tokenValue(controlToken);
-            this.expectLeftParenthesis("Expected '(' after 'CONTROL'.");
+            this.expectLeftParenthesis("Expected '(' after CONTROL.");
 
-            const allToken = this.expectKeyword('ALL', "Expected 'ALL' in CONTROL attribute.");
+            const allToken = this.expectKeyword('ALL', "Expected ALL in the CONTROL attribute.");
             controlAll = allToken ? this.tokenValue(allToken) : undefined;
 
-            this.expectRightParenthesis("Expected ')' after 'CONTROL(ALL'.");
+            this.expectRightParenthesis("Expected ')' to close the CONTROL attribute.");
         }
 
         const global = new GlobalAttributeParser(this.context).parse();

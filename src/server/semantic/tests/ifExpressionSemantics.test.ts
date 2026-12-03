@@ -92,7 +92,7 @@ test('unknown symbols are diagnosed in IF conditions', () => {
 
 test('incomplete IF header reports expression syntax without consuming THEN', () => {
     const result = analyze(`IF I + THEN RETURN; FIN; RETURN;`);
-    assert.deepEqual(result.syntax, ["Expected expression after '+'."]);
+    assert.deepEqual(result.syntax, ["Expected an expression after '+'."]);
     assert.equal(result.statements.length, 1);
     assert.equal(result.statements[0].condition, undefined);
     assert.deepEqual(result.codes, []);
@@ -116,7 +116,7 @@ test('array index diagnostics also work inside IF conditions without a second ty
 test('IF assignment operator = is a syntax error at the operator, not silent fallback', () => {
     const result = analyze('IF I = 0 THEN RETURN; FIN; RETURN;');
     assert.equal(result.syntax.length, 1);
-    assert.match(result.syntax[0], /Operator '='.*nicht zulässig.*'=='/);
+    assert.match(result.syntax[0], /Operator '='.*is not allowed.*'=='/);
     assert.equal(result.syntaxProblems[0].location.span.start,
         result.source.text.indexOf('I = 0') + 2);
     assert.equal(result.syntaxProblems[0].location.span.end,

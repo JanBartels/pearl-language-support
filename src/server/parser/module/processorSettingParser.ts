@@ -14,7 +14,7 @@ export class ProcessorSettingParser extends ParserBase {
         const keywordValue = this.tokenValue(keyword);
         const error = SourceValue.synthetic('<error>');
 
-        if (!this.expectEquals("Expected '=' after 'P'.")) {
+        if (!this.expectEquals("Expected '=' after P.")) {
             this.synchronizeSetting();
             return new ProcessorSettingNode(keywordValue, error);
         }
@@ -22,7 +22,7 @@ export class ProcessorSettingParser extends ParserBase {
         this.skipTrivia();
         const name = this.acceptIntegerLiteral() ?? this.acceptIdentifier();
         if (!name) {
-            this.problems.error(this.location(), 'Expected processor designation after P=.');
+            this.problems.error(this.location(), 'Expected a processor designation after P=.');
             this.synchronizeSetting();
             return new ProcessorSettingNode(keywordValue, error);
         }
@@ -55,7 +55,7 @@ export class ProcessorSettingParser extends ParserBase {
     }
 
     private parseRegisterCount(): SourceValue<string> {
-        const number = this.expectIntegerLiteral('Expected FPU register count.');
+        const number = this.expectIntegerLiteral('Expected an FPU register count.');
         const value = number ? this.tokenValue(number) : SourceValue.synthetic('<error>');
         if (!this.expectRightParenthesis()) {
             this.synchronize([')', ';', 'MODULE', 'SHELLMODULE']);

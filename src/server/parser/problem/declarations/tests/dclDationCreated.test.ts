@@ -128,7 +128,7 @@ test('Missing CREATED does not prevent parser recovery', () => {
 DCL LocalDation DATION INOUT ALPHIC;
 DCL Valid FIXED;
 END;`);
-    assert.ok(result.problems.some(issue => issue.message === "Expected 'CREATED' in DATION declaration."));
+    assert.ok(result.problems.some(issue => issue.message === "Expected CREATED in the DATION declaration."));
 });
 
 test('CREATED must refer to a system-DATION specification, not another user DATION', () => {

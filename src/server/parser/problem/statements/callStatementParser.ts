@@ -14,7 +14,7 @@ export class CallStatementParser extends ParserBase {
         const keyword = this.acceptKeyword('CALL');
         if (!keyword) return undefined;
         this.skipTrivia();
-        const identifier = this.expectIdentifier('Expected procedure identifier after CALL.');
+        const identifier = this.expectIdentifier('Expected a procedure identifier after CALL.');
         return this.parseCallTail(identifier, keyword);
     }
 

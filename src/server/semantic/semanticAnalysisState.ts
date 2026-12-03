@@ -241,12 +241,12 @@ export class SemanticAnalysisState implements
                 const format = declaration.kind === SymbolKind.Format
                     ? this.formatSymbols.get(declaration.name) : undefined;
                 if (format) this.bind(name, format);
-                else this.reportFormatReference(name, 'R(...) erwartet eine FORMAT-Deklaration.');
+                else this.reportFormatReference(name, 'R(...) requires a FORMAT declaration.');
                 return;
             }
             scope = scope.parent;
         }
-        this.reportFormatReference(name, `Unbekannte FORMAT-Deklaration '${name.value}'.`);
+        this.reportFormatReference(name, `Unknown FORMAT declaration '${name.value}'.`);
     }
 
     /** Resolve R(...) in the lexical scope of the actual AST reference.
@@ -372,8 +372,8 @@ export class SemanticAnalysisState implements
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
             message: named
-                ? `Frei benannte Operatoren ('${source.value}') werden von RTOS-UH nicht unterstützt.`
-                : 'Die Deklaration eines monadischen Minusoperators wird von RTOS-UH nicht unterstützt.'
+                ? `RTOS-UH does not support freely named operators ('${source.value}').`
+                : 'RTOS-UH does not support declarations of monadic minus operators.'
         });
     }
 
@@ -382,9 +382,9 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.AmbiguousOperator,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Mehrdeutige Überladung für Operator '${source.value}'.`,
+            message: `Ambiguous overload for operator '${source.value}'.`,
             relatedLocations: candidates.map(candidate => ({ location: candidate.name.location,
-                message: 'Passende Operatordeklaration.' }))
+                message: 'Matching operator declaration.' }))
         });
     }
 
@@ -394,7 +394,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidExpressionOperands,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Unzulässige Operandentypen für Operator '${source.value}'.`
+            message: `Invalid operand types for operator '${source.value}'.`
         });
     }
 
@@ -403,7 +403,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.UnsupportedContExpression,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: 'CONT ist in RTOS-UH nur links in einer Zuweisung zulässig.'
+            message: 'RTOS-UH allows CONT only on the left-hand side of an assignment.'
         });
     }
 
@@ -413,7 +413,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.UnsupportedBitConcatenation,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `BIT-Verkettung mit '${source.value}' ist in RTOS-UH nicht implementiert.`
+            message: `RTOS-UH does not implement BIT concatenation with '${source.value}'.`
         });
     }
 
@@ -426,15 +426,15 @@ export class SemanticAnalysisState implements
         const formalName = symbol
             ? this.parameterNames?.nameForSymbol(symbol, position - 1, this)?.name.value
             : undefined;
-        const label = `Aktualparameter ${position}`
+        const label = `Argument ${position}`
             + (formalName ? ` ('${formalName}')` : '');
         this.addDiagnostic({
             code: SemanticDiagnosticCode.InvalidCallArgumentType,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `${label} von '${functionName.value}': `
-                + `erwartet ${this.diagnosticTypeName(expected)}, `
-                + `erhalten ${this.diagnosticTypeName(actual)}.`
+            message: `${label} of '${functionName.value}': `
+                + `expected ${this.diagnosticTypeName(expected)}, `
+                + `but got ${this.diagnosticTypeName(actual)}.`
         });
     }
 
@@ -446,9 +446,9 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.NilIdentificationArgument,
             severity: SemanticDiagnosticSeverity.Warning,
             location: source.location,
-            message: `Aktualparameter ${position} von '${target.value}': `
-                + 'NIL wird an einen IDENT-Formalparameter übergeben; '
-                + 'ein Zugriff im Prozedurrumpf kann zur Dereferenzierung der Adresse 0 führen.'
+            message: `Argument ${position} of '${target.value}': `
+                + 'NIL is passed to an IDENT parameter; '
+                + 'access in the procedure body may dereference address 0.'
         });
     }
 
@@ -460,9 +460,9 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.ReferenceVariableProtectionLoss,
             severity: SemanticDiagnosticSeverity.Warning,
             location: source.location,
-            message: `Aktualparameter ${position} von '${target.value}': `
-                + 'Eine INV-geschützte Referenzvariable wird an REF STRUCT[] IDENT übergeben; '
-                + 'der Schutz der Referenzvariablen ist damit nicht gewährleistet.'
+            message: `Argument ${position} of '${target.value}': `
+                + 'An INV-protected reference variable is passed to REF STRUCT[] IDENT; '
+                + 'assignment protection of the reference variable is not guaranteed.'
         });
     }
 
@@ -474,9 +474,9 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.ReferenceTargetProtectionLoss,
             severity: SemanticDiagnosticSeverity.Warning,
             location: source.location,
-            message: `Aktualparameter ${position} von '${target.value}': `
-                + 'REF INV wird an REF STRUCT[] IDENT übergeben; '
-                + 'der Schutz des referenzierten Objekts ist damit nicht gewährleistet.'
+            message: `Argument ${position} of '${target.value}': `
+                + 'REF INV is passed to REF STRUCT[] IDENT; '
+                + 'assignment protection of the referenced object is not guaranteed.'
         });
     }
 
@@ -485,7 +485,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.ReferenceComponentProtectionLoss,
             severity: SemanticDiagnosticSeverity.Warning,
             location: source.location,
-            message: 'Die Adresse einer INV-geschützten Strukturkomponente wird als veränderbare REF übertragen; der INV-Schutz ist damit nicht gewährleistet.'
+            message: 'The address of an INV-protected structure component is transferred as a mutable REF; assignment protection is not guaranteed.'
         });
     }
 
@@ -494,7 +494,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.ProtectedReferenceVariableTransfer,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: 'Eine INV-geschützte Referenzvariable darf in RTOS-UH nicht als veränderbare REF übertragen werden.'
+            message: 'RTOS-UH does not allow an INV-protected reference variable to be transferred as a mutable REF.'
         });
     }
 
@@ -506,8 +506,8 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.MutableReferenceToCharacterLiteral,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Aktualparameter ${position} von '${target.value}': `
-                + 'Ein CHARACTER-Literal darf in RTOS-UH nicht als veränderbare REF STRUCT[] übergeben werden.'
+            message: `Argument ${position} of '${target.value}': `
+                + 'RTOS-UH does not allow a CHAR literal to be passed as a mutable REF STRUCT[].'
         });
     }
 
@@ -520,14 +520,14 @@ export class SemanticAnalysisState implements
         const name = formalName ?? (symbol
             ? this.parameterNames?.nameForSymbol(symbol, position - 1, this)?.name.value
             : undefined);
-        const label = `Aktualparameter ${position}` + (name ? ` ('${name}')` : '');
+        const label = `Argument ${position}` + (name ? ` ('${name}')` : '');
         this.addDiagnostic({
             code: SemanticDiagnosticCode.InvalidIdentificationArgument,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
             message: reason === 'protected'
-                ? `${label} von '${target.value}' ist INV-geschützt und darf nicht an einen veränderbaren IDENT-Formalparameter übergeben werden.`
-                : `${label} von '${target.value}' muss ein identifizierbares Objekt (IDENT) sein.`
+                ? `${label} of '${target.value}' is INV-protected and cannot be passed to a mutable IDENT parameter.`
+                : `${label} of '${target.value}': expected an identifiable object (IDENT).`
         });
     }
 
@@ -538,16 +538,16 @@ export class SemanticAnalysisState implements
         if (!this.warnOnCharTruncation) return;
         let label: string;
         switch (context.kind) {
-            case 'assignment': label = 'Zuweisung'; break;
+            case 'assignment': label = 'Assignment'; break;
             case 'return': label = 'RETURN'; break;
             case 'argument': {
                 const symbol = this.bindings.get(context.target);
                 const formalName = symbol
                     ? this.parameterNames?.nameForSymbol(symbol, context.position - 1, this)?.name.value
                     : undefined;
-                label = `Aktualparameter ${context.position}`
+                label = `Argument ${context.position}`
                     + (formalName ? ` ('${formalName}')` : '')
-                    + ` von '${context.target.value}'`;
+                    + ` of '${context.target.value}'`;
                 break;
             }
         }
@@ -555,8 +555,8 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.PossibleCharacterTruncation,
             severity: SemanticDiagnosticSeverity.Warning,
             location: source.location,
-            message: `${label}: CHAR(${sourceLength}) wird auf CHAR(${targetLength}) `
-                + 'gek\u00fcrzt (m\u00f6glicher Zeichenverlust).'
+            message: `${label}: CHAR(${sourceLength}) is truncated to CHAR(${targetLength}). `
+                + 'Characters may be lost.'
         });
     }
 
@@ -570,6 +570,18 @@ export class SemanticAnalysisState implements
             case SemanticTypeKind.Character:
                 return `${type.kind === SemanticTypeKind.Bit ? 'BIT' : 'CHAR'}`
                     + (type.length === undefined ? '' : `(${type.length})`);
+            case SemanticTypeKind.Duration:
+                return 'DUR';
+            case SemanticTypeKind.Procedure: {
+                const keyword = type.callingConvention === 'C' ? 'PROC_C' : 'PROC';
+                const parameters = type.parameters.map(parameter =>
+                    `${parameter.assignmentProtected ? 'INV ' : ''}`
+                    + `${parameter.type ? this.diagnosticTypeName(parameter.type) : '?'}`
+                    + `${parameter.byIdentification ? ' IDENT' : ''}`);
+                return keyword + (parameters.length ? `(${parameters.join(', ')})` : '')
+                    + (type.hasResult
+                        ? ` RETURNS(${type.resultType ? this.diagnosticTypeName(type.resultType) : '?'})` : '');
+            }
             case SemanticTypeKind.Reference:
                 return `REF ${type.targetInvariant ? 'INV ' : ''}`
                     + this.diagnosticTypeName(type.target);
@@ -583,7 +595,8 @@ export class SemanticAnalysisState implements
                 ).join(', ')}]`;
             case SemanticTypeKind.Array:
                 return `ARRAY(${type.dimensions.map(dimension =>
-                    `${dimension.lowerBound}:${dimension.upperBound}`).join(', ')}) OF `
+                    dimension.lowerBound === 1n ? dimension.upperBound.toString()
+                        : `${dimension.lowerBound}:${dimension.upperBound}`).join(', ')}) OF `
                     + this.diagnosticTypeName(type.elementType);
             case SemanticTypeKind.VirtualArray:
                 return `VIRTUAL ARRAY(rank ${type.rank}) OF `
@@ -614,7 +627,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidAssignmentTarget,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Zuweisungsziel '${source.value}' bezeichnet kein beschreibbares Objekt.`
+            message: `Assignment target '${source.value}' does not designate a writable object.`
         });
     }
 
@@ -623,7 +636,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.AssignmentToInvariant,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Zuweisungsziel '${source.value}' ist INV-geschützt.`
+            message: `Assignment target '${source.value}' is INV-protected.`
         });
     }
 
@@ -634,8 +647,8 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidAssignmentValueType,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Zuweisung: erwartet ${this.diagnosticTypeName(target)}, `
-                + `erhalten ${this.diagnosticTypeName(actual)}.`
+            message: `Assignment: expected ${this.diagnosticTypeName(target)}, `
+                + `but got ${this.diagnosticTypeName(actual)}.`
         });
     }
 
@@ -644,7 +657,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidAssignmentValueType,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: 'NIL darf nur einem REF-Zuweisungsziel zugewiesen werden.'
+            message: 'NIL can only be assigned to a REF target.'
         });
     }
 
@@ -653,7 +666,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidContAssignmentTarget,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: 'CONT erwartet links ein Zuweisungsziel vom Typ REF.'
+            message: 'CONT requires a REF assignment target.'
         });
     }
 
@@ -662,7 +675,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidArrayAssignment,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: 'Die Zuweisung eines gesamten Feldes ist in RTOS-UH nicht zulässig.'
+            message: 'RTOS-UH does not allow assignment of an entire array.'
         });
     }
 
@@ -672,7 +685,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidArrayIndexCount,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Feld '${source.value}' erwartet ${expected} Indizes, erhalten: ${actual}.`
+            message: `Array '${source.value}': expected ${expected} ${expected === 1 ? 'index' : 'indices'}, but got ${actual}.`
         });
     }
 
@@ -682,12 +695,12 @@ export class SemanticAnalysisState implements
     ): void {
         if (!source.location) return;
         const description = dimension === undefined
-            ? `Selektor '.${owner.value}'` : `Feld '${owner.value}', Dimension ${dimension}`;
+            ? `selector '.${owner.value}'` : `array '${owner.value}', dimension ${dimension}`;
         this.addDiagnostic({
             code: SemanticDiagnosticCode.ConstantIndexOutOfBounds,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Konstanter Index ${index} für ${description} liegt außerhalb der Grenzen `
+            message: `Constant index ${index} for ${description} is outside the bounds `
                 + `${lower}:${upper === undefined ? '?' : upper}.`
         });
     }
@@ -698,7 +711,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidStringSelectorIndexType,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Index für '.${source.value}' muss vom Typ FIXED sein.`
+            message: `Index for '.${source.value}' must have type FIXED.`
         });
     }
 
@@ -708,7 +721,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidStringSelectorIndexCount,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Selektor '.${source.value}' erwartet genau einen Index, erhalten: ${actual}.`
+            message: `Selector '.${source.value}': expected exactly one index, but got ${actual}.`
         });
     }
 
@@ -720,7 +733,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidArrayBoundDimension,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Dimension ${dimension} bei '${operator.value}' liegt außerhalb des Feldrangs 1:${rank}.`
+            message: `Dimension ${dimension} for '${operator.value}' is outside the array dimension range 1:${rank}.`
         });
     }
 
@@ -730,7 +743,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidArrayIndexType,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Feldindizes für '${source.value}' müssen vom Typ FIXED sein.`
+            message: `Array indices for '${source.value}' must have type FIXED.`
         });
     }
 
@@ -740,7 +753,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidNameSuffix,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `'${source.value}' bezeichnet weder ein Feld noch eine aufrufbare Prozedur.`
+            message: `'${source.value}' designates neither an array nor a callable procedure.`
         });
     }
 
@@ -750,7 +763,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidStructureSelection,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Strukturselektion '.${source.value}' erfordert einen STRUCT-Typ.`
+            message: `Structure selection '.${source.value}' requires a STRUCT type.`
         });
     }
 
@@ -760,7 +773,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.UnknownStructureComponent,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Strukturkomponente '${source.value}' ist nicht deklariert.`
+            message: `Structure component '${source.value}' is not declared.`
         });
     }
 
@@ -770,7 +783,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidFunctionExpression,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Prozedur '${source.value}' liefert keinen Wert für einen Ausdruck.`
+            message: `Procedure '${source.value}' does not return a value for use in an expression.`
         });
     }
 
@@ -796,7 +809,7 @@ export class SemanticAnalysisState implements
             message,
             relatedLocations: previous.location ? [{
                 location: previous.location,
-                message: 'Dieser Auswahlwert ist bereits hier abgedeckt.'
+                message: 'This selection value is already covered here.'
             }] : undefined
         });
     }
@@ -829,7 +842,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidIfCondition,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: 'Die IF-Bedingung muss den Typ BIT(1) besitzen.'
+            message: 'IF condition must have type BIT(1).'
         });
     }
 
@@ -839,7 +852,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidWhileCondition,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: 'Die WHILE-Bedingung muss den Typ BIT(1) besitzen.'
+            message: 'WHILE condition must have type BIT(1).'
         });
     }
 
@@ -849,7 +862,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidRepetitionFixedExpression,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Die ${clause}-Angabe muss vom Typ FIXED sein.`
+            message: `The ${clause} expression must have type FIXED.`
         });
     }
 
@@ -859,7 +872,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidBuiltinArgumentType,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Die Aktualparameter von '${builtinName}' entsprechen keiner zulässigen Einbaufunktionssignatur.`
+            message: `Arguments of '${builtinName}' do not match any valid built-in signature.`
         });
     }
 
@@ -869,17 +882,21 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvariantReferenceResult,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: 'REF INV ist als Ergebnistyp einer Prozedur oder eines Operators in RTOS-UH nicht zulässig.'
+            message: 'RTOS-UH does not allow REF INV as the result type of a function or operator.'
         });
     }
 
-    reportInvalidReturnType(source: SourceValue<string>): void {
+    reportInvalidReturnType(source: SourceValue<string>, expected: SemanticType, actual: SemanticType | 'NIL'): void {
         if (!source.location) return;
+        const expectedName = this.diagnosticTypeName(expected);
+        const actualName = actual === 'NIL' ? actual : this.diagnosticTypeName(actual);
         this.addDiagnostic({
             code: SemanticDiagnosticCode.InvalidReturnType,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: 'Der Ausdruckstyp ist mit dem Rückgabetyp der Prozedur nicht kompatibel.'
+            message: expectedName === actualName
+                ? `RETURN: expression is incompatible with result type ${expectedName}.`
+                : `RETURN: expected ${expectedName}, but got ${actualName}.`
         });
     }
 
@@ -1249,7 +1266,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.UnknownType,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `Unbekannter Typ '${name.value}'.`
+            message: `Unknown type '${name.value}'.`
         });
     }
 
@@ -1258,7 +1275,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.ExpectedType,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `'${name.value}' bezeichnet keinen Typ.`
+            message: `'${name.value}' does not designate a type.`
         });
 
         void symbol;
@@ -1269,10 +1286,10 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.DuplicateType,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `Der Typ '${name.value}' ist in diesem Gültigkeitsbereich bereits definiert.`,
+            message: `Type '${name.value}' is already defined in this scope.`,
             relatedLocations: [{
                 location: existing.name.location,
-                message: 'Die erste Definition befindet sich hier.'
+                message: 'First definition is here.'
             }]
         });
     }
@@ -1282,7 +1299,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.MultipleModulesInTranslationUnit,
             severity: SemanticDiagnosticSeverity.Error,
             location: keyword.location,
-            message: 'RTOS-UH erlaubt nur ein MODULE pro Übersetzungseinheit.'
+            message: 'RTOS-UH allows only one MODULE per translation unit.'
         });
     }
 
@@ -1291,7 +1308,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.DeclarationAfterProcedureOrTask,
             severity: SemanticDiagnosticSeverity.Error,
             location: keyword.location,
-            message: 'Eine DCL-Deklaration auf Modulebene muss vor der ersten PROC- oder TASK-Definition stehen.'
+            message: 'A module-level DCL declaration must precede the first PROC or TASK definition.'
         });
     }
 
@@ -1300,10 +1317,10 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.DuplicateDeclaration,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `Der Bezeichner '${name.value}' ist in diesem Gültigkeitsbereich bereits vereinbart.`,
+            message: `Identifier '${name.value}' is already declared in this scope.`,
             relatedLocations: [{
                 location: existing.name.location,
-                message: 'Die erste Deklaration befindet sich hier.'
+                message: 'First declaration is here.'
             }]
         });
     }
@@ -1315,8 +1332,8 @@ export class SemanticAnalysisState implements
                 : SemanticDiagnosticCode.MissingLocalTaskDefinition,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `Die lokale SPC-Spezifikation '${name.value}' erwartet eine ${kind}-Definition `
-                + 'im selben Modul (MISSING PROC/TASK).'
+            message: `Local SPC specification '${name.value}' requires a ${kind} definition `
+                + 'in the same module (MISSING PROC/TASK).'
         });
     }
 
@@ -1328,11 +1345,11 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.LocalProcedureSpecificationMismatch,
             severity: SemanticDiagnosticSeverity.Error,
             location: definition.location,
-            message: `Die Signatur von PROC '${definition.value}' stimmt nicht mit der `
-                + 'vorherigen SPC-Spezifikation überein.',
+            message: `The signature of PROC '${definition.value}' does not match the `
+                + 'previous SPC specification.',
             relatedLocations: [{
                 location: specification.location,
-                message: 'Die vorherige SPC-Spezifikation befindet sich hier.'
+                message: 'Previous SPC specification is here.'
             }]
         });
     }
@@ -1350,7 +1367,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidCallTarget,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `'${name.value}' ist keine aufrufbare Prozedur.`
+            message: `'${name.value}' is not a callable procedure.`
         });
     }
 
@@ -1359,7 +1376,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidCallArity,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `Einbaufunktion '${name.value}' erwartet ${expected} Aktualparameter, erhalten: ${actual}.`
+            message: `Built-in '${name.value}': expected ${expected} ${expected === '1' ? 'argument' : 'arguments'}, but got ${actual}.`
         });
     }
 
@@ -1368,7 +1385,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidCallArity,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `Prozedur '${name.value}' erwartet ${expected} Aktualparameter, erhalten: ${actual}.`
+            message: `Call to '${name.value}': expected ${expected} ${expected === 1 ? 'argument' : 'arguments'}, but got ${actual}.`
         });
     }
 
@@ -1377,7 +1394,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.DataSpecificationRequiresGlobal,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `Die SPC-Spezifikation '${name.value}' für ein Datenobjekt benötigt in RTOS-UH GLOBAL.`
+            message: `RTOS-UH requires GLOBAL for the data object specification '${name.value}'.`
         });
     }
 
@@ -1386,8 +1403,8 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.MissingDeclarationForSpecification,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `Für die lokale SPC-Spezifikation '${name.value}' fehlt eine DCL-Deklaration `
-                + 'im selben Modul.'
+            message: `Local SPC specification '${name.value}' is missing a DCL declaration `
+                + 'in the same module.'
         });
     }
 
@@ -1399,10 +1416,10 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.SystemSpecificationMismatch,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `Die SPC-Spezifikation '${name.value}' stimmt nicht mit der SYSTEM-Vereinbarung überein.`,
+            message: `SPC specification '${name.value}' does not match the SYSTEM declaration.`,
             relatedLocations: [{
                 location: systemDeclaration.name.location,
-                message: 'Die zugehörige SYSTEM-Vereinbarung befindet sich hier.'
+                message: 'Corresponding SYSTEM declaration is here.'
             }]
         });
     }
@@ -1412,7 +1429,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.MissingSystemDeclarationForSpecification,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `Für die lokale ${typeName}-Spezifikation '${name.value}' fehlt eine Vereinbarung im SYSTEM-Teil.`
+            message: `Local ${typeName} specification '${name.value}' is missing a declaration in the SYSTEM part.`
         });
     }
 
@@ -1422,8 +1439,8 @@ export class SemanticAnalysisState implements
             severity: SemanticDiagnosticSeverity.Warning,
             location: name.location,
             message: parameter
-                ? `Wertparameter '${name.value}' enthält ${typeName}; für taskübergreifende Synchronisation REF oder IDENT verwenden.`
-                : `Lokales Objekt '${name.value}' enthält ${typeName} und ist für andere Tasks nicht erreichbar.`
+                ? `Parameter '${name.value}' is passed by value and contains ${typeName}. Use REF or IDENT for synchronization between tasks.`
+                : `Local object '${name.value}' contains ${typeName} and is not accessible to other tasks.`
         });
     }
 
@@ -1432,7 +1449,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidDeclarationScope,
             severity: SemanticDiagnosticSeverity.Error,
             location: keyword.location,
-            message: `${typeName}-Variablen dürfen nur auf Modulebene vereinbart werden.`
+            message: `${typeName} declarations are only allowed at module level.`
         });
     }
 
@@ -1441,7 +1458,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.GlobalDeclarationOutsideModule,
             severity: SemanticDiagnosticSeverity.Error,
             location: keyword.location,
-            message: 'Das GLOBAL-Attribut ist nur für Vereinbarungen auf Modulebene zulässig.'
+            message: 'GLOBAL is only allowed on module-level declarations.'
         });
     }
 
@@ -1453,7 +1470,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidTaskPriority,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Die Task-Priorität ${value} liegt außerhalb des zulässigen Bereichs 1..32767.`
+            message: `Task priority ${value} is outside the valid range 1 to 32767.`
         });
     }
 
@@ -1462,7 +1479,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.CompilerConstantOutOfRange,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `Der Wert ${value} liegt außerhalb des darstellbaren Bereichs von FIXED(31).`
+            message: `Value ${value} is outside the representable range of FIXED(31).`
         });
     }
 
@@ -1471,7 +1488,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.ConstantExpressionNotEvaluable,
             severity: SemanticDiagnosticSeverity.Error,
             location: keyword.location,
-            message: `${contextName} erwartet einen auswertbaren konstanten FIXED-Ausdruck.`
+            message: `${contextName} requires an evaluable constant FIXED expression.`
         });
     }
 
@@ -1480,7 +1497,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidDationCreationSource,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `CREATED(${name.value}) erwartet eine spezifizierte System-DATION.`
+            message: `CREATED(${name.value}) requires a specified system DATION.`
         });
     }
 
@@ -1492,10 +1509,10 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.IncompatibleDationCreation,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `Die Eigenschaften der DATION in CREATED(${name.value}) sind mit der Deklaration nicht verträglich.`,
+            message: `The DATION properties in CREATED(${name.value}) are incompatible with the declaration.`,
             relatedLocations: [{
                 location: system.name.location,
-                message: 'Eigenschaften der spezifizierten System-DATION.'
+                message: 'Properties of the specified system DATION.'
             }]
         });
     }
@@ -1505,7 +1522,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.CompilerConstantUnavailable,
             severity: SemanticDiagnosticSeverity.Error,
             location: identifier.location,
-            message: `Die Konstante '${identifier.value}' ist für die compilerinterne Direktive noch nicht auswertbar.`
+            message: `Constant '${identifier.value}' is not yet available for evaluation by the compiler directive.`
         });
     }
 
@@ -1514,7 +1531,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.UnknownIdentifier,
             severity: SemanticDiagnosticSeverity.Error,
             location: identifier.location,
-            message: `Unbekannter Bezeichner '${identifier.value}'.`
+            message: `Unknown identifier '${identifier.value}'.`
         });
     }
 
@@ -1523,7 +1540,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.ExpectedNamedFixedConstant,
             severity: SemanticDiagnosticSeverity.Error,
             location: identifier.location,
-            message: `'${identifier.value}' ist keine benannte FIXED-Konstante.`
+            message: `'${identifier.value}' is not a named FIXED constant.`
         });
     }
 
@@ -1532,7 +1549,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidInvariantSynchronizationObject,
             severity: SemanticDiagnosticSeverity.Error,
             location: inv.location,
-            message: `INV ist für ${typeName}-Objekte nicht zulässig: Synchronisationsobjekte müssen veränderlich sein.`
+            message: `INV is not allowed for ${typeName} objects: synchronization objects must be mutable.`
         });
     }
 
@@ -1541,7 +1558,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.UnsupportedSemaArrayPreset,
             severity: SemanticDiagnosticSeverity.Error,
             location: keyword.location,
-            message: 'RTOS-UH unterstützt PRESET nicht für SEMA-Felder; PRESET ist nur für einzelne SEMA-Variablen zulässig.'
+            message: 'RTOS-UH does not support PRESET for SEMA arrays. PRESET is only allowed for individual SEMA variables.'
         });
     }
 
@@ -1550,8 +1567,8 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvariantWithoutInitialization,
             severity: SemanticDiagnosticSeverity.Error,
             location: identifier.location,
-            message: `Das INV-Objekt '${identifier.value}' benötigt ein INIT; nach der Deklaration kann ihm `
-                + 'kein Wert mehr zugewiesen werden.'
+            message: `INV object '${identifier.value}' requires INIT; no value can be assigned to it `
+                + 'after its declaration.'
         });
     }
 
@@ -1560,7 +1577,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvalidSemaPresetValue,
             severity: SemanticDiagnosticSeverity.Error,
             location: keyword.location,
-            message: `SEMA-PRESET-Werte dürfen nicht negativ sein (Wert ${value}).`
+            message: `SEMA PRESET values must be non-negative (got ${value}).`
         });
     }
 
@@ -1569,8 +1586,8 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.SemaPresetElementCount,
             severity: SemanticDiagnosticSeverity.Error,
             location: keyword.location,
-            message: `PRESET enthält ${actual} Werte, für die deklarierten SEMA-Variablen `
-                + `werden ${expected} Werte benötigt.`
+            message: `PRESET for the declared SEMA variables: `
+                + `expected ${expected} values, but got ${actual}.`
         });
     }
 
@@ -1579,7 +1596,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.ExpectedNamedConstant,
             severity: SemanticDiagnosticSeverity.Error,
             location: identifier.location,
-            message: `'${identifier.value}' ist keine benannte ${expectedTypeName}-Konstante.`
+            message: `'${identifier.value}' is not a named ${expectedTypeName} constant.`
         });
     }
 
@@ -1593,8 +1610,8 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InitializationElementCount,
             severity: SemanticDiagnosticSeverity.Error,
             location: keyword.location,
-            message: `INIT enthält ${actual} Werte, für die deklarierten ${typeName}-Objekte `
-                + `werden ${expected} Werte benötigt.`
+            message: `INIT for the declared ${typeName} objects: `
+                + `expected ${expected} values, but got ${actual}.`
         });
     }
 
@@ -1608,15 +1625,15 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InitializationElementCount,
             severity: SemanticDiagnosticSeverity.Error,
             location: keyword.location,
-            message: `INIT enthält ${actual} Werte, für die deklarierten ${typeName}-Felder stehen nur `
-                + `${available} Feldelemente zur Verfügung.`
+            message: `INIT contains ${actual} values, but the declared ${typeName} arrays provide only `
+                + `${available} array elements.`
         });
     }
 
     reportInvalidInitialization(keyword: SourceValue<string>, typeName: string): void {
         const message = typeName === 'FIXED'
-            ? 'FIXED-Objekte müssen mit konstanten FIXED-Ausdrücken initialisiert werden.'
-            : `${typeName}-Objekte enthalten einen nicht kompatiblen INIT-Wert.`;
+            ? 'FIXED objects must be initialized with constant FIXED expressions.'
+            : `${typeName} objects have an incompatible INIT value.`;
 
         this.addDiagnostic({
             code: typeName === 'FIXED'
@@ -1638,7 +1655,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InitializationValueTooLong,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `${typeName}-Initialwert hat Länge ${actualLength}; der Zieltyp erlaubt höchstens `
+            message: `${typeName} initial value has length ${actualLength}; the target type allows at most `
                 + `${maximumLength}.`
         });
     }
@@ -1664,8 +1681,8 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.TimeResolutionLoss,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: `${typeName}-Wert ist mit der Modul-Zeitauflösung ${this.formatTimeResolution(resolution)} `
-                + 'nicht exakt darstellbar.'
+            message: `${typeName} value cannot be represented exactly with the module time resolution of ${this.formatTimeResolution(resolution)}`
+                + '.'
         });
     }
 

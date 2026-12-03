@@ -69,7 +69,7 @@ export class AlphicDationSystemObjectParser extends TailParser {
         ])) {
             this.context.problems.error(
                 this.location(),
-                'Expected system name.'
+                'Expected a system name.'
             );
             return undefined;
         }
@@ -180,7 +180,7 @@ export class AlphicDationSystemObjectParser extends TailParser {
         }
 
         const token = this.expectNumberLiteral(
-            `Expected integer value for ${name}.`
+            `Expected an integer value for ${name}.`
         );
         if (!token) {
             this.synchronizeParameter();
@@ -215,7 +215,7 @@ export class AlphicDationSystemObjectParser extends TailParser {
             ? `${digits}-digit`
             : `${digits.join('- or ')}-digit`;
         const token = this.expectHexLiteral(
-            `Expected ${digitDescription} hexadecimal number as ${name}.`
+            `Expected a ${digitDescription} hexadecimal number for ${name}.`
         );
         if (!token) {
             this.synchronizeParameter();

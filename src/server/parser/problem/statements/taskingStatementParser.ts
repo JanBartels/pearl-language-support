@@ -33,7 +33,7 @@ export class TaskingStatementParser extends ParserBase {
         if (!verb) {
             if (startCondition) {
                 this.problems.error(this.location(),
-                    'Expected ACTIVATE, CONTINUE or RESUME after task start condition.');
+                    'Expected ACTIVATE, CONTINUE, or RESUME after the task start condition.');
                 this.recoverStatement();
             }
             return undefined;

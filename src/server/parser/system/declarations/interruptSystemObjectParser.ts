@@ -34,7 +34,7 @@ export class InterruptSystemObjectParser extends TailParser {
                 mask,
                 1,
                 8,
-                "event mask"
+                "Event mask"
             );
         }
 

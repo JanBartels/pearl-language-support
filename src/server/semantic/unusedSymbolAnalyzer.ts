@@ -100,7 +100,7 @@ export class UnusedSymbolAnalyzer {
                     severity: SemanticDiagnosticSeverity.Warning,
                     location: declaration.location,
                     lexicalLocation: declaration.lexicalLocation,
-                    message: `Symbol '${declaration.value}' wird nicht verwendet.`,
+                    message: `Symbol '${declaration.value}' is unused.`,
                     tags: [ProblemTag.Unnecessary]
                 });
                 continue;
@@ -118,7 +118,7 @@ export class UnusedSymbolAnalyzer {
                     severity: SemanticDiagnosticSeverity.Warning,
                     location: declaration.location,
                     lexicalLocation: declaration.lexicalLocation,
-                    message: `Variable '${declaration.value}' wird beschrieben, aber niemals gelesen.`,
+                    message: `Variable '${declaration.value}' is written but never read.`,
                     tags: [ProblemTag.Unnecessary]
                 });
             } else if (read && !written && !initialized) {
@@ -127,7 +127,7 @@ export class UnusedSymbolAnalyzer {
                     severity: SemanticDiagnosticSeverity.Warning,
                     location: declaration.location,
                     lexicalLocation: declaration.lexicalLocation,
-                    message: `Variable '${declaration.value}' wird gelesen, aber niemals beschrieben.`
+                    message: `Variable '${declaration.value}' is read but never written.`
                 });
             }
         }

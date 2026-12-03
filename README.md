@@ -62,7 +62,11 @@ Wenn du mit der Maus auf einen Bezeichner, ein Schlüsselwort, einen Operator od
 - Bei `#INCLUDE` und `#include` zeigt **Included file** die tatsächlich aufgelöste Datei im gewählten Include-Kontext an, sofern das Ziel eindeutig bekannt ist.
 - Bei bedingter Übersetzung zeigt der Hover das vorhandene Auswertungsresultat und den aktiven Zweig. Bei nicht aufgelösten oder unvollständigen Konstruktionen werden keine semantischen Fakten erfunden.
 
-Die Hover-Ausgaben beschreiben die Sprache und nicht den Entwicklungsstand des Language Servers. Die Diagnosemeldungen werden unabhängig davon behandelt.
+Die Hover-Ausgaben beschreiben die Sprache und nicht den Entwicklungsstand des Language Servers.
+
+### Diagnosen
+
+Die Problems-Ansicht und die Markierungen im Editor verwenden englische Diagnosemeldungen mit derselben Terminologie wie Hover und Signature Help. Typkonflikte nennen nach Möglichkeit den erwarteten und den tatsächlichen Typ, Aufruffehler den betroffenen Parameter bzw. die Argumentposition. Quelltextnamen und Literale bleiben unverändert. Bei Diagnosen aus mehreren Include-Kontexten bezeichnet **Affected contexts** die betroffenen Kontexte. Die Compilerprüfungen, Schweregrade und bisherigen Diagnosecodes bleiben unverändert.
 
 ### Symbolvorkommen hervorheben (Document Highlights)
 

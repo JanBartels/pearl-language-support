@@ -56,7 +56,7 @@ export function resolveModuleHeaderControls(
         if (!/^\d+$/.test(source.value)) return undefined; // Recovery placeholder
         const result = Number(source.value);
         if (!Number.isSafeInteger(result)) {
-            report(source, Code.InvalidCompilerSettingValue, `${name} ist keine sicher darstellbare ganze Zahl.`);
+            report(source, Code.InvalidCompilerSettingValue, `${name} is not a safely representable integer.`);
             return undefined;
         }
         return result;
@@ -65,7 +65,7 @@ export function resolveModuleHeaderControls(
     function hex(source: SourceValue<string>, name: string): bigint | undefined {
         if (!/^\$?[0-9a-fA-F]+$/.test(source.value)) {
             if (source.location) report(source, Code.InvalidCompilerSettingValue,
-                `${name} erfordert eine Hexzahl mit optionalem '$'-Präfix.`);
+                `${name} requires a hexadecimal number with an optional '$' prefix.`);
             return undefined;
         }
         const digits = source.value.startsWith('$') ? source.value.slice(1) : source.value;
@@ -74,7 +74,7 @@ export function resolveModuleHeaderControls(
         // are invalid even if they start with zero.
         if (digits.length > 8) {
             report(source, Code.InvalidCompilerSettingValue,
-                `${name} darf maximal 8 Hexziffern (32 Bit) enthalten.`);
+                `${name} allows at most 8 hexadecimal digits (32 bits).`);
             return undefined;
         }
         return BigInt('0x' + digits);
@@ -84,7 +84,7 @@ export function resolveModuleHeaderControls(
         const name = node.processor.value;
         const options = new Set(['68000', '68020', '68040', '68060', '68881', 'MPC603', 'MPC604', 'MPC405']);
         if (!options.has(name)) {
-            report(node.processor, Code.UnknownTargetProcessor, `Unbekannter RTOS-UH-Zielprozessor '${name}'.`);
+            report(node.processor, Code.UnknownTargetProcessor, `Unknown RTOS-UH target processor '${name}'.`);
             return undefined;
         }
         const hasRegisters = node.registerCount !== undefined;
@@ -93,35 +93,35 @@ export function resolveModuleHeaderControls(
         const isPowerPcFpu = name === 'MPC603' || name === 'MPC604';
         if (explicitFpu && !isPowerPcFpu) {
             report(node.plusOperator, Code.InvalidProcessorOption,
-                'Die Schreibweisen +(n) und +FPU(n) sind nur bei MPC603/MPC604 erlaubt.');
+                'The +(n) and +FPU(n) forms are only allowed for MPC603 and MPC604.');
             return undefined;
         }
         if (isPowerPcFpu && hasRegisters !== explicitFpu) {
             report(node.processor, Code.InvalidProcessorOption,
-                `P=${name} akzeptiert Registerzahlen nur in der Form +(n) oder +FPU(n).`);
+                `P=${name} accepts register counts only in the +(n) or +FPU(n) form.`);
             return undefined;
         }
         if (hasRegisters && !['68040', '68060', '68881', 'MPC603', 'MPC604'].includes(name)) {
             report(node.registerCount, Code.InvalidProcessorOption,
-                `P=${name} unterstützt keine Registerzahl.`);
+                `P=${name} does not support a register count.`);
             return undefined;
         }
         if (!hasRegisters) return { name, explicitFpu: false, ...(name === '68881' ? { fpuRegisters: 1 } : {}) };
 
-        const count = decimal(node.registerCount!, 'FPU-Registerzahl');
+        const count = decimal(node.registerCount!, 'FPU register count');
         if (count === undefined) return undefined;
         const min = name === '68881' ? 1 : isPowerPcFpu ? 0 : 3;
         const max = isPowerPcFpu ? 32 : 8;
         if (count < min || count > max) {
             report(node.registerCount, Code.InvalidFpuRegisterCount,
-                `P=${name} erlaubt FPU-Registerzahlen von ${min} bis ${max}.`);
+                `P=${name} allows FPU register counts from ${min} to ${max}.`);
             return undefined;
         }
         return { name, fpuRegisters: count, explicitFpu };
     }
 
     function sizeSetting(node: ModuleSizeSettingNode): ModuleSizeConfiguration | undefined {
-        const size = hex(node.size, 'Modulgröße');
+        const size = hex(node.size, 'Module size');
         if (size === undefined) return undefined;
         const hasRomArguments = node.codeKeyword !== undefined || node.codeAddress !== undefined
             || node.varKeyword !== undefined || node.varAddress !== undefined;
@@ -133,25 +133,25 @@ export function resolveModuleHeaderControls(
             // The parser emits the syntax diagnostic; do not accept a partial ROM setting.
             return undefined;
         }
-        const codeAddress = hex(node.codeAddress, 'CODE-Adresse');
-        const varAddress = hex(node.varAddress, 'VAR-Adresse');
+        const codeAddress = hex(node.codeAddress, 'CODE address');
+        const varAddress = hex(node.varAddress, 'VAR address');
         if (codeAddress === undefined || varAddress === undefined) return undefined;
         return { size, clearOnLoad: node.keyword.value === 'SC', codeAddress, varAddress };
     }
 
     function setLineSetting(node: SetLineSettingNode): SetLineConfiguration | undefined {
-        const firstLine = decimal(node.firstLine, 'SETLINE-Zeilennummer');
+        const firstLine = decimal(node.firstLine, 'SETLINE line number');
         if (firstLine === undefined) return undefined;
         if (firstLine >= 32_000) {
             report(node.firstLine, Code.LineMarkerLimit,
-                'RTOS-UH begrenzt Zeilenmarker auf ungefähr 32000.', Severity.Warning);
+                'RTOS-UH limits line markers to approximately 32000.', Severity.Warning);
         }
         if (!node.moduleId) return { firstLine };
-        const moduleId = decimal(node.moduleId, 'Modul-ID');
+        const moduleId = decimal(node.moduleId, 'Module ID');
         if (moduleId === undefined) return undefined;
         if (moduleId > 29_999) {
             report(node.moduleId, Code.ReservedModuleId,
-                'RTOS-UH reserviert Modul-IDs über 29999 für bestimmte Softwarepakete.', Severity.Warning);
+                'RTOS-UH reserves module IDs above 29999 for certain software packages.', Severity.Warning);
         }
         return { firstLine, moduleId };
     }
@@ -169,7 +169,7 @@ export function resolveModuleHeaderControls(
                 for (const mode of (setting as CompilerModeNode).modes) {
                     modes.push(mode);
                     if (!isKnownCompilerMode(mode.value)) {
-                        report(mode, Code.UnknownCompilerMode, `Unbekannter Compiler-MODE '${mode.value}'.`);
+                        report(mode, Code.UnknownCompilerMode, `Unknown compiler MODE '${mode.value}'.`);
                     }
                 }
                 continue;
@@ -184,7 +184,7 @@ export function resolveModuleHeaderControls(
                         : (setting as MaxErrorSettingNode).keyword;
             if (seen.has(key)) {
                 report(source, Code.DuplicateCompilerSetting,
-                    `Die Compilersteueranweisung ${key} wurde für dieses Modul mehrfach angegeben.`,
+                    `Compiler setting ${key === 'S/SC' ? key : source.value} is specified more than once for this module.`,
                     Severity.Warning);
             }
             seen.add(key);
@@ -196,10 +196,10 @@ export function resolveModuleHeaderControls(
                     const sizeNode = setting as ModuleSizeSettingNode;
                     if (sizeNode.keyword.value === 'S') {
                         report(sizeNode.keyword, Code.PreferScModuleSize,
-                            'S=... reserviert Modulspeicher, initialisiert ihn aber nicht. '
-                            + 'Verwende SC=...;, damit beim Entladen und Neuladen keine '
-                            + 'veralteten 17er-Scheiben wieder sichtbar werden und beim '
-                            + 'Linken während des Ladens Fehler verursachen.', Severity.Warning);
+                            'S=... reserves module memory but does not initialize it. '
+                            + 'Use SC=...; to prevent '
+                            + 'stale type-17 slices from reappearing after unloading and reloading '
+                            + 'and causing link errors during loading.', Severity.Warning);
                     }
                     moduleSize = sizeSetting(sizeNode) ?? moduleSize;
                     break;
@@ -217,17 +217,17 @@ export function resolveModuleHeaderControls(
 
         if (!seen.has(AstKind[AstKind.ProcessorSetting])) {
             report(moduleKeyword, Code.MissingProcessorSetting,
-                'Keine Prozessorsteueranweisung P=...; angegeben. RTOS-UH verwendet ' +
-                'eine vom Compiler beziehungsweise Entwicklungsrechner abhängige ' +
-                'Voreinstellung. Für einen eindeutig festgelegten Zielprozessor ' +
-                'P=...; vor MODULE angeben.', Severity.Warning);
+                'No processor setting P=...; is specified. RTOS-UH uses ' +
+                'a default that depends on the compiler or development system. ' +
+                'To select an explicit target processor, specify ' +
+                'P=...; before MODULE.', Severity.Warning);
         }
 
         if (!seen.has('S/SC')) {
             report(moduleKeyword, Code.MissingScModuleSize,
-                'Es ist weder S=...; noch SC=...; angegeben. Verwende SC=...; '
-                + 'vor MODULE, damit der Modulspeicher beim Laden initialisiert wird '
-                + 'und keine veralteten 17er-Scheiben sichtbar werden.', Severity.Warning);
+                'Neither S=...; nor SC=...; is specified. Use SC=...; '
+                + 'before MODULE to initialize module memory during loading '
+                + 'and prevent stale type-17 slices from reappearing.', Severity.Warning);
         }
 
         const configuration = createModuleConfiguration(modes, {
@@ -264,7 +264,7 @@ export function resolveModuleControls(
         // Do not infer the effective header mode from the module terminator.
         if (configuration.debugInformation && !module.debugKeyword) {
             report(module.modendKeyword, Code.MissingModendDebug,
-                'MODE=DEBUG erfordert den Modulabschluss MODEND DEBUG;.');
+                'MODE=DEBUG requires MODEND DEBUG; at the end of the module.');
         }
     }
 
@@ -283,7 +283,7 @@ export function resolveModuleControls(
         }
         for (const unused of pending) {
             report(unused.keyword, Code.CompilerSettingWithoutModule,
-                'Compilersteueranweisungen müssen vor einer MODULE-Anweisung stehen.');
+                'Compiler settings must precede a MODULE statement.');
         }
     }
     return { configurations, diagnostics };

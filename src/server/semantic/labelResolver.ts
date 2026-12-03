@@ -61,9 +61,9 @@ export function resolveLabels(
             code: SemanticDiagnosticCode.DuplicateDeclaration,
             severity: SemanticDiagnosticSeverity.Error,
             location: name.location,
-            message: `Sprungmarke '${name.value}' ist in diesem Gültigkeitsbereich bereits vergeben.`,
+            message: `Label '${name.value}' is already declared in this scope.`,
             ...(previous.location ? { relatedLocations: [{
-                location: previous.location, message: 'Bereits vorhandene Deklaration.'
+                location: previous.location, message: 'First declaration is here.'
             }] } : {})
         });
     };
@@ -136,11 +136,11 @@ export function resolveLabels(
             severity: SemanticDiagnosticSeverity.Error,
             location: target.location,
             message: inaccessible
-                ? `GOTO '${target.value}' darf nicht in einen inneren oder fremden Block bzw. eine Schleife springen.`
-                : `Unbekannte Sprungmarke '${target.value}' in dieser Task oder Prozedur.`,
+                ? `GOTO '${target.value}' cannot jump into a nested or unrelated block or loop.`
+                : `Unknown label '${target.value}' in this task or procedure.`,
             ...(inaccessible?.name.location ? { relatedLocations: [{
                 location: inaccessible.name.location,
-                message: 'Hier ist die nicht erreichbare Sprungmarke definiert.'
+                message: 'Inaccessible label is defined here.'
             }] } : {})
         });
     }

@@ -149,7 +149,7 @@ test('CONT preserves label and next statement after bad RHS', () => {
         Again: CONT P := ;
         P := V;
         END;`);
-    assert.ok(r.syntax.some(message => message.includes('Expected expression')));
+    assert.ok(r.syntax.some(message => message.includes('Expected an expression')));
     assert.equal(r.assignments.length, 2);
     assert.ok(r.assignments[0].contOperator);
     assert.equal(r.assignments[1].contOperator, undefined);

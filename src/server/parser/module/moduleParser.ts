@@ -126,7 +126,7 @@ export class ModuleParser extends ParserBase {
 
                 this.problems.error(
                     this.location(debug),
-                    "Expected 'DEBUG' or ';' after MODEND."
+                    "Expected DEBUG or ';' after MODEND."
                 );
             }
         }

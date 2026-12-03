@@ -75,7 +75,7 @@ test('missing operand is a syntax error and subsequent statements survive', () =
     assert.equal(r.statements.length, 4);
     assert.equal(r.statements[0].interrupt, undefined);
     assert.equal(r.statements[2].interrupt, undefined);
-    assert.equal(r.syntax.filter(message => /Expected interrupt name/.test(message)).length, 2);
+    assert.equal(r.syntax.filter(message => /Expected an interrupt name/.test(message)).length, 2);
 });
 
 test('missing semicolon before the next interrupt or task statement recovers locally', () => {

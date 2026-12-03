@@ -22,7 +22,7 @@ export class ProcedureDeclarationTailParser extends TailParser {
         let xhelpText: SourceValue<string> | undefined;
         if (xhelpOpen) {
             this.skipTrivia();
-            const literal = this.expectStringLiteral('Expected XHELP string literal.');
+            const literal = this.expectStringLiteral('Expected an XHELP string literal.');
             if (literal) xhelpText = this.tokenValue(literal);
             this.skipTrivia();
             if (!this.expectOperator('}', "Expected '}' after XHELP string.")) {
@@ -45,7 +45,7 @@ export class ProcedureDeclarationTailParser extends TailParser {
             this.expectLeftParenthesis("Expected '(' after RETURNS.");
             resultType = new ProblemDataTypeParser(this.context).parse();
             if (!resultType) {
-                this.problems.error(this.location(), 'Expected procedure result type.');
+                this.problems.error(this.location(), 'Expected a procedure result type.');
             }
             if (!this.expectRightParenthesis("Expected ')' after result type.")) {
                 this.synchronize([')', 'GLOBAL', ';', 'END', 'MODEND']);

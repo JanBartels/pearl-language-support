@@ -128,12 +128,12 @@ test('all expression language elements have source lookups', () => {
 test('incomplete expressions preserve operators and delimiters', () => {
     const addition = parse('A + ;');
     assert.equal(addition.rest, ';');
-    assert.deepEqual(addition.problems, ["Expected expression after '+'."]);
+    assert.deepEqual(addition.problems, ["Expected an expression after '+'."]);
     assert.equal(binary(addition.expression, '+').right, undefined);
 
     const name = parse('F(1,);');
     assert.equal(name.rest, ';');
-    assert.deepEqual(name.problems, ["Expected expression after ','."]);
+    assert.deepEqual(name.problems, ["Expected an expression after ','."]);
     assert.ok(name.expression instanceof NameExpressionNode);
     assert.equal(name.expression.segments[0].suffix?.expressions.length, 2);
 
@@ -148,7 +148,7 @@ test('incomplete expressions preserve operators and delimiters', () => {
 test('RTOS-UH requires parentheses for negative SHIFT distances', () => {
     const invalid = parse('B SHIFT -2');
     assert.deepEqual(invalid.problems, [
-        'Negativer SHIFT-Abstand muss geklammert werden: SHIFT (-2).'
+        'A negative SHIFT distance must be enclosed in parentheses (e.g., SHIFT (-2)).'
     ]);
     const operator = binary(invalid.expression, 'SHIFT');
     assert.ok(operator.right instanceof MonadicExpressionNode);

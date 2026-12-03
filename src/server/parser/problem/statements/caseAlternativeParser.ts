@@ -55,7 +55,7 @@ export class CaseAlternativeParser extends ParserBase {
             );
             list.push(...lower.values);
             if (!lower.values.length) {
-                this.problems.error(this.location(), 'Expected constant in ALT range.');
+                this.problems.error(this.location(), 'Expected a constant in the ALT range.');
                 // An unexpected delimiter is owned by the enclosing list.
             }
             this.skipTrivia();
@@ -68,7 +68,7 @@ export class CaseAlternativeParser extends ParserBase {
                 );
                 list.push(...upper.values);
                 if (!upper.values.length) {
-                    this.problems.error(this.location(), 'Expected constant in ALT range.');
+                    this.problems.error(this.location(), 'Expected a constant in the ALT range.');
                 }
             }
             if (lower.values.length || colon || upper) {

@@ -36,11 +36,11 @@ export class BasicTransferStatementValidator {
             const anchor = expressionSource(node.dation) ?? node.directionKeyword ?? node.keyword;
             if (target && (target.kind !== SemanticTypeKind.Dation || target.dationClass !== 'BASIC')) {
                 this.report(state, SemanticDiagnosticCode.InvalidBasicTransferDation,
-                    anchor, `${node.keyword.value} benötigt eine BASIC-DATION (auch als REF DATION).`);
+                    anchor, `${node.keyword.value} requires a BASIC DATION (or a REF DATION).`);
             } else if (target?.kind === SemanticTypeKind.Dation
                 && !dationSupportsDirection(target, direction)) {
                 this.report(state, SemanticDiagnosticCode.InvalidBasicTransferDirection,
-                    anchor, `${node.keyword.value} benötigt eine BASIC-DATION mit Richtung ${direction} oder INOUT.`);
+                    anchor, `${node.keyword.value} requires a BASIC DATION with direction ${direction} or INOUT.`);
             }
         }
 
@@ -55,7 +55,7 @@ export class BasicTransferStatementValidator {
                     candidate => state.resolveUnderlyingType(candidate));
                 if (info.category === 'value' || info.assignmentProtected === true) {
                     this.report(state, SemanticDiagnosticCode.InvalidBasicTakeTarget, anchor,
-                        'TAKE erwartet ein beschreibbares Datenobjekt.');
+                        'TAKE requires a writable data object.');
                 }
             }
             // RTOS-UH 16.7-M compiler reference: TAKE accepts entire arrays,
@@ -67,7 +67,7 @@ export class BasicTransferStatementValidator {
                 || actual?.kind === SemanticTypeKind.VirtualArray
                 || (!take && actual?.kind === SemanticTypeKind.Array)) {
                 this.report(state, SemanticDiagnosticCode.InvalidBasicTransferData,
-                    anchor, `${node.keyword.value} unterstützt dieses vollständige Feld oder diese Struktur nicht.`);
+                    anchor, `${node.keyword.value} does not support this entire array or structure.`);
             }
         }
     }

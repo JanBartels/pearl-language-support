@@ -79,14 +79,14 @@ export class TaskingStatementValidator {
             const source = node.priorityTokens[0] ?? node.priorityKeyword ?? node.keyword;
             if (type && type.kind !== SemanticTypeKind.Fixed) {
                 this.reportTaskingProblem(state, SemanticDiagnosticCode.InvalidTaskingPriorityType,
-                    source, 'PRIO erwartet einen FIXED-Ausdruck.');
+                    source, 'PRIO requires a FIXED expression.');
             } else if (type?.kind === SemanticTypeKind.Fixed) {
                 const value = state.tryEvaluateFixedExpression(node.priority, environment);
                 if (value === undefined) {
                     // RTOS-UH requires a constant priority: an ordinary FIXED
                     // variable, even with INIT, is not a constant expression.
                     this.reportTaskingProblem(state, SemanticDiagnosticCode.InvalidTaskPriority,
-                        source, 'PRIO erwartet einen konstanten FIXED-Ausdruck (z. B. eine INV FIXED-Konstante).');
+                        source, 'PRIO requires a constant FIXED expression (e.g., an INV FIXED constant).');
                 } else if (value < BigInt(1) || value > BigInt(32767)) {
                     state.reportInvalidTaskPriority(source, value);
                 }
@@ -116,7 +116,7 @@ export class TaskingStatementValidator {
             // have selectors. This preserves bindings in an erroneous program.
             state.expressionTypeResolver.resolve(name, environment);
             this.reportTaskingProblem(state, SemanticDiagnosticCode.InvalidTaskingTarget,
-                first, `${statement.keyword.value} erwartet einen TASK-Namen oder eine REF TASK.`);
+                first, `${statement.keyword.value} requires a TASK name or REF TASK.`);
             return;
         }
         const type = state.expressionTypeResolver.resolve(name, environment);
@@ -127,7 +127,7 @@ export class TaskingStatementValidator {
             // Avoid a secondary type error for an already unresolved expression.
             if (type) {
                 this.reportTaskingProblem(state, SemanticDiagnosticCode.InvalidTaskingTarget,
-                    first, `${statement.keyword.value} erwartet einen TASK-Namen oder eine REF TASK.`);
+                    first, `${statement.keyword.value} requires a TASK name or REF TASK.`);
             }
         }
     }
@@ -179,7 +179,7 @@ export class TaskingStatementValidator {
         if (!actual) return; // Let the resolver report unresolved operands.
         if (actual.kind !== expected) {
             this.reportTaskingProblem(state, SemanticDiagnosticCode.InvalidTaskingTimeType,
-                source, `${clause} erwartet einen ${expected === SemanticTypeKind.Clock ? 'CLOCK' : 'DURATION'}-Ausdruck.`);
+                source, `${clause} requires a ${expected === SemanticTypeKind.Clock ? 'CLOCK' : 'DURATION'} expression.`);
             return;
         }
         if (expected !== SemanticTypeKind.Duration || clause === 'UNTIL') return;
@@ -189,7 +189,7 @@ export class TaskingStatementValidator {
         const known = this.tryEvaluateTaskingDuration(expression, environment, state);
         if (known && known.coefficient < BigInt(0)) {
             this.reportTaskingProblem(state, SemanticDiagnosticCode.NegativeTaskingDuration,
-                source, `${clause} erwartet eine nichtnegative DURATION (größer oder gleich 0).`);
+                source, `${clause} requires a non-negative DURATION (greater than or equal to zero).`);
         }
     }
 

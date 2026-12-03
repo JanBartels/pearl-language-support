@@ -17,7 +17,7 @@ export class OperatorDeclarationParser extends ParserBase {
         this.skipTrivia();
         const operator = this.acceptOperator(operatorNames) ?? this.acceptIdentifier();
         if (!operator) {
-            this.problems.error(this.location(), 'Expected operator name after OPERATOR.');
+            this.problems.error(this.location(), 'Expected an operator name after OPERATOR.');
             this.synchronize(['(', 'RETURNS', ';', 'END', 'MODEND']);
         }
         this.skipTrivia();
@@ -25,7 +25,7 @@ export class OperatorDeclarationParser extends ParserBase {
         const parameters = new FormalParameterListParser(this.context).parseList();
         const count = parameters.reduce((n, p) => n + (p.identifiers?.identifiers.length ?? 1), 0);
         if (count < 1 || count > 2 || parameters.some(p => p.identifiers?.identifiers.length !== 1)) {
-            this.problems.error(this.location(keyword), 'OPERATOR requires one or two named formal parameters.');
+            this.problems.error(this.location(keyword), 'OPERATOR requires one or two named parameters.');
         }
         this.skipTrivia();
         const returns = this.expectKeyword('RETURNS', 'Expected RETURNS in OPERATOR declaration.');
@@ -33,7 +33,7 @@ export class OperatorDeclarationParser extends ParserBase {
         if (returns) {
             this.expectLeftParenthesis("Expected '(' after RETURNS.");
             resultType = new ProblemDataTypeParser(this.context).parse();
-            if (!resultType) this.problems.error(this.location(), 'Expected operator result type.');
+            if (!resultType) this.problems.error(this.location(), 'Expected an operator result type.');
             if (!this.expectRightParenthesis("Expected ')' after result type.")) {
                 this.synchronize([')', ';', 'END', 'MODEND']);
                 this.acceptRightParenthesis();

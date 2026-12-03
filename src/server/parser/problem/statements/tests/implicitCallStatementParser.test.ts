@@ -76,7 +76,7 @@ test('assignment targets, indexed variables and BIT/CHAR selectors are never cal
 
 test('assignment subscripts with incomplete content emit assignment, not CALL diagnostics', () => {
     const result = parse('MyArray(1,) = 2; MyChar.CHAR(7) = \'2\'; After;');
-    assert.deepEqual(result.problems, ["Expected expression after ','."]);
+    assert.deepEqual(result.problems, ["Expected an expression after ','."]);
     assert.deepEqual(result.calls.map(c => c.target?.value), ['After']);
 });
 
@@ -119,7 +119,7 @@ test('malformed implicit parameter lists recover at the next statement', () => {
     const result = parse('Broken(1,); Good; Unclosed(1; Final;');
     assert.deepEqual(result.calls.map(c => c.target?.value),
         ['Broken', 'Good', 'Unclosed', 'Final']);
-    assert.ok(result.problems.includes('Expected CALL argument after comma.'));
+    assert.ok(result.problems.includes("Expected a CALL argument after ','."));
     assert.ok(result.problems.includes("Expected ')' after CALL arguments."));
 });
 

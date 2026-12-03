@@ -354,7 +354,7 @@ export class Preprocessor {
 
             this.problems.error(
                 nameToken.location,
-                "Expected macro name after #define."
+                "Expected a macro name after #define."
             );
 
             this.skipToNextLine();
@@ -543,7 +543,7 @@ export class Preprocessor {
 
             this.problems.error(
                 token.location,
-                "Expected macro name after #ifdef."
+                "Expected a macro name after #ifdef."
             );
 
             this.skipToNextLine();
@@ -582,7 +582,7 @@ export class Preprocessor {
 
             this.problems.error(
                 token.location,
-                "Expected macro name after #ifndef."
+                "Expected a macro name after #ifndef."
             );
 
             this.skipToNextLine();
@@ -644,7 +644,7 @@ export class Preprocessor {
                 } else if (path.length === 0) {
                     this.problems.error(
                         location,
-                        "Expected file name after #include."
+                        "Expected a file name after #include."
                     );
                 } else {
                     this.includeFile(path, location, directiveLocation, directiveEndOffset);
@@ -662,7 +662,7 @@ export class Preprocessor {
                 } else if (path.length === 0) {
                     this.problems.error(
                         location,
-                        "Expected file name after #include."
+                        "Expected a file name after #include."
                     );
                 } else {
                     this.includeFile(path, location, directiveLocation, directiveEndOffset);
@@ -738,7 +738,7 @@ export class Preprocessor {
 
             this.problems.error(
                 location,
-                "Expected file name after #include."
+                "Expected a file name after #include."
             );
 
         } else {
@@ -758,7 +758,7 @@ export class Preprocessor {
 
             this.problems.error(
                 token.location,
-                "Expected macro name after #undef."
+                "Expected a macro name after #undef."
             );
 
             this.skipToNextLine();
@@ -809,7 +809,7 @@ export class Preprocessor {
         // Problem melden
         this.problems.error(
             directive.location,
-            `Unknown preprocessor directive '${this.tokenText(directive)}'`
+            `Unknown preprocessor directive '${this.tokenText(directive)}'.`
         );
 
         // Rest der Zeile überspringen
@@ -856,7 +856,7 @@ export class Preprocessor {
             this.context.macroDefinitions.push(definition);
         }
         if (redefined) {
-            this.problems.warning(location, `Macro '${name}' redefined.`);
+            this.problems.warning(location, `Macro '${name}' has been redefined.`);
         }
     }
 
@@ -892,14 +892,14 @@ export class Preprocessor {
 
             this.problems.error(
                 location,
-                `#include: file '${includePath}' not found.`
+                `#include file '${includePath}' not found.`
             );
 
             return;
         }
 
         if (this.includeDepth >= Preprocessor.MAX_INCLUDE_DEPTH) {
-            this.problems.error(location, `Maximum include depth (${Preprocessor.MAX_INCLUDE_DEPTH}) exceeded.`);
+            this.problems.error(location, `Maximum #include depth (${Preprocessor.MAX_INCLUDE_DEPTH}) exceeded.`);
             return;
         }
 

@@ -346,7 +346,7 @@ test('external SPC ENTRY uses shared REF compatibility rules and helpful diagnos
         R: PROC; External(ConstPtr); END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(e => e.code), [SemanticDiagnosticCode.InvalidCallArgumentType]);
-    assert.match(result.errors[0].message, /Aktualparameter 1 \('Arg'\)/);
+    assert.match(result.errors[0].message, /Argument 1 \('Arg'\)/);
     assert.match(result.errors[0].message, /REF STRUCT\[\]/);
     assert.match(result.errors[0].message, /REF INV/);
 });

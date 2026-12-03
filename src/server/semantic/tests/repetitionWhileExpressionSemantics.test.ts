@@ -111,7 +111,7 @@ test('WHILE unknown names and array bounds use existing expression diagnostics',
 test('WHILE invalid assignment operators are diagnosed at the operator', () => {
     const r = analyze('WHILE I = 0 REPEAT RETURN; END;');
     assert.equal(r.syntax.length, 1);
-    assert.match(r.syntax[0], /Operator '='.*nicht zulässig/);
+    assert.match(r.syntax[0], /Operator '='.*is not allowed/);
     assert.equal(r.syntaxProblems[0].location.span.start, r.source.text.indexOf('I = 0') + 2);
     assert.equal(r.repetitions[0].whileClause?.expression, undefined);
     assert.deepEqual(r.codes, []);
@@ -130,7 +130,7 @@ test('WHILE equality operators remain accepted', () => {
 
 test('incomplete WHILE expression emits syntax error without losing REPEAT', () => {
     const r = analyze('WHILE I + REPEAT RETURN; END; RETURN;');
-    assert.deepEqual(r.syntax, ["Expected expression after '+'."]);
+    assert.deepEqual(r.syntax, ["Expected an expression after '+'."]);
     assert.deepEqual(r.codes, []);
     assert.equal(r.repetitions[0].whileClause?.expression, undefined);
     assert.deepEqual(r.repetitions[0].whileClause?.expressionTokens.map(t => t.value), ['I','+']);

@@ -32,7 +32,7 @@ export class NameExpressionParser extends ParserBase {
             const segmentName = this.acceptIdentifier()
                 ?? this.acceptKeyword(['BIT', 'CHAR', 'CHARACTER']);
             if (!segmentName) {
-                this.problems.error(this.location(), "Expected component name after '.'.");
+                this.problems.error(this.location(), "Expected a structure component name after '.'.");
                 // Preserve the dot as a syntax element of the incomplete name.
                 segments.push(new NameSegmentNode(SourceValue.synthetic('<error>'),
                     this.tokenValue(dot)));
@@ -60,7 +60,7 @@ export class NameExpressionParser extends ParserBase {
                 const expression = new ExpressionParser(this.context).parse();
                 expressions.push(expression);
                 if (!expression) {
-                    this.problems.error(this.location(), 'Expected expression in name parentheses.');
+                    this.problems.error(this.location(), 'Expected an expression in the parenthesized argument or index list.');
                 }
                 this.skipProductionTrivia();
                 const comma = this.acceptOperator(',');
@@ -69,7 +69,7 @@ export class NameExpressionParser extends ParserBase {
                 this.skipProductionTrivia();
                 if (this.isOperator(')')) {
                     expressions.push(undefined);
-                    this.problems.error(this.location(), "Expected expression after ','.");
+                    this.problems.error(this.location(), "Expected an expression after ','.");
                     break;
                 }
                 // An empty slot before a comma remains visible in the AST.
@@ -79,7 +79,7 @@ export class NameExpressionParser extends ParserBase {
         this.skipProductionTrivia();
         const closing = this.acceptOperator(')');
         if (!closing) {
-            this.problems.error(this.location(), "Expected ')' after name parentheses.");
+            this.problems.error(this.location(), "Expected ')' after the argument or index list.");
         }
         return new NameArgumentListNode(opening, expressions, commas,
             closing ? this.tokenValue(closing) : undefined);

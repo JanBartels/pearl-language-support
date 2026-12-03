@@ -96,7 +96,7 @@ test('SPC reference parameters accept target INV', () => {
 
 test('a missing target after REF INV still produces a parser diagnostic', () => {
     const result = parse('DCL RIS REF INV;');
-    assert.ok(result.problems.some(p => p.message === "Expected referenced type after 'REF'."));
+    assert.ok(result.problems.some(p => p.message === "Expected a referenced type after REF."));
 });
 
 
@@ -142,10 +142,10 @@ test('REF virtual dimensions accept INV as a target qualifier in procedure param
 
 test('REF () INV still requires an element type', () => {
     const result = parse('DCL P REF () INV;');
-    assert.ok(result.problems.some(p => p.message === "Expected referenced type after 'REF'."));
+    assert.ok(result.problems.some(p => p.message === "Expected a referenced type after REF."));
 });
 
 test('duplicate INV around virtual dimensions remains a syntax error', () => {
     const result = parse('DCL P REF INV () INV FIXED;');
-    assert.ok(result.problems.some(p => p.message === "Duplicate 'INV' qualifier in REF type."));
+    assert.ok(result.problems.some(p => p.message === "Duplicate INV qualifier in REF type."));
 });

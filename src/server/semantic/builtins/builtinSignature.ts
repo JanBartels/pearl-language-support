@@ -20,7 +20,7 @@ export type BuiltinTypePattern =
 
 export interface BuiltinParameter {
     readonly name: string;
-    /** Optional presentation name; name remains the diagnostic/interface name. */
+    /** Optional English presentation name for documentation and diagnostics. */
     readonly displayName?: string;
     readonly type: BuiltinTypePattern;
     readonly byIdentification?: boolean;
@@ -88,9 +88,9 @@ export function acceptsBuiltinArity(signature: BuiltinSignature, count: number):
 
 export function builtinExpectedArity(builtin: BuiltinDefinition): string {
     const forms = builtin.signatures.map(signature => signature.repeatedParameter
-        ? `${signature.parameters.length} oder mehr`
+        ? `${signature.parameters.length} or more`
         : `${signature.parameters.length}`);
-    return [...new Set(forms)].join(' oder ');
+    return [...new Set(forms)].join(' or ');
 }
 
 function matchType(

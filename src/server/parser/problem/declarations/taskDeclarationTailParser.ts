@@ -43,7 +43,7 @@ export class TaskDeclarationTailParser extends TailParser {
             if (!priority && !this.hasProblemsSince(checkpoint)) {
                 this.problems.error(
                     this.location(),
-                    `Expected constant FIXED expression after '${this.tokenText(priorityKeywordToken)}'.`
+                    `Expected a constant FIXED expression after '${this.tokenText(priorityKeywordToken)}'.`
                 );
             }
 

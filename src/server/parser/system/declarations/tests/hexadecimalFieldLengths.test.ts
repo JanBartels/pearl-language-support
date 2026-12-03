@@ -45,14 +45,14 @@ test('RTOS-UH EV accepts 1 through 8 hexadecimal digits', () => {
 test('EV rejects hexadecimal masks longer than eight digits', () => {
     for (const value of ['123456789', 'FFFFFFFFF']) {
         const diagnostics = parse(`Long: EV(${value});`);
-        assert.ok(diagnostics.includes('event mask must consist of 1 to 8 hexadecimal digits.'),
+        assert.ok(diagnostics.includes('Event mask must consist of 1 to 8 hexadecimal digits.'),
             `${value}: ${diagnostics.join(', ')}`);
     }
 });
 
 test('EV does not accept an empty hexadecimal mask', () => {
     const diagnostics = parse('Empty: EV();');
-    assert.ok(diagnostics.includes('Expected hexadecimal number.'),
+    assert.ok(diagnostics.includes('Expected a hexadecimal number.'),
         diagnostics.join(', '));
 });
 

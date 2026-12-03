@@ -267,7 +267,7 @@ export class Lexer {
         while (!this.stream.eof() && this.stream.peek() !== 10 && this.stream.peek() !== 13) {
           this.stream.next();
         }
-        this.problems.error(this.location(start), 'Compiler directive in switched-comment payload is not allowed.');
+        this.problems.error(this.location(start), 'Compiler directives are not permitted in the active text of a switched comment.');
         return this.nextToken();
       }
       return this.lexPreprocessorDirective();
@@ -604,7 +604,7 @@ export class Lexer {
 
             this.problems.error(
                 this.location(exponentStart),
-                "Expected exponent."
+                "Expected exponent digits."
             );
 
         } else {
@@ -623,7 +623,7 @@ export class Lexer {
 
         this.problems.error(
             this.location(start),
-            "Invalid number literal."
+            "Invalid numeric literal."
         );
     }
 
@@ -680,7 +680,7 @@ export class Lexer {
 
         this.problems.error(
             this.location(start),
-            "Invalid number literal."
+            "Invalid numeric literal."
         );
 
         while (isIdentifierPart(this.stream.peek())) {
@@ -720,7 +720,7 @@ export class Lexer {
       if (!hasDigits) {
           this.problems.error(
               this.location(start),
-              "Expected hexadecimal literal."
+              "Expected a hexadecimal literal."
           );
       }
 

@@ -36,7 +36,7 @@ export class CompilerConditionParser extends ParserBase {
             }
             case '#IFDEF':
             case '#IFUDEF': {
-                const identifier = this.expectIdentifier(`Expected constant name after ${keyword.value}.`);
+                const identifier = this.expectIdentifier(`Expected a constant name after ${keyword.value}.`);
                 if (identifier) result = { kind: keyword.value === '#IFDEF' ? 'ifdef' : 'ifudef', keyword,
                     identifier: this.tokenValue(identifier) };
                 break;

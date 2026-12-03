@@ -45,7 +45,7 @@ export function validateInterruptOperand(
             code,
             severity: SemanticDiagnosticSeverity.Error,
             location: first.location,
-            message: `${operation} erwartet einen INTERRUPT-Namen.`
+            message: `${operation} requires an INTERRUPT name.`
         });
     }
 }

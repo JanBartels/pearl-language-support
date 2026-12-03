@@ -54,8 +54,8 @@ test('FLOAT expression passed to FIXED formal parameter reports at the actual ar
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code),
         [SemanticDiagnosticCode.InvalidCallArgumentType]);
-    assert.match(result.errors[0].message, /Aktualparameter 1 \('I'\) von 'F'/);
-    assert.match(result.errors[0].message, /erwartet FIXED, erhalten FLOAT\(23\)/);
+    assert.match(result.errors[0].message, /Argument 1 \('I'\) of 'F'/);
+    assert.match(result.errors[0].message, /expected FIXED, but got FLOAT\(23\)/);
     // The diagnostic highlights the argument, not F, A8, or RETURN.
     assert.equal(result.source.getText().slice(
         result.errors[0].location.span.start,
@@ -92,8 +92,8 @@ test('wrong types at several argument positions yield individual diagnostics', (
         SemanticDiagnosticCode.InvalidCallArgumentType,
         SemanticDiagnosticCode.InvalidCallArgumentType
     ]);
-    assert.match(result.errors[0].message, /Aktualparameter 1/);
-    assert.match(result.errors[1].message, /Aktualparameter 2/);
+    assert.match(result.errors[0].message, /Argument 1/);
+    assert.match(result.errors[1].message, /Argument 2/);
 });
 
 test('scalar widening uses assignment rules, not strict type identity', () => {
@@ -122,7 +122,7 @@ test('TYPE aliases are resolved only for comparing the actual parameter', () => 
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code),
         [SemanticDiagnosticCode.InvalidCallArgumentType]);
-    assert.match(result.errors[0].message, /erwartet FIXED, erhalten FLOAT\(23\)/);
+    assert.match(result.errors[0].message, /expected FIXED, but got FLOAT\(23\)/);
 });
 
 test('REF PROC call checks its scalar value parameter', () => {
@@ -153,9 +153,9 @@ test('formal names from grouped PROC parameters follow the argument positions', 
         SemanticDiagnosticCode.InvalidCallArgumentType,
         SemanticDiagnosticCode.InvalidCallArgumentType
     ]);
-    assert.match(result.errors[0].message, /Aktualparameter 1 \('A'\) von 'F'/);
-    assert.match(result.errors[1].message, /Aktualparameter 2 \('B'\) von 'F'/);
-    assert.match(result.errors[2].message, /Aktualparameter 3 \('C'\) von 'F'/);
+    assert.match(result.errors[0].message, /Argument 1 \('A'\) of 'F'/);
+    assert.match(result.errors[1].message, /Argument 2 \('B'\) of 'F'/);
+    assert.match(result.errors[2].message, /Argument 3 \('C'\) of 'F'/);
 });
 
 test('a named SPC ENTRY parameter is included when the procedure is external', () => {
@@ -163,7 +163,7 @@ test('a named SPC ENTRY parameter is included when the procedure is external', (
         R: PROC RETURNS(FIXED); RETURN(External(2.0)); END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code), [SemanticDiagnosticCode.InvalidCallArgumentType]);
-    assert.match(result.errors[0].message, /Aktualparameter 1 \('Arg'\) von 'External'/);
+    assert.match(result.errors[0].message, /Argument 1 \('Arg'\) of 'External'/);
 });
 
 test('a named REF PROC parameter survives a TYPE alias', () => {
@@ -173,7 +173,7 @@ test('a named REF PROC parameter survives a TYPE alias', () => {
         R: PROC RETURNS(FIXED); RETURN(F(2.0)); END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code), [SemanticDiagnosticCode.InvalidCallArgumentType]);
-    assert.match(result.errors[0].message, /Aktualparameter 1 \('Item'\) von 'F'/);
+    assert.match(result.errors[0].message, /Argument 1 \('Item'\) of 'F'/);
 });
 
 test('an unnamed REF PROC parameter keeps the numeric-only diagnostic', () => {
@@ -182,7 +182,7 @@ test('an unnamed REF PROC parameter keeps the numeric-only diagnostic', () => {
         R: PROC RETURNS(FIXED); RETURN(F(2.0)); END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code), [SemanticDiagnosticCode.InvalidCallArgumentType]);
-    assert.match(result.errors[0].message, /^Aktualparameter 1 von 'F'/);
+    assert.match(result.errors[0].message, /^Argument 1 of 'F'/);
 });
 
 test('an explicitly named REF PROC parameter in DCL is included', () => {
@@ -190,7 +190,7 @@ test('an explicitly named REF PROC parameter in DCL is included', () => {
         R: PROC RETURNS(FIXED); RETURN(G(2.0)); END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code), [SemanticDiagnosticCode.InvalidCallArgumentType]);
-    assert.match(result.errors[0].message, /Aktualparameter 1 \('J'\) von 'G'/);
+    assert.match(result.errors[0].message, /Argument 1 \('J'\) of 'G'/);
 });
 
 test('local SPC name is replaced by the corresponding PROC definition name', () => {
@@ -199,7 +199,7 @@ test('local SPC name is replaced by the corresponding PROC definition name', () 
         R: PROC RETURNS(FIXED); RETURN(F(2.0)); END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code), [SemanticDiagnosticCode.InvalidCallArgumentType]);
-    assert.match(result.errors[0].message, /Aktualparameter 1 \('DeclaredName'\) von 'F'/);
+    assert.match(result.errors[0].message, /Argument 1 \('DeclaredName'\) of 'F'/);
 });
 
 
@@ -208,5 +208,5 @@ test('documented SPC parameter names match Signature Help when source names are 
         R: PROC RETURNS(FIXED); RETURN(External(2.0)); END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code), [SemanticDiagnosticCode.InvalidCallArgumentType]);
-    assert.match(result.errors[0].message, /Aktualparameter 1 \('Count'\) von 'External'/);
+    assert.match(result.errors[0].message, /Argument 1 \('Count'\) of 'External'/);
 });

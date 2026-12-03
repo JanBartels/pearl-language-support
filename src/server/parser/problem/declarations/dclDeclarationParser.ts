@@ -32,7 +32,7 @@ export class DclDeclarationParser extends ParserBase {
             if (!this.hasProblemsSince(firstCheckpoint)) {
                 this.problems.error(
                     this.location(),
-                    "Expected declaration after DCL."
+                    "Expected a declaration after DCL."
                 );
             }
 
@@ -62,7 +62,7 @@ export class DclDeclarationParser extends ParserBase {
                     if (!this.hasProblemsSince(checkpoint)) {
                         this.problems.error(
                             this.location(),
-                            "Expected declaration after ','."
+                            "Expected a declaration after ','."
                         );
                     }
 

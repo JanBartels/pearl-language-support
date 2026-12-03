@@ -313,7 +313,7 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? "Expected identifier."
+            message ?? "Expected an identifier."
         );
 
         return undefined;
@@ -349,7 +349,7 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? "Expected integer literal."
+            message ?? "Expected an integer literal."
         );
 
         return undefined;
@@ -385,7 +385,7 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? "Expected floating point literal."
+            message ?? "Expected a floating-point literal."
         );
 
         return undefined;
@@ -422,7 +422,7 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? "Expected number literal."
+            message ?? "Expected a numeric literal."
         );
 
         return undefined;
@@ -452,7 +452,7 @@ export abstract class ParserBase {
         if (value < minimum || value > maximum) {
             this.problems.error(
                 literal.location!,
-                `${name} must be in the range ${minimum}..${maximum}.`
+                `${name} must be in the range ${minimum} to ${maximum}.`
             );
             return false;
         }
@@ -491,7 +491,7 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? 'Expected hexadecimal literal.'
+            message ?? 'Expected a hexadecimal literal.'
         );
 
         return undefined;
@@ -577,7 +577,7 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? 'Expected hexadecimal digit sequence.'
+            message ?? 'Expected a hexadecimal digit sequence.'
         );
 
         return undefined;
@@ -636,7 +636,7 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? "Expected string literal."
+            message ?? "Expected a string literal."
         );
 
         return undefined;
@@ -673,7 +673,7 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? "Expected bit literal."
+            message ?? "Expected a bit literal."
         );
 
         return undefined;
@@ -899,7 +899,7 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(),
-            message ?? 'Expected hexadecimal number.'
+            message ?? 'Expected a hexadecimal number.'
         );
 
         return undefined;

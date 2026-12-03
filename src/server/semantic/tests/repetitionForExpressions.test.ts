@@ -131,8 +131,8 @@ test('FROM/BY/TO are valid without an explicit FOR variable', () => {
 test('unambiguous assignment operators are diagnosed in FROM and BY', () => {
     const r = analyze('FOR J FROM I = 0 BY (I := 1) TO 10 REPEAT RETURN; END;');
     assert.equal(r.syntax.length, 2);
-    assert.match(r.syntax[0], /Operator '='.*nicht zulässig/);
-    assert.match(r.syntax[1], /Operator ':='.*nicht zulässig/);
+    assert.match(r.syntax[0], /Operator '='.*is not allowed/);
+    assert.match(r.syntax[1], /Operator ':='.*is not allowed/);
     assert.equal(r.repetitions[0].fromClause?.expression, undefined);
     assert.equal(r.repetitions[0].byClause?.expression, undefined);
     assert.ok(r.repetitions[0].toClause?.expression);
@@ -140,7 +140,7 @@ test('unambiguous assignment operators are diagnosed in FROM and BY', () => {
 
 test('incomplete BY expression is diagnosed, preserved as tokens and recovers to TO', () => {
     const r = analyze('FOR J FROM 1 BY I + TO 10 REPEAT RETURN; END;');
-    assert.deepEqual(r.syntax, ["Expected expression after '+'."]);
+    assert.deepEqual(r.syntax, ["Expected an expression after '+'."]);
     assert.deepEqual(r.codes, []);
     assert.deepEqual(r.repetitions[0].byClause?.expressionTokens.map(t => t.value), ['I', '+']);
     assert.equal(r.repetitions[0].byClause?.expression, undefined);

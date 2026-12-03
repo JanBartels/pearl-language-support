@@ -294,7 +294,7 @@ export function validateBuiltinIdentificationParameters(
             type => context.resolveUnderlyingType(type));
         if (objectClass !== 'value') continue;
         context.reportInvalidIdentificationArgument(expressionSource(actual) ?? target,
-            target, index + 1, formal.name);
+            target, index + 1, formal.displayName ?? formal.name);
         valid = false;
     }
     return valid;

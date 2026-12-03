@@ -273,7 +273,7 @@ export class InitElementParser extends ParserBase {
         // recovery, but report its syntax error at the sign itself.
         if (sign.value === '+' && sign.location) {
             this.problems.error(sign.location,
-                'Ein führendes + ist bei FLOAT- und DURATION-Initialwerten nicht zulässig.');
+                "A leading '+' is not allowed in FLOAT or DURATION initial values.");
         }
         return new InitElementNode({
             kind: 'signedConstantExpression',

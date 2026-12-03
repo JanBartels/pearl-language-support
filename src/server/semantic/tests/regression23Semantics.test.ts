@@ -108,7 +108,7 @@ test('REF PROC with parameters rejects mismatched procedure signatures', () => {
 test('incompatible total array assignments remain an error', () => {
     const result = analyze(`Bad: PROC; DCL A(128) CHAR, B(127) CHAR; A = B; END;`);
     assert.deepEqual(result.syntax, []);
-    assert.ok(result.errors.some(message => message.includes('Zuweisung')),
+    assert.ok(result.errors.some(message => message.includes('Assignment')),
         JSON.stringify(result.errors));
 });
 
@@ -134,7 +134,7 @@ test('REF PROC assignment rejects different return signature', () => {
         Wrong: PROC RETURNS(BIT(2)); RETURN('11'B); END;
         Main: PROC; Slot = Wrong; END;`);
     assert.deepEqual(result.syntax, []);
-    assert.ok(result.errors.some(message => message.includes('Slot') || message.includes('Zuweisung')),
+    assert.ok(result.errors.some(message => message.includes('Slot') || message.includes('Assignment')),
         JSON.stringify(result.errors));
 });
 
@@ -152,6 +152,6 @@ test('FIXED and FLOAT assignments widen safely and reject narrowing without FIT'
     END;`);
     assert.deepEqual(result.syntax, []);
     assert.equal(result.errors.length, 2, JSON.stringify(result.errors));
-    assert.ok(result.errors.every(message => message.startsWith('Zuweisung:')),
+    assert.ok(result.errors.every(message => message.startsWith('Assignment:')),
         JSON.stringify(result.errors));
 });

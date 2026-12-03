@@ -61,7 +61,7 @@ export class ProcedureSpecificationParameterParser extends ParserBase {
         type ??= new ProcedureParameterTypeParser(this.context).parse()
             ?? new ProblemDataTypeParser(this.context).parse();
         if (!type) {
-            this.problems.error(this.location(), 'Expected parameter type in procedure signature.');
+            this.problems.error(this.location(), 'Expected a parameter type in the procedure signature.');
             return undefined;
         }
         this.skipProductionTrivia();

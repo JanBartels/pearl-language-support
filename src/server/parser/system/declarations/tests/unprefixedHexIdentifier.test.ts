@@ -83,7 +83,7 @@ test('nonhex identifiers do not become valid BU or EV arguments', () => {
         'Event: EV(ABCDEX12);',
     ]) {
         const { diagnostics } = parse(declaration);
-        assert.ok(diagnostics.includes('Expected hexadecimal number.'),
+        assert.ok(diagnostics.includes('Expected a hexadecimal number.'),
             `Expected hexadecimal-number diagnostic for ${declaration}: ${diagnostics.join(', ')}`);
     }
 });

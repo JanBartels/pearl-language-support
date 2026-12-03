@@ -113,7 +113,7 @@ export function validateShellProcedures(
         const duplicate = declaredProcedures.get(name.value);
         if (duplicate) {
             emit(SemanticDiagnosticCode.DuplicateShellProcedure, name,
-                `Shellprozedur '${name.value}' ist im SHELLMODULE-Kopf mehrfach angegeben.`);
+                `Shell procedure '${name.value}' is specified more than once in the SHELLMODULE header.`);
             continue;
         }
         declaredProcedures.set(name.value, name);
@@ -123,7 +123,7 @@ export function validateShellProcedures(
         // The original spelling is retained; lowercase is a warning, not an error.
         if (/[a-z]/.test(cmdName)) {
             emit(SemanticDiagnosticCode.InvalidShellCommandName, command.commandName,
-                `Shellbefehl '${cmdName}' sollte in Grossbuchstaben angegeben werden (RTOS-UH-Empfehlung).`,
+                `Shell command '${cmdName}' should be specified in uppercase (recommended by RTOS-UH).`,
                 SemanticDiagnosticSeverity.Warning);
         }
         // RTOS-UH 3.1, p. 58: shell command lookup in ROM/RAM is
@@ -132,7 +132,7 @@ export function validateShellProcedures(
         const comparisonKey = cmdName.toUpperCase();
         if (commandNames.has(comparisonKey)) {
             emit(SemanticDiagnosticCode.DuplicateShellCommand, command.commandName,
-                `Shellbefehl '${cmdName}' ist im SHELLMODULE-Kopf mehrfach angegeben.`);
+                `Shell command '${cmdName}' is specified more than once in the SHELLMODULE header.`);
         } else {
             commandNames.set(comparisonKey, command.commandName);
         }
@@ -140,7 +140,7 @@ export function validateShellProcedures(
         const definition = definitions.get(name.value);
         if (!definition) {
             emit(SemanticDiagnosticCode.MissingShellProcedure, name,
-                `Shellprozedur '${name.value}' muss im PROBLEM-Teil desselben SHELLMODULE als PROC definiert werden.`);
+                `Shell procedure '${name.value}' must be defined as a PROC in the PROBLEM part of the same SHELLMODULE.`);
             continue;
         }
 
@@ -148,7 +148,7 @@ export function validateShellProcedures(
         commandsByProcedure.set(definition.node, command);
         if (!checkShellSignature(definition.symbol.signature)) {
             emit(SemanticDiagnosticCode.InvalidShellProcedureSignature, definition.node.name,
-                `Shellprozedur '${name.value}' benötigt die RTOS-UH-Shell-Signatur: `
+                `Shell procedure '${name.value}' requires the RTOS-UH shell signature: `
                 + `3 DATION ALPHIC IDENT, FIXED, CHAR(255), RETURNS(BIT(1)).`);
         }
     }
@@ -158,7 +158,7 @@ export function validateShellProcedures(
     for (const [name, definition] of definitions) {
         if (definition.node.xhelpText && !declaredProcedures.has(name)) {
             emit(SemanticDiagnosticCode.UnregisteredShellProcedure, definition.node.name,
-                `PROC '${name}' mit XHELP muss im SHELLMODULE-Kopf bekanntgegeben werden.`);
+                `PROC '${name}' with XHELP must be specified in the SHELLMODULE header.`);
         }
     }
 

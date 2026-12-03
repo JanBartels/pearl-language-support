@@ -30,7 +30,7 @@ export class DimensionAttributeParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                "Expected dimension boundaries."
+                "Expected dimension bounds."
             );
 
             this.synchronize([
@@ -57,7 +57,7 @@ export class DimensionAttributeParser extends ParserBase {
 
                 this.problems.error(
                     this.location(),
-                    "Expected dimension boundaries after ','."
+                    "Expected dimension bounds after ','."
                 );
 
                 this.synchronize([

@@ -30,7 +30,7 @@ export class CompilerConstantExpressionParser extends ParserBase {
         const checkpoint = this.problemCheckpoint();
         const expression = new ConstantFixedExpressionParser(this.context).parse();
         if (!expression) {
-            if (!this.hasProblemsSince(checkpoint)) this.problems.error(this.location(), 'Expected compiler constant expression.');
+            if (!this.hasProblemsSince(checkpoint)) this.problems.error(this.location(), 'Expected a compiler constant expression.');
             return undefined;
         }
         if (!this.hasProblemsSince(checkpoint)) this.validateArithmetic(expression);

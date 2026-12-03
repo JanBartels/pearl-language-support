@@ -48,7 +48,7 @@ export class FormattedIoStatementValidator {
             if (object instanceof IoSegmentNode && state.diagnostics.length === diagnosticsBeforeObject) {
                 this.report(state, SemanticDiagnosticCode.InvalidIoSegment,
                     expressionSource(object.array) ?? object.colon ?? node.keyword,
-                    `${name} unterstützt unter RTOS-UH keine Feld-Ausschnitte.`);
+                    `RTOS-UH ${name} does not support array segments.`);
             } else {
                 const underlying = objectType && state.resolveUnderlyingType(objectType);
                 const actual = underlying?.kind === SemanticTypeKind.Reference
@@ -57,8 +57,8 @@ export class FormattedIoStatementValidator {
                     || actual?.kind === SemanticTypeKind.VirtualArray) {
                     this.report(state, SemanticDiagnosticCode.InvalidFormattedIoData,
                         expressionSource(object) ?? node.keyword,
-                        `${name} unterstützt unter RTOS-UH keine vollständigen Felder; `
-                            + 'verwende einzelne Feldelemente.');
+                        `RTOS-UH ${name} does not support entire arrays. `
+                            + 'Use individual array elements.');
                 }
             }
             if (!input) continue;
@@ -68,7 +68,7 @@ export class FormattedIoStatementValidator {
             if (info.category === 'value' || info.assignmentProtected === true) {
                 this.report(state, SemanticDiagnosticCode.InvalidFormattedIoData,
                     expressionSource(target) ?? node.keyword,
-                    `${name} benötigt beschreibbare Datenobjekte.`);
+                    `${name} requires writable data objects.`);
             }
         }
         if (node.target) {
@@ -80,23 +80,23 @@ export class FormattedIoStatementValidator {
             if (name === 'CONVERT') {
                 if (actual && actual.kind !== SemanticTypeKind.Character) {
                     this.report(state, SemanticDiagnosticCode.InvalidFormattedIoTarget, anchor,
-                        'CONVERT benötigt einen CHARACTER-Ausdruck beziehungsweise eine CHARACTER-Variable.');
+                        'CONVERT requires a CHAR expression or variable.');
                 }
                 if (!input) {
                     const info = classifyObjectExpressionInfo(node.target, env,
                         t => state.resolveUnderlyingType(t));
                     if (info.category === 'value' || info.assignmentProtected === true) {
                         this.report(state, SemanticDiagnosticCode.InvalidFormattedIoTarget, anchor,
-                            'CONVERT TO benötigt eine beschreibbare CHARACTER-Variable.');
+                            'CONVERT TO requires a writable CHAR variable.');
                     }
                 }
             } else if (actual) {
                 if (actual.kind !== SemanticTypeKind.Dation || actual.dationClass !== 'ALPHIC') {
                     this.report(state, SemanticDiagnosticCode.InvalidFormattedIoDation, anchor,
-                        `${name} benötigt eine DATION ALPHIC.`);
+                        `${name} requires an ALPHIC DATION.`);
                 } else if (!dationSupportsDirection(actual, name === 'GET' ? 'IN' : 'OUT')) {
                     this.report(state, SemanticDiagnosticCode.InvalidFormattedIoDirection, anchor,
-                        `${name} benötigt eine DATION mit passender Übertragungsrichtung.`);
+                        `${name} requires a DATION with a compatible transfer direction.`);
                 }
             }
         }
@@ -132,7 +132,7 @@ export class FormattedIoStatementValidator {
                 || info.category !== 'object' || info.assignmentProtected !== false)) {
             this.report(state, SemanticDiagnosticCode.InvalidFormatReportVariable,
                 expressionSource(variable) ?? item.keyword,
-                'RST(...) erwartet eine beschreibbare FIXED-Variable.');
+                'RST(...) requires a writable FIXED variable.');
         }
     }
 

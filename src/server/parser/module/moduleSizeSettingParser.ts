@@ -13,7 +13,7 @@ export class ModuleSizeSettingParser extends ParserBase {
         if (!keyword) return undefined;
         const word = this.tokenValue(keyword);
         const error = SourceValue.synthetic('<error>');
-        if (!this.expectEquals(`Expected '=' after '${word.value}'.`)) {
+        if (!this.expectEquals(`Expected '=' after ${word.value}.`)) {
             this.synchronizeSetting();
             return new ModuleSizeSettingNode(word, error);
         }
@@ -31,7 +31,7 @@ export class ModuleSizeSettingParser extends ParserBase {
 
         if (this.acceptComma()) {
             this.skipTrivia();
-            const code = this.expectKeyword('CODE', "Expected 'CODE' after ','.");
+            const code = this.expectKeyword('CODE', "Expected CODE after ','.");
             codeKeyword = code ? this.tokenValue(code) : error;
             if (!this.expectEquals("Expected '=' after CODE.")) {
                 this.synchronizeSetting();
@@ -42,7 +42,7 @@ export class ModuleSizeSettingParser extends ParserBase {
                 this.synchronizeSetting();
                 return new ModuleSizeSettingNode(word, size, codeKeyword, codeAddress);
             }
-            const variable = this.expectKeyword('VAR', "Expected 'VAR' after ','.");
+            const variable = this.expectKeyword('VAR', "Expected VAR after ','.");
             varKeyword = variable ? this.tokenValue(variable) : error;
             if (!this.expectEquals("Expected '=' after VAR.")) {
                 this.synchronizeSetting();
@@ -71,7 +71,7 @@ export class ModuleSizeSettingParser extends ParserBase {
             this.next();
             return this.tokenValue(hexToken);
         }
-        this.problems.error(this.location(), 'Expected hexadecimal number (e.g. $6500 or 6500).');
+        this.problems.error(this.location(), 'Expected a hexadecimal number (e.g., $6500 or 6500).');
         return undefined;
     }
 

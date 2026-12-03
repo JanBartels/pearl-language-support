@@ -80,7 +80,7 @@ export class RepetitionParser extends ParserBase {
                 this.skipTrivia();
                 const variable = this.acceptIdentifier();
                 if (!variable) {
-                    this.problems.error(this.location(), "Expected control variable after 'FOR'.");
+                    this.problems.error(this.location(), "Expected a control variable after 'FOR'.");
                 } else {
                     header.push(this.tokenValue(variable));
                 }

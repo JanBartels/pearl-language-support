@@ -28,7 +28,7 @@ export class ConstantFixedTermTailParser extends TailParser {
             if (!factor) {
                 this.problems.error(
                     this.location(),
-                    `Expected constant FIXED factor after '${this.tokenText(operator)}'.`
+                    `Expected a constant FIXED factor after '${this.tokenText(operator)}'.`
                 );
                 break;
             }

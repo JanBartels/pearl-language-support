@@ -58,7 +58,7 @@ test('CALL and expression function enforce IDENT object requirement equally', ()
         SemanticDiagnosticCode.InvalidIdentificationArgument
     ]);
     assert.ok(result.errors.every(d => /IDENT/.test(d.message)));
-    assert.match(result.errors[0].message, /Aktualparameter 1 \('A'\)/);
+    assert.match(result.errors[0].message, /Argument 1 \('A'\)/);
 });
 
 test('simple names, structure members and array elements are IDENT objects', () => {
@@ -121,7 +121,7 @@ test('built-in CALL with IDENT uses the same object classification', () => {
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code),
         [SemanticDiagnosticCode.InvalidIdentificationArgument]);
-    assert.match(result.errors[0].message, /Aktualparameter 3 \('Farbe'\)/);
+    assert.match(result.errors[0].message, /Argument 3 \('Color'\)/);
 });
 
 test('a REF PROC signature uses IDENT even through a TYPE alias', () => {
@@ -151,7 +151,7 @@ test('M16: NIL is accepted with a safety warning in ordinary IDENT calls', () =>
         SemanticDiagnosticCode.NilIdentificationArgument,
         SemanticDiagnosticCode.NilIdentificationArgument
     ]);
-    assert.ok(result.warnings.every(d => /Adresse 0/.test(d.message)));
+    assert.ok(result.warnings.every(d => /dereference address 0/.test(d.message)));
 });
 
 test('NIL IDENT exception applies through TYPE aliases and REF PROC calls', () => {

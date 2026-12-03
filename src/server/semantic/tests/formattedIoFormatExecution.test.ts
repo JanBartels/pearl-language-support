@@ -38,7 +38,7 @@ test('format mismatch names the selected structure component, not its owner', ()
     const errors = result.filter(d => d.code === mismatch);
     assert.equal(errors.length, 1);
     assert.equal(errors[0]!.message,
-        'Format A ist mit dem Datenobjekt S.E (Fixed) nicht verträglich.');
+        "Format A is incompatible with data object 'S.E' (FIXED).");
     assert.equal(errors[0]!.relatedLocations?.length, 1);
 });
 
@@ -47,7 +47,7 @@ test('format mismatch names every segment of a nested structure selection', () =
         'TYPE InnerType STRUCT [E FIXED]; TYPE OuterType STRUCT [Inner InnerType]; DCL S OuterType;');
     assert.deepEqual(result.map(d => d.code), [mismatch]);
     assert.equal(result[0]!.message,
-        'Format A ist mit dem Datenobjekt S.Inner.E (Fixed) nicht verträglich.');
+        "Format A is incompatible with data object 'S.Inner.E' (FIXED).");
 });
 
 test('B, B1, B3 and B4 accept BIT but reject CHAR', () => {
@@ -312,7 +312,7 @@ test('superfluous conversion formats produce exactly one warning at the unused f
     const result = diagnostics('PUT A TO Disk BY F(5),E(10,3),B,LIST;');
     assert.deepEqual(result.map(d => d.code), [excess]);
     assert.equal(result[0].severity, SemanticDiagnosticSeverity.Warning);
-    assert.match(result[0].message, /keine Datenobjekte/);
+    assert.match(result[0].message, /no remaining data objects/);
 });
 
 test('trailing position formats do not trigger surplus warnings', () => {

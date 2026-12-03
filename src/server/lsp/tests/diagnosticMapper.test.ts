@@ -125,7 +125,7 @@ test('unnecessary tag is mapped to LSP without changing existing severity', () =
     const source = new FileSource(mainUri, text);
     const problems = new ProblemCollection();
     problems.warning({ source, span: { start: 4, end: 10 } },
-        "Symbol 'Unused' wird nicht verwendet.", { tags: [ProblemTag.Unnecessary] });
+        "Symbol 'Unused' is unused.", { tags: [ProblemTag.Unnecessary] });
     const diagnostic = mapDiagnostics(problems, documents(new Map([[mainUri, text]])))
         .get(mainUri)?.[0];
     assert.equal(diagnostic?.severity, DiagnosticSeverity.Warning);
@@ -142,7 +142,7 @@ test('preprocessor inactive hint retains include execution provenance for publis
     const problems = new ProblemCollection();
     const start = text.indexOf('DCL First');
     problems.hint({ source, span: { start, end: start + 'DCL First FIXED;'.length } },
-        'Inaktiver Code (Präprozessor).', {
+        'Inactive code (preprocessor).', {
             tags: [ProblemTag.Unnecessary],
             includeOccurrenceId: 'execution-of-second-include'
         });

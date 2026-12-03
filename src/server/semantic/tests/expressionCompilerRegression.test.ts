@@ -151,13 +151,13 @@ test('user-defined function shadows intrinsic name', () => {
 
 test('IF expressions are explicitly unsupported in RETURN', () => {
     const r = analyze(`R: PROC RETURNS(FIXED); RETURN(IF 1 == 1 THEN 1 ELSE 2 FIN); END;`);
-    assert.ok(r.syntax.some(message => /IF-Ausdrücke.*nicht unterstützt/.test(message)));
+    assert.ok(r.syntax.some(message => /does not support conditional IF expressions/.test(message)));
 });
 
 test('IF expressions are explicitly unsupported in buffered WHILE expressions', () => {
     const r = analyze(`R: PROC; WHILE (IF 1 == 1 THEN '1'B ELSE '0'B FIN)
         REPEAT RETURN; END; END;`);
-    assert.ok(r.syntax.some(message => /IF-Ausdrücke.*nicht unterstützt/.test(message)));
+    assert.ok(r.syntax.some(message => /does not support conditional IF expressions/.test(message)));
 });
 
 

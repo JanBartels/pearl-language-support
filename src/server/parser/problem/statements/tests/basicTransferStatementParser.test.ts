@@ -67,7 +67,7 @@ test('TAKE/SEND grammar includes simple expressions and selected names', () => {
 test('BY RST, S and CONTROL are syntax errors, retaining later statements', () => {
     for (const option of ['RST(Kurz)', 'S(Lang)', 'CONTROL(1)']) {
         const r = parse(`TAKE Wort FROM Eingang BY ${option}; SEND Wort TO Ausgang BY ${option}; TAKE Wort FROM Eingang;`);
-        assert.equal(r.syntax.filter(m => m.includes('does not support BY')).length, 2);
+        assert.equal(r.syntax.filter(m => m.includes('do not support BY')).length, 2);
         assert.equal(r.statements.length, 3);
         assert.equal(r.statements[0].unsupportedBy?.value, 'BY');
         assert.ok(r.statements[0].semicolon);

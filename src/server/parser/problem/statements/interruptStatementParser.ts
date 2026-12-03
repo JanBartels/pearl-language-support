@@ -24,7 +24,7 @@ export class InterruptStatementParser extends ParserBase {
         const interrupt = new NameExpressionParser(this.context).parse();
         if (!interrupt) {
             this.problems.error(this.location(),
-                `Expected interrupt name after '${this.tokenText(keyword)}'.`);
+                `Expected an interrupt name after '${this.tokenText(keyword)}'.`);
         }
 
         this.skipTrivia();

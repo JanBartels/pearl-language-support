@@ -118,5 +118,5 @@ test('Grouped named parameters still each count as one signature parameter', () 
 test('Missing parameter type after a name still produces an error', () => {
     const result = parseProcedure(`BadProc: PROC( A ); END;`);
     assert.ok(result.problems.some(issue => issue.message ===
-        'Expected formal parameter type.'));
+        'Expected a parameter type.'));
 });

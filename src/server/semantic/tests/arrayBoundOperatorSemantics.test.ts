@@ -121,7 +121,7 @@ test('nonarray operands and non-FIXED dimensions are diagnosed on operator', () 
         END;`);
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.errors.map(d => d.code), Array(5).fill(SemanticDiagnosticCode.InvalidExpressionOperands));
-    assert.ok(r.errors.every(d => /Operandentypen/.test(d.message)));
+    assert.ok(r.errors.every(d => /Invalid operand types/.test(d.message)));
 });
 
 test('monadic UPB of CHAR has the distinct FIXED(15) result required by report', () => {

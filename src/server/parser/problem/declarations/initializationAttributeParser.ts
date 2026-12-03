@@ -45,7 +45,7 @@ export class InitializationAttributeParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                "Expected initialization element."
+                "Expected an initialization value."
             );
 
             this.synchronize([
@@ -82,7 +82,7 @@ export class InitializationAttributeParser extends ParserBase {
 
                 this.problems.error(
                     this.location(),
-                    "Expected initialization element after ','."
+                    "Expected an initialization value after ','."
                 );
 
                 this.synchronize([

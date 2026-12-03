@@ -125,11 +125,11 @@ test('Validator forwards unused macro warnings with the existing Unnecessary tag
         { uri: rootUri, version: 1, getText: () => text } as Parameters<InstanceType<typeof Validator>['analyze']>[0],
         { macros: {}, warnOnCharTruncation: true } as Parameters<InstanceType<typeof Validator>['analyze']>[1]
     );
-    const unused = result.problems.toArray().filter(p => p.message === "Makro 'UNUSED' wird nicht verwendet.");
+    const unused = result.problems.toArray().filter(p => p.message === "Macro 'UNUSED' is unused.");
     assert.equal(unused.length, 1);
     assert.deepEqual(unused[0]?.tags, [ProblemTag.Unnecessary]);
     assert.equal(unused[0]?.location.span.start, text.indexOf('UNUSED'));
-    assert.equal(result.problems.toArray().some(p => p.message.includes("Makro 'USED'")), false);
+    assert.equal(result.problems.toArray().some(p => p.message.includes("Macro 'USED'")), false);
 });
 
 test('whole-file guard is exempt without fabricating a macro use; nested default is not', () => {
@@ -189,8 +189,8 @@ test('Validator and worker transport preserve guard classification and unused di
     for (const analysis of [original, result]) {
         assert.equal(analysis.rootAnalysis.macroDefinitions.find(d => d.name === 'Guard')?.isIncludeGuard, true);
         assert.equal(analysis.rootAnalysis.macroDefinitions.find(d => d.name === 'Other')?.isIncludeGuard, undefined);
-        assert.equal([...analysis.problems].some(p => p.message === "Makro 'Guard' wird nicht verwendet."), false);
-        assert.equal([...analysis.problems].some(p => p.message === "Makro 'Other' wird nicht verwendet."), true);
+        assert.equal([...analysis.problems].some(p => p.message === "Macro 'Guard' is unused."), false);
+        assert.equal([...analysis.problems].some(p => p.message === "Macro 'Other' is unused."), true);
         assert.deepEqual(new UnusedMacroAnalyzer().analyze(analysis.rootAnalysis.macroOccurrences).map(d => d.name), ['Other']);
     }
 });

@@ -30,7 +30,7 @@ export class SpcDeclarationParser extends ParserBase {
             if (!this.hasProblemsSince(firstCheckpoint)) {
                 this.problems.error(
                     this.location(),
-                    "Expected specification after SPC."
+                    "Expected a specification after SPC."
                 );
             }
 
@@ -59,7 +59,7 @@ export class SpcDeclarationParser extends ParserBase {
                     if (!this.hasProblemsSince(checkpoint)) {
                         this.problems.error(
                             this.location(),
-                            "Expected specification after ','."
+                            "Expected a specification after ','."
                         );
                     }
 

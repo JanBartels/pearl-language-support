@@ -101,5 +101,5 @@ test('argument parsing is not committed when identifier-led statement is not a C
         HP: PROC; A(1) := 2; END;`);
     // Assignment is not supported here yet, but speculative CALL parsing
     // must not produce new diagnostics for its index tokens.
-    assert.ok(f.errors.every(problem => !problem.message.includes('Aktualparameter')));
+    assert.ok(f.errors.every(problem => !problem.message.includes('Argument')));
 });

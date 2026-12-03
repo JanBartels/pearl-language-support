@@ -315,7 +315,7 @@ MODEND;`;
             defaultSettings,{resolveInclude(){calls++;return null;}});
         assert.equal(calls, 0);
         assert.deepEqual([...r.problems].filter(p => p.severity === 'error').map(p => p.message),
-            ['Compiler directive in switched-comment payload is not allowed.']);
+            ['Compiler directives are not permitted in the active text of a switched comment.']);
         const names = r.rootAnalysis.semanticContext!.symbolUsages.all.map(u => u.declaration.value);
         assert.ok(names.includes('Last'));
         assert.ok(!names.includes('Choice') && !names.includes('Wrong') && !names.includes('Wrong2'));

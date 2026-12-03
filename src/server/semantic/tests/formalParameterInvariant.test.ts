@@ -56,7 +56,7 @@ test('INV formal IDENT permits INV and writable actuals, unlike writable IDENT f
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code),
         [SemanticDiagnosticCode.InvalidIdentificationArgument]);
-    assert.match(result.errors[0].message, /INV-geschützt/);
+    assert.match(result.errors[0].message, /INV-protected/);
     assert.match(result.errors[0].message, /'X'/);
 });
 
@@ -111,7 +111,7 @@ test('INV REF protects pointer itself, REF INV protects its target, including ID
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code),
         [SemanticDiagnosticCode.InvalidIdentificationArgument]);
-    assert.match(result.errors[0].message, /INV-geschützt/);
+    assert.match(result.errors[0].message, /INV-protected/);
 });
 
 test('SPC ENTRY and REF PROC retain formal INV in their semantic signatures', () => {

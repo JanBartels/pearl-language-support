@@ -505,8 +505,8 @@ export class SemanticAnalyzer {
         if (effective && !valid) {
             state.reportCaseProblem(SemanticDiagnosticCode.InvalidCaseSelector,
                 statement.selectorTokens[0] ?? statement.caseKeyword,
-                indexed ? 'CASE-Selektor muss FIXED(15) oder CHAR(1) sein.'
-                    : 'Positionaler CASE-Selektor muss vom Typ FIXED(15) sein.');
+                indexed ? 'CASE selector must have type FIXED(15) or CHAR(1).'
+                    : 'Positional CASE selector must have type FIXED(15).');
         }
 
         // One index interval per valid ALT range. Do not enumerate FIXED values:
@@ -532,7 +532,7 @@ export class SemanticAnalyzer {
                 if (lower > upper) {
                     if (range.colon) {
                         state.reportCaseProblem(SemanticDiagnosticCode.InvalidCaseRange, range.colon,
-                            'Die untere Grenze des ALT-Bereichs ist größer als die obere.');
+                            'The lower bound of the ALT range exceeds its upper bound.');
                     }
                     continue;
                 }
@@ -550,13 +550,13 @@ export class SemanticAnalyzer {
                     const display = (value: bigint | string): string =>
                         typeof value === 'string' ? `'${value.replace(/'/g, "''")}'` : value.toString();
                     const label = range.colon
-                        ? `ALT-Bereich ${display(lower)}:${display(upper)}`
-                        : `ALT-Auswahlwert ${display(lower)}`;
+                        ? `ALT range ${display(lower)}:${display(upper)}`
+                        : `ALT selection value ${display(lower)}`;
                     const sameAlternative = previous.alternative === alternative;
                     state.reportOverlappingCaseAlternative(source, previous.source,
                         sameAlternative
-                            ? `${label} überschneidet sich mit einer bereits abgedeckten Angabe innerhalb dieser ALT-Alternative.`
-                            : `${label} überschneidet sich mit einer anderen ALT-Alternative.`,
+                            ? `${label} overlaps a selection already covered by this ALT alternative.`
+                            : `${label} overlaps another ALT alternative.`,
                         sameAlternative);
                 }
                 // Keep overlapping intervals too, for future diagnostics: the next
@@ -583,14 +583,14 @@ export class SemanticAnalyzer {
         const source = this.caseBoundSource(expression);
         if (!matchesSelector || (!isFixed && !isChar)) {
             state.reportCaseProblem(SemanticDiagnosticCode.InvalidCaseAlternativeType, source,
-                'ALT-Konstante muss zum Typ des CASE-Selektors passen (FIXED oder CHAR(1)).');
+                'ALT constant must match the CASE selector type (FIXED or CHAR(1)).');
             return undefined;
         }
         const value = isFixed ? state.tryEvaluateFixedExpression(expression, environment)
             : state.tryEvaluateCaseCharacter(expression, environment);
         if (value === undefined) {
             state.reportCaseProblem(SemanticDiagnosticCode.NonConstantCaseAlternative, source,
-                'ALT-Auswahlwert muss eine Konstante sein.');
+                'ALT selection value must be a constant.');
         }
         return value;
     }
@@ -847,7 +847,7 @@ export class SemanticAnalyzer {
                     code: SemanticDiagnosticCode.InvalidSemaSetValue,
                     severity: SemanticDiagnosticSeverity.Error,
                     location: node.keyword.location,
-                    message: 'SEMASET erwartet einen FIXED(15)-Ausdruck.'
+                    message: 'SEMASET requires a FIXED(15) expression.'
                 });
             }
         }
@@ -862,7 +862,7 @@ export class SemanticAnalyzer {
                     code: SemanticDiagnosticCode.InvalidSynchronizationOperand,
                     severity: SemanticDiagnosticSeverity.Error,
                     location: source.location,
-                    message: 'SEMASET erwartet einen SEMA-Operanden.'
+                    message: 'SEMASET requires a SEMA operand.'
                 });
             }
         }
@@ -891,7 +891,7 @@ export class SemanticAnalyzer {
                         code: SemanticDiagnosticCode.InvalidSynchronizationOperand,
                         severity: SemanticDiagnosticSeverity.Error,
                         location: source.location,
-                        message: `${node.keyword.value} erwartet einen ${expected === SemanticTypeKind.Sema ? 'SEMA' : 'BOLT'}-Operanden.`
+                        message: `${node.keyword.value} requires a ${expected === SemanticTypeKind.Sema ? 'SEMA' : 'BOLT'} operand.`
                     });
                 }
             }
@@ -1025,7 +1025,7 @@ export class SemanticAnalyzer {
             && (returnValue as LiteralExpressionNode).literal.value === 'NIL') {
             const target = resultType && state.resolveUnderlyingType(resultType);
             if (target && !isNilAssignableTo(target)) {
-                state.reportInvalidReturnType((returnValue as LiteralExpressionNode).literal);
+                state.reportInvalidReturnType((returnValue as LiteralExpressionNode).literal, target, 'NIL');
             }
             return;
         }
@@ -1054,13 +1054,13 @@ export class SemanticAnalyzer {
             } else if (transfer === 'protected-reference-variable') {
                 state.reportProtectedReferenceVariableTransfer(anchor);
             } else if (transfer === 'incompatible') {
-                state.reportInvalidReturnType(anchor);
+                state.reportInvalidReturnType(anchor, resultType, expressionType);
             }
             return;
         }
         const compatibility = isValueTransferCompatible(target, source);
         if (compatibility === false) {
-            state.reportInvalidReturnType(node.keyword);
+            state.reportInvalidReturnType(node.keyword, resultType, expressionType);
         } else if (compatibility === true) {
             const truncation = characterTruncationForValueTransfer(target, source);
             if (truncation) state.reportCharacterTruncation(

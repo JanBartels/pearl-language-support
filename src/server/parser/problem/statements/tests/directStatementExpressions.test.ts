@@ -70,7 +70,7 @@ test('malformed IF and REPEAT expressions report errors but preserve delimiters'
         FOR J FROM 1 BY I + TO 5 REPEAT RETURN; END;
         IF I > 1 THEN RETURN; FIN;
     `);
-    assert.deepEqual(result.syntax, ["Expected expression after '+'.", "Expected expression after '+'."]);
+    assert.deepEqual(result.syntax, ["Expected an expression after '+'.", "Expected an expression after '+'."]);
     const ifs = result.nodes.filter(n => n instanceof IfStatementNode) as IfStatementNode[];
     const repetition = result.nodes.find(n => n instanceof RepetitionNode) as RepetitionNode;
     assert.equal(ifs[0].condition, undefined);
@@ -92,7 +92,7 @@ test('implicit calls are decided before parsing arguments, never from symbol typ
         P(I + 1);
         CALL P(I + 2);
     `);
-    assert.deepEqual(result.syntax, ["Expected expression after ','."]);
+    assert.deepEqual(result.syntax, ["Expected an expression after ','."]);
     const calls = result.nodes.filter(n => n instanceof CallStatementNode) as CallStatementNode[];
     assert.equal(calls.length, 2);
     assert.ok(calls.every(c => c.actualParameters?.parameters[0].expression));

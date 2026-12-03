@@ -24,7 +24,7 @@ export class FormalParameterParser extends ParserBase {
             ?? new ProblemDataTypeParser(this.context).parse();
         if (!type) {
             if (identifiers) {
-                this.problems.error(this.location(), 'Expected formal parameter type.');
+                this.problems.error(this.location(), 'Expected a parameter type.');
             }
             return undefined;
         }

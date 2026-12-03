@@ -71,6 +71,6 @@ test('RETURN without an expression remains valid', () => {
 test('a broken RETURN recovers before the next statement', () => {
     const result = parse('RETURN(A +); RETURN(2);');
     assert.equal(result.returns.length, 2);
-    assert.ok(result.problems.some(m => m.includes("Expected expression after '+'")));
+    assert.ok(result.problems.some(m => m.includes("Expected an expression after '+'")));
     assert.ok(result.returns[1].expression);
 });

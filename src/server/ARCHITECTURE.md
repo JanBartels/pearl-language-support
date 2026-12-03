@@ -7567,3 +7567,399 @@ VS-Code-/Worker-Abhängigkeiten blockierte Testfälle bzw. Testsuiten.
 Die betroffenen Documentation-Tests wurden auf dem Schlussstand erneut
 vollständig geprüft. Der Transpile-Hook ersetzt nicht den regulären
 Build oder `run-tests.sh` in der vollständigen Entwicklungsumgebung.
+
+## V0.5.6: Englische, einheitliche Diagnosemeldungen
+
+### Paket 01: Bestandsaufnahme und Darstellungskontrakt
+
+V0.5.6 vereinheitlicht die vom Compiler und Language Server erzeugten
+Diagnosetexte. Die Diagnoseentscheidung bleibt an der bisherigen Stelle.
+Das gilt auch fuer Fehlermeldungen bei unvollstaendigem Quelltext,
+Warnungen, Inaktivitaetshinweise und sichtbare Zusatzinformationen.
+Nicht Gegenstand sind interne Logs, Exceptions der Infrastruktur,
+Hover-Dokumentation, Sprachregeln oder Diagnoseunterdrueckung.
+
+Bestandsaufnahme auf dem rekonstruierten V0.5.5-Schlussstand:
+
+- Lexer, externer Praeprozessor, interner Praeprozessor und Parser erzeugen
+  `Problem`-Objekte ueber `ProblemCollection`. ParserBase stellt gemeinsame
+  Erwartungs- und Recovery-Helfer bereit. Viele Meldungen sind bereits
+  englisch, muessen aber ebenfalls auf konsistente Formulierung geprueft
+  werden. Eine statische Suche nach direkten Problem-/Collection-Aufrufen
+  findet 70 produktive Parserdateien; das ist keine Zahl von Meldungen.
+- Semantische Meldungen entstehen vor allem in SemanticAnalysisState,
+  SemanticAnalyzer und den spezialisierten Validatoren/Resolvern. Der
+  UnusedSymbolAnalyzer und CompilerControlAnalyzer sind eigenstaendige
+  Quellen. SemanticDiagnosticCode enthaelt aktuell 141 Eintraege. Der
+  Validator ueberfuehrt semantische Diagnosen in Problem-Objekte.
+- Der Validator erzeugt zudem Makro-Unused-Warnungen und Inaktivitaetshinweise.
+  DiagnosticMapper bildet Problem samt Position, Tags und vorhandenen
+  Zusatzinformationen auf LSP ab. DiagnosticPublicationManager ergaenzt
+  im projektweiten Include-Ueberblick derzeit deutsche Kontextangaben.
+- Der semantische Graph und AnalysisResult transportieren die fertigen
+  Texte, Codes und vorhandenen Related Locations. Es gibt keinen Anlass,
+  fuer eine Textueberarbeitung das Transportformat zu aendern.
+- Diagnose-relevante synthetische Builtin-Parameternamen sind in V0.5.5
+  absichtlich nicht umbenannt worden. Die vorhandenen englischen
+  displayName-Angaben koennen fuer die Diagnosepraesentation genutzt
+  werden. Dokumentierte Schnittstellennamen und Benutzerbezeichner
+  bleiben unveraendert. Keine Aenderung der Builtin-Typpruefung.
+
+Darstellungsvertrag (Entwurfsentscheidung fuer V0.5.6):
+
+1. Englische Benutzertexte, konsistent in amerikanischem Englisch.
+   Kurze, sachliche Saetze, Satzanfang gross, abschliessender Punkt.
+   Keine vorangestellten Schweregrade (`Error:`, `Warning:`): Sie sind
+   eigenstaendige Diagnoseattribute. Kontextbezeichnungen in der
+   Projektuebersicht bleiben als kompakte Zusaetze erkennbar.
+2. Erwartungsfehler bevorzugt `Expected X.` bzw.
+   `Expected X, but got Y.` wenn der tatsaechliche Wert bekannt und
+   hilfreich ist. Fehlende Informationen nicht erfinden. Parsertexte
+   koennen den benoetigten syntaktischen Kontext benennen.
+3. Unbekannte Namen `Unknown identifier 'X'.`, `Unknown type 'T'.`.
+   Bezeichner, Dateinamen und einzelne zitierte Token mit einfachen
+   ASCII-Anfuehrungszeichen; Typangaben wie FIXED(31), REF INV STRUCT[]
+   und PEARL-Schluesselwoerter in ihrer gewohnten Schreibweise.
+   Kein Markdown in Diagnosen. Originalquelltext, Namen und Pfade
+   nicht uebersetzen oder kanonisieren.
+4. Einheitliche Terminologie entsprechend V0.5.5: identifier, variable,
+   constant, structure component, array, parameter (formal), argument
+   (actual), result type, assignment protection, passed by identification.
+   Parameter-/Argumentnummern fuer Benutzer ab 1. Bei CALL und
+   Funktionsausdruecken dieselbe Form, z.B. `Argument 2 ('Count') of
+   'Work': expected FIXED(31), but got FLOAT(55).` Typnamen, vorhandene
+   Parameternamen und Praezisionsangaben erhalten.
+5. Fehler benennen die verletzte Regel. Warnungen benennen das Risiko,
+   ohne Gewissheit vorzutäuschen. Beispiele: `Symbol 'X' is unused.`;
+   `Variable 'X' is written but never read.`; `Variable 'X' is read but
+   never written.`; `Assignment: expected FIXED(15), but got CHAR(10).`
+   `Expected ';'.` Die Textbeispiele sind Sollformulierungen, keine
+   bereits geaenderten Meldungen.
+6. RTOS-UH-spezifische Einschraenkungen weiterhin ausdruecklich benennen,
+   wenn sie die Diagnose begruenden. Nicht unterstuetzte Sprachmerkmale
+   von Grenzen der eigenen Analyse unterscheiden; keine fachlichen
+   Aussagen stillschweigend verschaerfen oder abschwaechen. Diagnostische
+   Erklaerungen fuer Schutzverlust, NIL-Dereferenzierung, Zeichenverlust
+   und aehnliche Risiken nicht zugunsten der Kuerze entfernen.
+7. Related-Information-Texte und projektweite Herkunftszusaetze ebenfalls
+   uebersetzen. Keine neuen Zusatzorte in dieser Version. Die bereits
+   vorhandene Unterscheidung zwischen benannten und anonymen STRUCT-Typen
+   in diagnosticTypeName erhalten. Gemeinsame, rein darstellende Helfer
+   nur bei echtem Bedarf einfuehren; die Diagnoseformatierung darf keine
+   Abhaengigkeit von LSP oder Markdown-DocumentationProvidern bekommen.
+
+Diagnoseidentitaet und V0.5.7:
+
+Die 141 semantischen Codes existieren intern, werden aber nicht vollstaendig
+an den Editor weitergegeben. `Validator.addSemanticDiagnostics()` uebernimmt
+heute nur `semantic.unused-symbol`, `semantic.overlapping-case-alternative`
+und `semantic.redundant-case-selection`. Related Locations werden dort nur
+fuer die beiden CASE-Kategorien uebernommen. `preproc.unused-macro` wird
+separat gesetzt. Zahlreiche lexikalische, syntaktische und Praeprozessor-
+Diagnosen haben noch keinen Code. Die projektweite Unused-Konsolidierung
+nutzt bereits Code, Deklarationsort und Symbolidentitaet, nicht den Meldungstext.
+In der allgemeinen projektweiten Gruppierung ist allerdings das vollstaendige
+LSP-Diagnostic-Objekt einschliesslich message der Gruppierungsschluessel.
+Unterschiedliche fachliche Meldungen daher nicht versehentlich gleichlautend
+machen; Konsolidierungs- und Include-Tests entsprechend pruefen.
+
+V0.5.6 behaelt bestehende Codes und deren Weitergabe unveraendert. Die
+vollstaendige Codeweitergabe und die Vergabe stabiler Codes fuer bisher
+unbenannte Kategorien werden als separate Voraussetzung fuer V0.5.7
+behandelt. Keine Unterdrueckung durch Vergleich lokalisierter Meldungstexte.
+
+Regression und Abnahme:
+
+- Bestehende Tests mit deutschen Solltexten gezielt aktualisieren, dabei
+  Tests auf Code, Schweregrad, Position und fachliche Details nicht
+  abschwaechen. Repraesentative englische Solltexte einschliesslich
+  Parameterpositionen, Typen und Related Locations pruefen. Transport-
+  Paritaet der fertigen Texte und LSP-Kontextzusammenfassung absichern.
+- Vergleich vor/nach den Textaenderungen auf allen nichttextuellen
+  Diagnoseattributen (einschliesslich Reihenfolge, Code, Schweregrad,
+  Tags, Source-Positionen, Include-Identitaet und vorhandener Related
+  Locations); nur die jeweiligen Meldungstexte aus diesem Vergleich
+  entfernen. Textqualitaet separat pruefen. Die unveraenderten Erwartungen
+  der Originalcompilerproben bleiben bestehen.
+- HTTP-Hauptmodul mit Includes separat pruefen. Referenz aus V0.5.5:
+  0 Fehler, 195 Warnungen, 150 Hinweise; davon 145 Warnungen mit
+  semantic.unused-symbol, eine mit semantic.redundant-case-selection,
+  49 Warnungen und 150 Hinweise ohne publizierten Code. Das ist nicht
+  der projektweit konsolidierte VS-Code-Diagnosebestand.
+- Regulärer Build, Tests und praktische Pruefung im Editor. Der bisherige
+  lokale Transpile-Hook ist kein Ersatz fuer den vollstaendigen Build.
+
+Paketplanung:
+
+01. Bestandsaufnahme und Darstellungskontrakt (nur Architektur).
+02. Lexer, externer/interner Praeprozessor, gemeinsame Parser-Helfer,
+    MODULE- und SYSTEM-Parser.
+03. PROBLEM-Parser: Deklarationen, Typen, Ausdruecke und Anweisungen.
+04. Semantische Grundmeldungen, Deklarationen, Typen, Ausdruecke und
+    Parameter-/Referenztransfers (insbesondere SemanticAnalysisState).
+05. Spezialisierte semantische Pruefungen: I/O, Tasking, Synchronisation,
+    Modul-/Compilersteuerung, Shell, Labels, Verwendungsdiagnosen und
+    verbleibende Resolvertexte.
+06. Validator, LSP-Kontextzusaetze und provideruebergreifende
+    Transport-/Publikationsregressionen.
+07. Gesamtpruefung, Originalcompiler-Regressionsbestand und praktische
+    Erprobung am getrennten HTTP-Server; README und Abschluss.
+
+Paket 01 aendert ausschliesslich ARCHITECTURE.md. Keine produktiven
+Aenderungen, kein neuer Testlauf; alle Messwerte sind Bestandsdaten.
+
+V0.5.6 Paket 02 - lexikalische, Praeprozessor- und allgemeine Parserdiagnosen
+----------------------------------------------------------------------------
+
+Die Terminologie aus V0.5.5 ist verbindlich auch fuer Diagnosen: `parameter`
+bezeichnet den Formalparameter, `argument` den Aktualparameter, `result type`
+den deklarierten Ergebnistyp, `assignment protection` den Zuweisungsschutz.
+`identifier`, `structure component`, `constant`, `variable`, `array`,
+`procedure` und `function` folgen der Hover-Dokumentation. Die vorhandenen
+englischen Builtin-Anzeigenamen werden bei der spaeteren semantischen
+Textueberarbeitung beruecksichtigt. Keine Abhaengigkeit von Markdown-Providern.
+
+Die unteren Compilerschichten waren bereits weitgehend englischsprachig.
+Passende Texte bleiben unveraendert. Paket 02 vereinheitlicht Erwartungsfehler
+(Artikel, numeric literal, floating-point literal), Zahlenbereiche, Schreibweise
+von Schluesselwoertern, Compilersteuerungs- und SYSTEM-Meldungen. Die beiden
+Praeprozessorphasen bleiben am jeweiligen Direktivenamen (#include / #INCLUDE)
+erkennbar; fehlende Dateien und maximale Verschachtelung werden parallel
+formuliert. Makronamen, Pfade und Quelltexttoken bleiben unveraendert.
+Die Meldung zur unzulaessigen Direktive im aktiven schaltbaren Kommentar
+verwendet keine interne Payload-Terminologie mehr. Die Diagnose fuer einen
+unbekannten externen Praeprozessorbefehl erhaelt einen abschliessenden Punkt.
+
+Ausschliesslich Meldungstexte an ihren Erzeugungsstellen und entsprechende
+Solltexte in Tests geaendert. Keine neuen Diagnosecodes, keine Aenderung von
+Schweregraden, Quelltextpositionen, Recovery, Lexer- oder Praeprozessorlogik,
+AST oder Transportformat. Gemeinsame ParserBase-Texte wirken auch im
+PROBLEM-Teil; dessen spezifische Meldungen folgen in Paket 03. Unused-Makros
+werden im Validator erzeugt und folgen im vorgesehenen spaeteren Paket.
+
+`diagnosticPresentation.test.ts` prueft konkrete Texte, Schweregrade,
+physische Positionen, Codes, Tags und Transportparitaet. Sechs zusaetzlich
+vor/nach verglichene fehlerhafte Quelltexte ergeben 17 Diagnosen, davon 14
+mit geaendertem Text; alle nichttextuellen Attribute sind identisch.
+HTTP-Hauptmodul: 0 Fehler, 195 Warnungen, 150 Hinweise, alle Diagnosedaten
+bytegenau unveraendert (keine einschlaegigen Syntax-/Praeprozessorfehler).
+Erweiterter Testlauf: 587 bestanden, eine Testsuite wegen fehlendem
+vscode-languageserver-textdocument nicht ausfuehrbar. Vier neue Tests
+auf dem Schlussstand bestanden; vergleichender TypeScript-Typecheck
+unveraendert. Regulärer Build weiterhin in der vollstaendigen lokalen
+Entwicklungsumgebung zu bestaetigen. Keine Aenderung der package.json.
+
+V0.5.6 Paket 03 - spezifische PROBLEM-Parserdiagnosen
+----------------------------------------------------
+
+Alle 81 produktiven TypeScript-Dateien unter parser/problem geprueft.
+Die spezifischen Syntaxmeldungen verwenden englische Formulierungen und
+Terminologie aus dem gemeinsamen Hover-/Diagnosekontrakt. `parameter`
+bezeichnet den Formalparameter; `argument` die Aufrufargumente. Bei
+syntaktisch noch nicht klassifizierten Namenssuffixen wird bewusst von
+`argument or index list` gesprochen. Die DCL-/SPC-DATION-Meldungen verwenden
+dieselben Bezeichnungen fuer Transferarten und Klassen. Erwartungsfehler,
+Initialwerte, Kontrollstrukturen und I/O-Meldungen sprachlich vereinheitlicht.
+Die Hinweise auf RTOS-UH-Einschraenkungen bleiben fachlich erhalten,
+einschliesslich negativer SHIFT-Abstaende, fuehrendem Plus bei FLOAT-/
+DURATION-Initialwerten, bedingter IF-Ausdruecke und READ/WRITE-BY-Optionen.
+Vergleichshinweis bei '=' und Syntaxbeispiel fuer RETURN bleiben erhalten.
+
+Nur Meldungstexte in 55 produktiven Parserdateien und Solltexte/Tests
+geaendert. Keine Parserlogik, Recovery, AST-Struktur, Semantik,
+Diagnosecodes, Schweregrade, Positionen oder Transportversionen geaendert.
+Vier weitere Tests in diagnosticPresentation.test.ts pruefen konkrete
+englische Texte, physische Anker, Schweregrad und Transportparitaet.
+Die noch deutschen semantischen Meldungen bleiben bis Paket 04/05 bestehen.
+
+Zwoelf fehlerhafte Quelltexte vor/nach verglichen: 44 Diagnosen insgesamt,
+20 geaenderte Texte, alle nichttextuellen Attribute identisch.
+HTTP-Hauptmodul: 0 Fehler, 195 Warnungen, 150 Hinweise. Genau 16
+Semikolon-Warnungen sprachlich geaendert; sonstige Diagnosedaten identisch.
+Erweiterter Lauf ueber 147 Testdateien: 1510 bestanden, vier alte
+Solltexte anschliessend korrigiert und erfolgreich nachgetestet, eine
+bestehende Testsuite wegen fehlendem vscode-languageserver-textdocument
+blockiert. Gezielter Nachtest: 32/32; abschliessender PROBLEM-Parser- und
+DiagnosticPresentation-Lauf: 152/152; abschliessender SHIFT-Nachtest: 23/23
+(die Testlaeufe ueberlappen und werden nicht addiert). Vergleichender
+TypeScript-Typecheck unveraendert; regulaerer Build in vollstaendiger
+lokaler Entwicklungsumgebung noch zu bestaetigen. Keine package.json-
+Aenderung. HTTP-Quelltext bleibt getrennt.
+
+V0.5.6 Paket 04 - semantische Grundmeldungen
+------------------------------------------
+
+Die zentralen Meldungen in SemanticAnalysisState fuer Deklarationen und
+Spezifikationen, Typen, Initialisierungen, Ausdruecke, Operatoren,
+Zuweisungen, Parameter und Referenztransfers sowie die CASE- und
+Zeitkonstantendiagnosen verwenden den englischen Darstellungsvertrag.
+Related-Information-Texte dieser Kategorien sind ebenfalls uebersetzt.
+Die bestehende Unterscheidung benannter/anonymer STRUCT-Typen sowie
+Praezisionen, Dimensionen und Quelltextnamen bleiben erhalten. Die
+Warnungen zu NIL, INV-Schutzverlust und CHAR-Kuerzung benennen weiterhin
+das jeweilige Risiko. Spezialisierte I/O-, Tasking-, Synchronisations-,
+Modul-/Compilersteuerungs-, Shell-, Label- und Verwendungsdiagnosen
+folgen in Paket 05; Validator-/Publikationstexte in Paket 06.
+
+CALL und Funktionsausdruecke verwenden dieselben Bezeichnungen fuer
+Argumente, vorhandene Parameternamen und Typkonflikte. Bei Builtins wird
+in IDENT-Diagnosen die vorhandene englische displayName-Angabe (sonst
+name) ausschliesslich zur Darstellung herangezogen, wie bei Hover und
+Signature Help; Katalogidentitaet, dokumentierte Schnittstellennamen,
+Parameterpruefung und Transport bleiben unveraendert. builtinExpectedArity
+liefert englische Alternativen und Mindestanzahlen.
+
+RETURN-Diagnosen erhalten die bereits im SemanticAnalyzer vorhandenen
+Soll- und Ist-Typen bzw. NIL als zusaetzliche Darstellungsinformation.
+Bei identischer Darstellung zweier inkompatibler Typen wird stattdessen
+allgemein die Inkompatibilitaet mit dem Ergebnistyp benannt. Keine erneute
+Typaufloesung im LSP, keine Aenderung der Kompatibilitaetspruefungen oder
+Diagnoseanker. diagnosticTypeName bleibt die bestehende Formatierungs-
+quelle; kein neuer Diagnosekatalog und keine Abhaengigkeit von Markdown.
+
+Regression: 13 gezielt fehlerhafte Quelltexte vor/nach verglichen, 68
+publizierte Diagnosen (35 Haupttexte geaendert) sowie 67 interne semantische
+Diagnosen (35 Haupttexte geaendert). Alle nichttextuellen Attribute
+(einschliesslich interner Codes, Related Locations und Reihenfolge)
+identisch; beide Staende mit vollstaendigem AnalysisResult-Roundtrip
+geprueft. Vier weitere Tests in diagnosticPresentation.test.ts sowie
+konkrete CASE-Related-Information-Erwartungen. Breiter semantischer Lauf:
+925 von 928 bestanden, drei alte Solltexte anschliessend korrigiert und
+nachgetestet. Abschliessender gezielter Lauf: 143/143 bestanden (ueberlappt
+mit dem breiten Lauf). HTTP-Hauptmodul: 0 Fehler, 195 Warnungen, 150
+Hinweise; 20 Warnungstexte geaendert (13 CHAR-Kuerzungen, sechs INV-
+Schutzverlustwarnungen, eine ALT-Warnung); alle nichttextuellen publizierten
+Attribute unveraendert. Vergleichender TypeScript-Typecheck ohne neue
+Meldungen (nur verschobene Zeilenangaben durch ergaenzte Tests). Voller
+regulaerer Build bleibt wegen fehlender npm-Abhaengigkeiten ungeprueft.
+Keine Aenderung der Transportversionen oder package.json; HTTP-Quelltext
+bleibt getrennt.
+
+V0.5.6 Paket 05 - spezialisierte semantische Meldungen
+----------------------------------------------------
+
+Die verbleibenden spezialisierten semantischen Meldungen sind an ihren
+Entstehungsstellen englisch formuliert: BASIC-/binaere/formattierte I/O,
+DATION-Steuerung, I/O-Segmente, FORMAT-Zuordnung, TASK und INTERRUPT,
+SEMA/BOLT/PRESET, SYSTEM-Spezifikationen, Compiler-/Modulsteuerung,
+Shell-Prozeduren, Labels und Symbolverwendung. Auch die Related Locations
+in diesen Bereichen sind uebersetzt. RTOS-UH-Einschraenkungen und Risiken
+bleiben erhalten; keine nachtraegliche Uebersetzung oder Textfilterung.
+FORMAT-Konflikte zeigen weiterhin den vollstaendigen vorhandenen
+Selektorpfad, aber PEARL-Typnamen (FIXED, CHAR, BIT usw.) statt interner
+Enum-Schreibweisen. Compilersteuerungs-Duplikate benennen die Anweisung
+statt des AST-Kind-Namens; der Vergleichsschluessel bleibt unveraendert.
+Symbolverwendungsdiagnosen unterscheiden weiterhin exakt die drei Codes
+UnusedSymbol, WrittenButNeverRead und ReadButNeverWritten. Die jeweiligen
+Tags und die bisherige Weitergabe der Codes sind unveraendert. Die
+Erfassung der Zugriffe und die projektweite Verwendungszusammenfuehrung
+bleiben unveraendert. Makro-Unused und Inaktivitaetshinweise entstehen im
+Validator, Kontextzusatztexte in der Publikation; diese folgen in Paket 06.
+
+Regression: elf gezielt fehlerhafte Quelltexte vor/nach verglichen,
+68 publizierte Diagnosen (66 Haupttexte geaendert) und 66 interne
+semantische Diagnosen (alle Haupttexte geaendert). Alle nichttextuellen
+Attribute, einschliesslich interner Codes, Related Locations und Reihenfolge,
+identisch; beide Staende mit vollstaendigem AnalysisResult-Roundtrip
+geprueft. Vier weitere Tests in diagnosticPresentation.test.ts pruefen
+Symbolverwendungsdiagnosen (Codes/Tags), Tasking, I/O und PRESET samt
+Quelltextankern und Transportparitaet: 16/16 Tests dieser Suite bestanden.
+Erweiterter Lauf ueber Semantik, Validierung und vier LSP-Diagnostiksuiten:
+1144/1148 bestanden; vier LSP-Suiten wegen fehlender VS-Code-Abhaengigkeiten
+blockiert. Die vier neuen Tests wurden separat nachgetestet; Testlaeufe
+ueberlappen. HTTP-Hauptmodul: 0 Fehler, 195 Warnungen, 150 Hinweise;
+159 Warnungstexte geaendert (145 unbenutzte Symbole, 14 nur beschriebene
+Variablen), alle nichttextuellen publizierten Attribute identisch.
+Vergleichender TypeScript-Typecheck ohne neue Meldungen. Regulaerer Build
+in vollstaendiger lokaler Entwicklungsumgebung noch zu bestaetigen.
+Keine Aenderung von Pruefregeln, Diagnosecodes, Transportversionen oder
+package.json. HTTP-Quelltext bleibt getrennt.
+
+V0.5.6 Paket 06 - Validator und LSP-Diagnostik
+----------------------------------------------
+
+Die verbleibenden Diagnosetexte werden direkt an ihrer Entstehungsstelle
+englisch formuliert. Der Validator verwendet "Macro '<name>' is unused.",
+"Inactive code (preprocessor)." und "Inactive code (compiler).".
+DiagnosticPublicationManager verwendet "(1 context)" bzw. "(n contexts)"
+und "Affected contexts: ..." fuer die bestehende Herkunftsinformation.
+Die Herkunftsnamen selbst (Dateinamen, Include-Nummern) bleiben unveraendert.
+DiagnosticMapper sowie die Transportimplementierung benoetigen keine
+Aenderung. Weder die Gruppierung, Kontextauswahl, projektweite Unused-
+Behandlung noch die Inaktivitaetsmarkierung werden geaendert. Keine
+Textfilterung; Codes, Tags, Schweregrade, Positionen, Related Locations und
+IncludeOccurrenceIds bleiben erhalten. Die vollstaendige Weitergabe der
+semantischen Diagnosecodes und die konfigurierbare Unterdrueckung bleiben
+V0.5.7 vorbehalten. Andere UI-Texte (z.B. die Include-Kontext-Auswahl) sind
+nicht Teil dieser Diagnoseueberarbeitung.
+
+Regression: 125/125 gezielte Compiler-, Praeprozessor-, Verwendungs- und
+DiagnosticPresentation-Tests bestanden. Neuer Test fuer Makro-Unused und
+beide Inaktivitaetshinweise mit exakten Codes/Tags/Ankern und vollstaendigem
+AnalysisResult-Roundtrip. Drei gezielte Vergleichsprogramme ergeben acht
+publizierte Diagnosen (sechs Haupttexte geaendert), zwei interne semantische
+Diagnosen unveraendert; alle nichttextuellen Attribute identisch, beide
+Staende einschliesslich Transport-Roundtrip. Zwei Publikations-/CrossUnit-
+Unused-Suiten: 38/38 mit einem ausschliesslich ausserhalb des Repositories
+verwendeten Testadapter fuer die numerischen LSP-Enum-Konstanten bestanden.
+Ohne Adapter sind die vier LSP-Diagnostiksuiten wegen fehlender VS-Code-
+Abhaengigkeiten nicht ausfuehrbar; der regulaere Build und der volle
+Integrationstest bleiben lokal zu bestaetigen. HTTP-Hauptmodul: 0 Fehler,
+195 Warnungen, 150 Hinweise; exakt 150 Haupttexte geaendert (inaktiver
+Compilercode), alle uebrigen Diagnosedaten identisch. Vergleichender
+TypeScript-Typecheck bytegenau unveraendert. Keine Aenderung an Semantik,
+Transportversionen, Diagnosecodes oder package.json; HTTP-Quelltext bleibt
+getrennt. Die abschliessende repositoryweite Pruefung folgt in Paket 07.
+
+V0.5.6 Paket 07 - Gesamtpruefung und Abschluss
+----------------------------------------------
+
+Die englische Diagnosepraesentation ist abgeschlossen. Die verbindliche
+Terminologie bleibt dieselbe wie fuer Hover und Signature Help. Quelltext-
+bezeichner, Dateinamen, Literale und sonstige vom Anwender stammende Werte
+werden nicht uebersetzt. Eine statische Stichwortpruefung der String- und
+Template-Fragmente in 532 produktiven Server-TS-Dateien (10672 Fragmente vor
+Schlusskorrektur) ergab ausschliesslich interne synthetische Builtin-
+Parameternamen mit englischen Anzeigenamen und die Beschriftung der
+Include-Kontext-Auswahl als deutsche Treffer. Die Auswahl ist kein Teil
+der Diagnosepraesentation. Dies ist eine Quelltextpruefung, kein Beweis
+fuer alle moeglichen dynamisch erzeugten Texte.
+
+Die abschliessende Typdarstellung beseitigt die irrefuehrende Ausgabe
+"expected REF PROCEDURE, but got REF PROCEDURE" bei unterschiedlichen
+Prozedursignaturen. diagnosticTypeName() zeigt PROC/PROC_C, Parametertypen,
+INV, IDENT und RETURNS in derselben Notation wie der Hover, ausserdem DUR
+und die kompakte Arraydimension bei Untergrenze 1. Die bestehende
+Aufloesung skalarer Aliasnamen und Erhaltung benannter zusammengesetzter
+Typen fuer Diagnosen bleibt unveraendert. Dies ist keine Aenderung der
+Typkompatibilitaet oder der Bindungsentscheidung. Die semantische Schicht
+bleibt unabhaengig von DocumentationProvidern. Die Solltexte der
+Regressionstests wurden entsprechend angepasst. Neue Tests pruefen
+Typkonflikte, benutzereigene Bezeichner sowie interne und veroeffentlichte
+Related Locations einschliesslich AnalysisResult-Roundtrip.
+
+HTTP-Hauptmodul: 0 Fehler, 195 Warnungen, 150 Hinweise. Alle 345 Haupttexte
+sind gegenueber V0.5.5 geaendert; Codes, Schweregrade, Positionen, Tags,
+Include-Kontexte und Zusatzpositionen unveraendert. Gegenueber Paket 06
+ist die komplette publizierte Diagnoseliste bytegenau identisch. HTTP-
+Quelltext bleibt getrennt. README ergaenzt die Bedienerdokumentation.
+
+Regression: 50 gezielt fehlerhafte Quelltexte gegen V0.5.5 verglichen,
+221 publizierte Diagnosen (217 Haupttexte geaendert), 174 interne
+semantische Diagnosen (alle Haupttexte geaendert). Alle geprueften
+nichttextuellen Attribute identisch; beide Staende einschliesslich
+AnalysisResult-Roundtrip. HTTP-Analyse ebenfalls vor/nach Transport
+identisch und gegen V0.5.5 ohne nichttextuelle Unterschiede.
+Repositoryweiter Lauf ueber 221 Testdateien: 1865 bestanden, 30 wegen
+fehlender VS-Code-Abhaengigkeiten blockiert, ein alter Array-Solltext
+fehlgeschlagen und anschliessend korrigiert. Abschliessender gezielter
+Lauf ueber DiagnosticPresentation und DiagnosticNamedStructureTypes:
+23/23 bestanden; 38/38 Publikations-/CrossUnit-Tests mit externem
+LSP-Enum-Testadapter bestanden. Die gezielten Laeufe ueberlappen den
+repositoryweiten Lauf und werden nicht addiert. Vergleichender TypeScript-
+Check ohne neue Meldungen (zwei bestehende Meldungen lediglich um die
+neu eingefuegten Zeilen verschoben). Regulaerer Build und vollstaendiger
+Testlauf mit Originalabhaengigkeiten bleiben lokal zu bestaetigen.
+Keine Aenderung von Pruefregeln, Diagnosecodes, Transportversionen oder
+package.json. V0.5.7: stabile Diagnosecodes durchgaengig weitergeben und
+gezielte Unterdrueckung getrennt von der Compileranalyse entwerfen.

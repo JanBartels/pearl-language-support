@@ -39,7 +39,7 @@ export class StructComponentParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                "Expected type of structure component."
+                "Expected a structure component type."
             );
 
             this.synchronize([

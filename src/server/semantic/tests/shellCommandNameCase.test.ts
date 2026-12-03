@@ -54,7 +54,7 @@ test('lowercase shell command name produces a warning preserving the spelling', 
     assert.equal(invalid.length, 1);
     assert.equal(invalid[0].severity, SemanticDiagnosticSeverity.Warning);
     assert.match(invalid[0].message, /'EchoTx'/);
-    assert.match(invalid[0].message, /sollte/);
+    assert.match(invalid[0].message, /should/);
 });
 
 test('duplicate shell command detection uses canonical comparison but original spelling in messages', () => {

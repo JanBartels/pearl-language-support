@@ -54,7 +54,7 @@ test('STRUCT IDENT checks types for CALL and expression functions', () => {
         END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code), [mismatch, mismatch]);
-    assert.ok(result.errors.every(d => /Aktualparameter 1 \('X'\)/.test(d.message)));
+    assert.ok(result.errors.every(d => /Argument 1 \('X'\)/.test(d.message)));
 });
 
 test('virtual IDENT arrays match rank and element type, not concrete bounds', () => {

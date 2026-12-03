@@ -17,14 +17,14 @@ export class SetLineSettingParser extends ParserBase {
             this.synchronizeSetting();
             return new SetLineSettingNode(word, error);
         }
-        const first = this.expectIntegerLiteral('Expected first line number after SETLINE=.');
+        const first = this.expectIntegerLiteral('Expected the first line number after SETLINE=.');
         if (!first) {
             this.synchronizeSetting();
             return new SetLineSettingNode(word, error);
         }
         let moduleId: SourceValue<string> | undefined;
         if (this.acceptComma()) {
-            const id = this.expectIntegerLiteral('Expected module ID after comma.');
+            const id = this.expectIntegerLiteral("Expected a module ID after ','.");
             moduleId = id ? this.tokenValue(id) : error;
         }
         if (!this.expectSemicolon()) this.synchronizeSetting();

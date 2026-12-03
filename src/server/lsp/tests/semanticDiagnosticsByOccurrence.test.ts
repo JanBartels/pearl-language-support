@@ -50,7 +50,7 @@ test('real semantic warning is scoped to the first executed include guard', asyn
     assert.equal(occurrences.length, 2);
 
     const warning = result.problems.toArray().find(problem =>
-        problem.message === "Variable 'ExtVar' wird gelesen, aber niemals beschrieben.");
+        problem.message === "Variable 'ExtVar' is read but never written.");
     assert.ok(warning, 'Missing read-but-never-written warning');
     assert.equal(warning.includeOccurrenceId, occurrences[0]!.id);
 
@@ -72,7 +72,7 @@ test('real semantic warning is scoped to the first executed include guard', asyn
     assert.equal(publisher.selectContext(includeUri, unitUri, occurrences[1]!.id), true);
     // The inactive-region hint is expected; the semantic warning is not.
     assert.equal(messages.at(-1)?.uri, includeUri);
-    assert.ok(messages.at(-1)?.messages.includes('Inaktiver Code (Präprozessor).'));
+    assert.ok(messages.at(-1)?.messages.includes('Inactive code (preprocessor).'));
     assert.ok(!messages.at(-1)?.messages.includes(warning.message));
 });
 
@@ -144,7 +144,7 @@ MODEND;`;
     const occurrences = result.includeOccurrences.filter(o => o.sourceUri === includeUri);
     assert.equal(occurrences.length, 2);
     const mapped = mapDiagnostics(result.problems, registry);
-    const isInactive = (d: Diagnostic) => d.message === 'Inaktiver Code (Compiler).';
+    const isInactive = (d: Diagnostic) => d.message === 'Inactive code (compiler).';
     const latest = new Map<string, Diagnostic[]>();
     const publisher = new DiagnosticPublicationManager((uri, items) => latest.set(uri, items));
     const publish = () => publisher.publish(unitUri, mapped, result.includedSourceUris, result.includeOccurrences);

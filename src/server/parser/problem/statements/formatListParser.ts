@@ -49,14 +49,14 @@ export class FormatListParser extends ParserBase {
             this.skipTrivia();
             if (this.isOperator(';') || this.isKeyword(IO_BOUNDARIES)
                 || (parenthesized && this.isOperator(')'))) {
-                if (needItem) this.problems.error(this.location(), 'Expected format after BY, opening parenthesis or comma.');
+                if (needItem) this.problems.error(this.location(), "Expected a format after BY, '(', or ','.");
                 break;
             }
             // A missing ')' must not consume the next statement.
             if (parenthesized && this.isKeyword('BY')) break;
             const item = this.parseItem();
             if (!item) {
-                this.problems.error(this.location(), 'Expected RTOS-UH format.');
+                this.problems.error(this.location(), 'Expected an RTOS-UH format.');
                 this.synchronize([',', ')', ';', ...IO_BOUNDARIES]);
             } else {
                 items.push(item);
@@ -83,7 +83,7 @@ export class FormatListParser extends ParserBase {
             const opening = this.acceptOperator('(')!;
             repeatOpening = this.tokenValue(opening);
             repeatCount = new ExpressionParser(this.context).parse();
-            if (!repeatCount) this.problems.error(this.location(), 'Expected repetition count in format list.');
+            if (!repeatCount) this.problems.error(this.location(), 'Expected a repetition count in the format list.');
             this.skipTrivia();
             const closing = this.acceptOperator(')');
             if (!closing) this.problems.error(this.location(), "Expected ')' after format repetition count.");
@@ -108,25 +108,25 @@ export class FormatListParser extends ParserBase {
             this.skipTrivia();
             if (name === 'R') {
                 const identifier = this.acceptIdentifier();
-                if (!identifier) this.problems.error(this.location(), 'Expected FORMAT declaration name in R(...).');
+                if (!identifier) this.problems.error(this.location(), 'Expected a FORMAT declaration name in R(...).');
                 else reference = new FormatReferenceNode(this.tokenValue(identifier));
             } else if (name === 'RST' || name === 'S') {
                 const variable = new NameExpressionParser(this.context).parse();
                 if (variable) argumentsList.push(variable);
-                else this.problems.error(this.location(), `Expected variable in ${name}(...).`);
+                else this.problems.error(this.location(), `Expected a variable in ${name}(...).`);
             } else {
                 if (!this.isOperator(')')) {
                     while (!this.eof()) {
                         const arg = new ExpressionParser(this.context).parse();
                         if (arg) argumentsList.push(arg);
-                        else this.problems.error(this.location(), `Expected expression in ${name}(...).`);
+                        else this.problems.error(this.location(), `Expected an expression in ${name}(...).`);
                         this.skipTrivia();
                         const comma = this.acceptOperator(',');
                         if (!comma) break;
                         argumentCommas.push(this.tokenValue(comma));
                         this.skipTrivia();
                         if (this.isOperator(')') || this.isOperator(';')) {
-                            this.problems.error(this.location(), 'Expected expression after format comma.');
+                            this.problems.error(this.location(), "Expected an expression after ',' in the format list.");
                             break;
                         }
                     }

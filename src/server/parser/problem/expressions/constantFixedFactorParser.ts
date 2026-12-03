@@ -32,7 +32,7 @@ export class ConstantFixedFactorParser extends ParserBase {
             if (sign) {
                 this.problems.error(
                     this.location(),
-                    'Expected constant FIXED factor after sign.'
+                    'Expected a constant FIXED factor after sign.'
                 );
             }
 
@@ -63,7 +63,7 @@ export class ConstantFixedFactorParser extends ParserBase {
             if (!expression) {
                 this.problems.error(
                     this.location(),
-                    "Expected constant FIXED expression after '('."
+                    "Expected a constant FIXED expression after '('."
                 );
 
                 this.expectRightParenthesis();
@@ -127,7 +127,7 @@ export class ConstantFixedFactorParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                "Expected character or bit string constant after 'TOFIXED'."
+                "Expected a character or bit string constant after 'TOFIXED'."
             );
 
             if (parenthesized) {
@@ -169,7 +169,7 @@ export class ConstantFixedFactorParser extends ParserBase {
             this.skipProductionTrivia();
 
             const precisionToken = this.expectIntegerLiteral(
-                "Expected precision after '('."
+                "Expected a precision after '('."
             );
 
             if (precisionToken) {
@@ -219,7 +219,7 @@ export class ConstantFixedFactorParser extends ParserBase {
             if (!expression) {
                 this.problems.error(
                     this.location(),
-                    "Expected constant FIXED expression after 'FIT'."
+                    "Expected a constant FIXED expression after 'FIT'."
                 );
             } else {
                 fit = {

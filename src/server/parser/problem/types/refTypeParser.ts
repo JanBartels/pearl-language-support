@@ -48,7 +48,7 @@ export class RefTypeParser extends ParserBase {
             if (arrayInv) {
                 if (inv) {
                     this.problems.error(this.location(arrayInv),
-                        "Duplicate 'INV' qualifier in REF type.");
+                        "Duplicate INV qualifier in REF type.");
                 } else {
                     inv = arrayInv;
                 }
@@ -63,7 +63,7 @@ export class RefTypeParser extends ParserBase {
 
         if (!target) {
 
-            this.problems.error( this.location(), "Expected referenced type after 'REF'." );
+            this.problems.error( this.location(), "Expected a referenced type after REF." );
 
             return undefined;
         }

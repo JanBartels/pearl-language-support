@@ -20,7 +20,7 @@ export class FormalParameterListParser extends TailParser {
                 parameters.push(parameter);
             } else {
                 if (!this.hasProblemsSince(checkpoint)) {
-                    this.problems.error(this.location(), 'Expected formal parameter.');
+                    this.problems.error(this.location(), 'Expected a parameter.');
                 }
                 this.synchronize([',', ')', ';', 'RETURNS', 'GLOBAL', 'END', 'MODEND']);
             }
@@ -31,7 +31,7 @@ export class FormalParameterListParser extends TailParser {
                 continue;
             }
             if (this.acceptRightParenthesis()) return parameters;
-            this.problems.error(this.location(), "Expected ',' or ')' in formal parameter list.");
+            this.problems.error(this.location(), "Expected ',' or ')' in the parameter list.");
             this.synchronize([',', ')', ';', 'RETURNS', 'GLOBAL', 'END', 'MODEND']);
             if (this.acceptComma()) continue;
             this.acceptRightParenthesis();

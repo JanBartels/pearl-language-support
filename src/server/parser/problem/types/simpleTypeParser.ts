@@ -48,7 +48,7 @@ export class SimpleTypeParser extends ParserBase {
 
                 this.problems.error(
                     this.location(),
-                    "Expected constant FIXED expression."
+                    "Expected a constant FIXED expression."
                 );
 
                 /*

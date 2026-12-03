@@ -22,7 +22,7 @@ export class TypeDeclarationParser extends ParserBase {
             return undefined;
         }
 
-        const identifier = this.expectIdentifier( "Expected type name after 'TYPE'." );
+        const identifier = this.expectIdentifier( "Expected a type name after TYPE." );
 
         const name = identifier
             ? this.tokenValue(identifier)
@@ -68,7 +68,7 @@ export class TypeDeclarationParser extends ParserBase {
 
         if (!type) {
 
-            this.problems.error( this.location(), "Expected type definition." );
+            this.problems.error( this.location(), "Expected a type definition." );
 
             this.synchronize([
                 ";",

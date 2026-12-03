@@ -46,10 +46,10 @@ export class BinaryTransferStatementParser extends ParserBase {
                     : new ExpressionParser(this.context).parse();
                 if (rejectedSegment) {
                     this.problems.error(rejectedSegment.opening.location ?? this.location(),
-                        'RTOS-UH READ/WRITE does not support array segments; transfer the complete array.');
+                        'RTOS-UH READ and WRITE do not support array segments. Transfer the complete array.');
                 }
                 if (!value) {
-                    this.problems.error(this.location(), `Expected ${read ? 'variable' : 'expression'} in ${this.tokenText(keyword)} list.`);
+                    this.problems.error(this.location(), `Expected ${read ? 'a variable' : 'an expression'} in ${this.tokenText(keyword)} list.`);
                     this.synchronize([',', direction, ';', ...BOUNDARIES]);
                 } else {
                     objects.push(value);
@@ -60,7 +60,7 @@ export class BinaryTransferStatementParser extends ParserBase {
                 objectCommas.push(this.tokenValue(comma));
                 this.skipTrivia();
                 if (this.isKeyword(direction) || this.isOperator(';') || this.isKeyword(BOUNDARIES)) {
-                    this.problems.error(this.location(), `Expected ${read ? 'variable' : 'expression'} after ','.`);
+                    this.problems.error(this.location(), `Expected ${read ? 'a variable' : 'an expression'} after ','.`);
                     break;
                 }
             }
@@ -76,7 +76,7 @@ export class BinaryTransferStatementParser extends ParserBase {
         this.skipTrivia();
         const dation = recoveredDirection ? new ExpressionParser(this.context).parse() : undefined;
         if (recoveredDirection && !dation) {
-            this.problems.error(this.location(), `Expected DATION expression after '${direction}'.`);
+            this.problems.error(this.location(), `Expected a DATION expression after '${direction}'.`);
         }
 
         this.skipTrivia();
@@ -119,7 +119,7 @@ export class BinaryTransferStatementParser extends ParserBase {
     private parseSFormat(): BinaryTransferSFormatNode | undefined {
         const keyword = this.acceptKeyword('S');
         if (!keyword) {
-            this.problems.error(this.location(), 'RTOS-UH READ/WRITE BY expects S(FIXED(31)-variable).');
+            this.problems.error(this.location(), 'RTOS-UH READ and WRITE require S(...) in the BY clause, with a FIXED(31) variable as its argument.');
             this.synchronize([',', ';', ...BOUNDARIES]);
             return undefined;
         }
@@ -130,7 +130,7 @@ export class BinaryTransferStatementParser extends ParserBase {
             return new BinaryTransferSFormatNode(this.tokenValue(keyword), undefined, undefined, undefined);
         }
         const variable = new NameExpressionParser(this.context).parse();
-        if (!variable) this.problems.error(this.location(), 'Expected FIXED(31) variable in S(...).');
+        if (!variable) this.problems.error(this.location(), 'Expected a FIXED(31) variable in S(...).');
         this.skipTrivia();
         let closing = this.acceptOperator(')');
         if (!closing) {

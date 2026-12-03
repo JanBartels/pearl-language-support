@@ -49,7 +49,7 @@ test('RTOS-UH: invalid fields suppress cascading format mismatch and surplus dia
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.diagnostics.map(d => d.code), [full]);
     assert.equal(result.diagnostics[0].severity, SemanticDiagnosticSeverity.Error);
-    assert.match(result.diagnostics[0].message, /vollständigen Felder/);
+    assert.match(result.diagnostics[0].message, /entire arrays/);
     assert.ok(result.diagnostics[0].location);
 });
 

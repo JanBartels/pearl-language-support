@@ -54,7 +54,7 @@ export class CompilerIncludeManager {
         const report = (message: string) => this.problems.error(include.path.location ?? origin, message,
             parentOccurrence ? { includeOccurrenceId: parentOccurrence.id } : undefined);
         if (this.active.length >= CompilerIncludeManager.MAX_DEPTH) {
-            report('Maximum compiler INCLUDE depth (8) exceeded.');
+            report('Maximum #INCLUDE depth (8) exceeded.');
             return;
         }
         // The entire external expansion is the compiler's root input. Its
@@ -71,11 +71,11 @@ export class CompilerIncludeManager {
         const watchUri = document?.uri ?? this.resolver.resolveIncludeUri?.(includingUri, include.path.value);
         if (watchUri) this.metadata.watch(watchUri);
         if (!document) {
-            report(`Compiler INCLUDE file not found: '${include.path.value}'.`);
+            report(`#INCLUDE file '${include.path.value}' not found.`);
             return;
         }
         if (isRecursive(document.uri)) {
-            report(`Recursive compiler INCLUDE '${include.path.value}'.`);
+            report(`Recursive #INCLUDE '${include.path.value}'.`);
             return;
         }
         const file = new FileSource(document.uri, document.getText());

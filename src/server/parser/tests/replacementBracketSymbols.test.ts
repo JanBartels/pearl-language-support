@@ -155,8 +155,8 @@ test('lookahead and expression recovery treat both spellings identically without
         // as an assignment, not a call. Classification must match '[' and ']'.
         assert.equal(new AssignmentParser(assignment.context).parse(), undefined);
         assert.deepEqual(assignment.problems.toArray().map(p => p.message), [
-            "Expected ')' after name parentheses.",
-            'Expected assignment operator after name.'
+            "Expected ')' after the argument or index list.",
+            'Expected an assignment operator after the name.'
         ]);
         assert.equal(assignment.stream.eof(), true);
         const recovery = fixture(`A${open}1,2${close}, 3`);

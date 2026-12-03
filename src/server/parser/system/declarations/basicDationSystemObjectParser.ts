@@ -63,7 +63,7 @@ export class BasicDationSystemObjectParser extends TailParser {
         if (!direction) {
             this.problems.error(
                 this.location(),
-                "Expected transfer direction."
+                "Expected a transfer direction."
             );
             this.synchronizeBUDeclaration();
         }

@@ -65,7 +65,7 @@ export class TaskingStartConditionParser extends ParserBase {
 
     private parseInterruptStart(keyword: Token): TaskingInterruptStartNode {
         const interrupt = new NameExpressionParser(this.context).parse();
-        if (!interrupt) this.problems.error(this.location(), "Expected interrupt name after 'WHEN'.");
+        if (!interrupt) this.problems.error(this.location(), "Expected an interrupt name after 'WHEN'.");
         this.skipTrivia();
         if (this.isKeyword(['AT', 'AFTER', 'ALL', 'EVERY', 'UNTIL', 'DURING', 'WHEN'])) {
             this.problems.error(this.location(),

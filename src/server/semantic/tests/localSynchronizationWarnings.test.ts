@@ -63,7 +63,7 @@ test('value parameters warn while REF and IDENT parameters are exempt', () => {
         END;`);
     assert.deepEqual(result.syntax, []);
     assert.equal(warnings(result).length, 1);
-    assert.ok(warnings(result)[0].message.includes('Wertparameter'));
+    assert.ok(warnings(result)[0].message.includes('is passed by value'));
 });
 
 

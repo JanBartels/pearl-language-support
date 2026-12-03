@@ -29,13 +29,13 @@ export class ActualParameterListParser extends ParserBase {
                 this.next();
                 if (lastWasComma) {
                     parameters.push(new ActualParameterNode([]));
-                    this.problems.error(this.location(), 'Expected CALL argument after comma.');
+                    this.problems.error(this.location(), "Expected a CALL argument after ','.");
                 }
                 break;
             }
             if (this.isOperator(';') || this.isStatementBoundary()) break;
             if (this.isOperator(',')) {
-                this.problems.error(this.location(), 'Expected CALL argument.');
+                this.problems.error(this.location(), 'Expected a CALL argument.');
                 parameters.push(new ActualParameterNode([]));
                 commas.push(this.tokenValue(this.current()));
                 this.next();
@@ -63,7 +63,7 @@ export class ActualParameterListParser extends ParserBase {
             if (lastWasComma || parameters.length === 0) {
                 parameters.push(new ActualParameterNode([]));
                 if (lastWasComma) {
-                    this.problems.error(this.location(), 'Expected CALL argument after comma.');
+                    this.problems.error(this.location(), "Expected a CALL argument after ','.");
                 }
             }
             this.problems.error(this.location(), "Expected ')' after CALL arguments.");

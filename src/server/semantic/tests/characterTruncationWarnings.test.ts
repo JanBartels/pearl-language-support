@@ -97,9 +97,9 @@ test('CALL and function value parameters share the warning, but IDENT stays exac
     assert.deepEqual(r.syntax, []);
     assert.equal(r.warnings.length, 4);
     assert.ok(r.warnings.every(w => w.code === truncation));
-    assert.ok(r.warnings.every(w => /Aktualparameter 1/.test(w.message)));
+    assert.ok(r.warnings.every(w => /Argument 1/.test(w.message)));
     assert.equal(r.errors.length, 1);
-    assert.match(r.errors[0].message, /IDENT|Aktualparameter/);
+    assert.match(r.errors[0].message, /IDENT|Argument/);
 });
 
 test('RETURN CHAR truncation warns but remains legal', () => {

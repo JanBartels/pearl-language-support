@@ -80,5 +80,5 @@ test('ordinary malformed PEARL number literal remains invalid', () => {
         '#include "12_SharedTypes.h"\nMODULE M; PROBLEM; DCL X FIXED INIT(12_BOGUS); MODEND;');
     const problems = new ProblemCollection();
     new Lexer(source, problems, logger).tokenize();
-    assert.ok(problems.toArray().some(p => p.message === 'Invalid number literal.'));
+    assert.ok(problems.toArray().some(p => p.message === 'Invalid numeric literal.'));
 });

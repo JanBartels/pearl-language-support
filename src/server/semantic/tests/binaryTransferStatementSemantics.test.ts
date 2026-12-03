@@ -159,7 +159,7 @@ test('rejected READ/WRITE segments still allow semantic recovery and name resolu
         WRITE Values(2:3) TO Disk;
         READ Protected(1:2) FROM Disk;
         WRITE Value(1:2) TO Disk;`);
-    assert.equal(r.syntax.filter(m => m.includes('does not support array segments')).length, 4);
+    assert.equal(r.syntax.filter(m => m.includes('do not support array segments')).length, 4);
     assert.ok(r.codes.includes(SemanticDiagnosticCode.InvalidIoSegment));
 });
 
@@ -170,7 +170,7 @@ test('even invalid segments retain independent semantic checks for IDE recovery'
         WRITE Matrix(1:2) TO Disk;
         READ Matrix(FloatValue, 1:2) FROM Disk;
     `);
-    assert.equal(r.syntax.filter(m => m.includes('does not support array segments')).length, 3);
+    assert.equal(r.syntax.filter(m => m.includes('do not support array segments')).length, 3);
     assert.deepEqual(r.codes, [
         SemanticDiagnosticCode.InvalidIoSegment,
         SemanticDiagnosticCode.InvalidIoSegment
@@ -183,7 +183,7 @@ test('rejected segments preserve constant-bound validation during recovery', () 
         WRITE Values(3:2) TO Disk;
         READ Values(1:Value) FROM Disk;
     `);
-    assert.equal(r.syntax.filter(m => m.includes('does not support array segments')).length, 3);
+    assert.equal(r.syntax.filter(m => m.includes('do not support array segments')).length, 3);
     assert.deepEqual(r.codes, [
         SemanticDiagnosticCode.InvalidIoSegment,
         SemanticDiagnosticCode.InvalidIoSegment
@@ -193,7 +193,7 @@ test('rejected segments preserve constant-bound validation during recovery', () 
 
 test('names inside rejected segments remain available for navigation', () => {
     const r = analyze('READ Values(1:3) FROM Disk; WRITE Values(1:2) TO Disk;');
-    assert.equal(r.syntax.filter(m => m.includes('does not support array segments')).length, 2);
+    assert.equal(r.syntax.filter(m => m.includes('do not support array segments')).length, 2);
     assert.deepEqual(r.codes, []);
     const first = r.nodes[0].objects[0] as import('../../ast/problem/statements/ioSegmentNode').IoSegmentNode;
     const second = r.nodes[1].objects[0] as import('../../ast/problem/statements/ioSegmentNode').IoSegmentNode;

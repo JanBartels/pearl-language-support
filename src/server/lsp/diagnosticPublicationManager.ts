@@ -198,12 +198,12 @@ export class DiagnosticPublicationManager {
             const count = orderedOrigins.length;
             return {
                 ...diagnostic,
-                message: `${diagnostic.message} (${count} ${count === 1 ? 'Kontext' : 'Kontexte'})`,
+                message: `${diagnostic.message} (${count} ${count === 1 ? 'context' : 'contexts'})`,
                 relatedInformation: [
                     ...(diagnostic.relatedInformation ?? []),
                     {
                         location: { uri: sourceUri, range: diagnostic.range },
-                        message: `Betroffene Kontexte: ${orderedOrigins.join(', ')}`
+                        message: `Affected contexts: ${orderedOrigins.join(', ')}`
                     }
                 ]
             };

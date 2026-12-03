@@ -197,7 +197,7 @@ test('RTOS-UH: valid OPEN file modes and CLOSE CAN/PRM produce no diagnostics', 
 
 test('RTOS-UH OPEN/CLOSE RST is a syntax error, without spurious symbol diagnostics', () => {
     const r = analyze('OPEN Disk BY RST(ErrorStatus); CLOSE Disk BY RST(ErrorStatus); OPEN Disk; CLOSE Disk;');
-    assert.equal(r.syntax.filter(m => m.includes('does not support RST')).length, 2);
+    assert.equal(r.syntax.filter(m => m.includes('do not support RST')).length, 2);
     assert.deepEqual(r.codes, []);
     assert.equal(r.nodes.length, 4);
     assert.deepEqual(r.nodes.map(node => node.options.length), [0, 0, 0, 0]);

@@ -45,7 +45,7 @@ export class OneIdentifierOrListParser extends ParserBase {
 
         this.skipProductionTrivia();
         const first = this.expectIdentifier(
-            "Expected identifier in identifier list."
+            "Expected an identifier in the identifier list."
         );
 
         if (!first) {
@@ -73,7 +73,7 @@ export class OneIdentifierOrListParser extends ParserBase {
             this.skipProductionTrivia();
 
             const identifier = this.expectIdentifier(
-                "Expected identifier after ','."
+                "Expected an identifier after ','."
             );
 
             if (!identifier) {

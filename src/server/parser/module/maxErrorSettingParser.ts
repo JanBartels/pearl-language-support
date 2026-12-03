@@ -17,7 +17,7 @@ export class MaxErrorSettingParser extends ParserBase {
             this.synchronizeSetting();
             return new MaxErrorSettingNode(word, error);
         }
-        const maximum = this.expectIntegerLiteral('Expected maximum number of errors after MAXERR=.');
+        const maximum = this.expectIntegerLiteral('Expected the maximum number of errors after MAXERR=.');
         if (!maximum) {
             this.synchronizeSetting();
             return new MaxErrorSettingNode(word, error);

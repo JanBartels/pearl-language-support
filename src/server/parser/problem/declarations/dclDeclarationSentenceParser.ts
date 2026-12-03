@@ -38,7 +38,7 @@ export class DclDeclarationSentenceParser extends ParserBase {
             if (!this.hasProblemsSince(checkpoint)) {
                 this.problems.error(
                     this.location(),
-                    "Expected declaration attribute."
+                    "Expected a declaration attribute."
                 );
             }
 

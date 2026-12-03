@@ -70,7 +70,7 @@ export class StatementExpressionParser extends ParserBase {
         this.problems.addAll(tentative);
         if (!expression && recorded.tokens.every(token => token.kind === TokenKind.Comment
             || token.kind === TokenKind.Newline) && tentative.isEmpty()) {
-            this.problems.error(this.location(), `Expected expression in ${description}.`);
+            this.problems.error(this.location(), `Expected an expression in ${description}.`);
         }
         return {
             expression: tentative.isEmpty() ? expression : undefined,
@@ -127,12 +127,12 @@ export class StatementExpressionParser extends ParserBase {
             const value = this.syntaxText(token);
             if (value === '=' || value === ':=') {
                 this.problems.error(this.location(token),
-                    `Operator '${value}' ist in einem Ausdruck nicht zulässig.${
-                        value === '=' ? " Für Vergleiche '==' verwenden." : ''}`);
+                    `Operator '${value}' is not allowed in an expression.${
+                        value === '=' ? " Use '==' for comparisons." : ''}`);
                 invalid++;
             } else if (this.isKeyword('IF')) {
                 this.problems.error(this.location(token),
-                    'Bedingte IF-Ausdrücke werden von RTOS-UH nicht unterstützt.');
+                    'RTOS-UH does not support conditional IF expressions.');
                 invalid++;
             }
             if (value === '(' || value === '[') brackets.push(value);

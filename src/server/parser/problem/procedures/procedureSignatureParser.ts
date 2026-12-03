@@ -22,7 +22,7 @@ export class ProcedureSignatureParser extends ParserBase {
         if (returns) {
             this.expectLeftParenthesis("Expected '(' after RETURNS.");
             resultType = new ProblemDataTypeParser(this.context).parse();
-            if (!resultType) this.problems.error(this.location(), 'Expected procedure result type.');
+            if (!resultType) this.problems.error(this.location(), 'Expected a procedure result type.');
             if (!this.expectRightParenthesis("Expected ')' after procedure result type.")) {
                 this.synchronize([')', 'GLOBAL', ',', ';', 'END', 'MODEND']);
                 this.acceptRightParenthesis();
@@ -45,7 +45,7 @@ export class ProcedureSignatureParser extends ParserBase {
             if (parameter) parameters.push(parameter);
             else {
                 if (!this.hasProblemsSince(checkpoint)) {
-                    this.problems.error(this.location(), 'Expected procedure signature parameter.');
+                    this.problems.error(this.location(), 'Expected a parameter in the procedure signature.');
                 }
                 this.synchronize([',', ')', ';', 'GLOBAL', 'RETURNS', 'END', 'MODEND']);
             }

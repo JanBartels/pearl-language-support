@@ -223,5 +223,5 @@ test('RTOS-UH M22: label before CASE FIN does not consume FIN', () => {
 
 test('label before MODEND still requires a statement', () => {
     const r = analyze('Mark: MODEND;');
-    assert.ok(r.problems.includes('Expected statement after label.'));
+    assert.ok(r.problems.includes('Expected a statement after the label.'));
 });

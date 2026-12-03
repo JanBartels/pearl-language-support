@@ -89,7 +89,7 @@ test('ordinary scalar parameters and empty signature remain unchanged', () => {
 test('virtual dimensions require a following parameter type', () => {
     const result = parse('SPC MYPROC ENTRY( () ) GLOBAL;');
     assert.ok(result.problems.some(problem =>
-        problem.message === 'Expected parameter type in procedure signature.'));
+        problem.message === 'Expected a parameter type in the procedure signature.'));
 });
 
 test('REF PROC uses the same parameter grammar as SPC ENTRY', () => {

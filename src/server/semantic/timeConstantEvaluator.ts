@@ -64,7 +64,7 @@ export class TimeConstantEvaluator {
         if (minutes < BigInt(0) || minutes > BigInt(59)) {
             this.context.reportInvalidClockConstant(
                 node.minutes,
-                'Die Minutenangabe einer CLOCK-Konstante muss zwischen 0 und 59 liegen.'
+                'Minutes in a CLOCK constant must be in the range 0 to 59.'
             );
             return undefined;
         }
@@ -75,7 +75,7 @@ export class TimeConstantEvaluator {
         ) {
             this.context.reportInvalidClockConstant(
                 node.seconds,
-                'Die Sekundenangabe einer CLOCK-Konstante muss zwischen 0 und kleiner 60 liegen.'
+                'Seconds in a CLOCK constant must be at least 0 and less than 60.'
             );
             return undefined;
         }

@@ -73,7 +73,7 @@ test('unknown names report only the existing UnknownIdentifier diagnostic', () =
 
 test('malformed statements keep independent diagnostics and following bindings', () => {
     const r = analyze(`ENABLE; DISABLE Value; TRIGGER Alarm;`);
-    assert.equal(r.syntax.filter(message => /Expected interrupt name/.test(message)).length, 1);
+    assert.equal(r.syntax.filter(message => /Expected an interrupt name/.test(message)).length, 1);
     assert.deepEqual(r.codes, [SemanticDiagnosticCode.InvalidInterruptOperand]);
     assert.equal(r.semantic.bindings.get(r.statements[2].interrupt!.segments[0].identifier)?.name.value, 'Alarm');
 });

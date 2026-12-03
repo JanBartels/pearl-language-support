@@ -56,8 +56,8 @@ test('a non-REF STRUCT IDENT formal checks the target type of a REF actual', () 
         END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code), [mismatch, mismatch]);
-    assert.match(result.errors[0].message, /erwartet HS2, erhalten Other2/);
-    assert.match(result.errors[1].message, /erwartet HS2, erhalten REF Other2/);
+    assert.match(result.errors[0].message, /expected HS2, but got Other2/);
+    assert.match(result.errors[1].message, /expected HS2, but got REF Other2/);
 });
 
 test('function calls share IDENT target type validation with CALL', () => {
@@ -72,7 +72,7 @@ test('function calls share IDENT target type validation with CALL', () => {
         END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code), [mismatch]);
-    assert.match(result.errors[0].message, /erwartet HS, erhalten REF Other/);
+    assert.match(result.errors[0].message, /expected HS, but got REF Other/);
 });
 
 test('IDENT through REF respects target protection, not INV on the pointer variable', () => {
@@ -93,7 +93,7 @@ test('IDENT through REF respects target protection, not INV on the pointer varia
         END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code), [protection]);
-    assert.match(result.errors[0].message, /INV-geschuetzt|INV-geschützt/);
+    assert.match(result.errors[0].message, /INV-protected/);
 });
 
 test('a non-REF IDENT formal rejects untyped VOID references', () => {
@@ -123,7 +123,7 @@ test('REF target comparison also resolves a TYPE alias of the reference', () => 
         END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(d => d.code), [mismatch]);
-    assert.match(result.errors[0].message, /erwartet HS, erhalten/);
+    assert.match(result.errors[0].message, /expected HS, but got/);
 });
 
 test('scalar IDENT also rejects REF with an incompatible target type', () => {

@@ -173,7 +173,7 @@ test('INV REF protects the pointer, while REF INV protects its selected target',
     classified(at(result, 'E', 3), Kind.StructComponent, [Attribute.Readonly]);
     classified(at(result, 'Q', 2), Kind.DataObject, []);
     classified(at(result, 'Q', 3), Kind.DataObject, []);
-    assert.equal(result.semanticErrors.filter(message => message.includes('INV-geschützt')).length, 1);
+    assert.equal(result.semanticErrors.filter(message => message.includes('INV-protected')).length, 1);
 });
 
 test('INV on an entire structure protects its components, not components of an ordinary structure', () => {
@@ -198,7 +198,7 @@ test('INV on an entire structure protects its components, not components of an o
     classified(at(result, 'X', 2), Kind.StructComponent, [Attribute.Readonly]);
     classified(at(result, 'SI', 2), Kind.DataObject, [Attribute.Readonly]);
     classified(at(result, 'R', 3), Kind.StructComponent, [Attribute.Readonly]);
-    assert.equal(result.semanticErrors.filter(message => message.includes('INV-geschützt')).length, 3);
+    assert.equal(result.semanticErrors.filter(message => message.includes('INV-protected')).length, 3);
 });
 
 test('each implicit REF boundary replaces rather than inherits the pointer protection', () => {
@@ -217,7 +217,7 @@ test('each implicit REF boundary replaces rather than inherits the pointer prote
     classified(at(result, 'Next', 1), Kind.StructComponent, []);
     classified(at(result, 'Next', 2), Kind.StructComponent, []);
     classified(at(result, 'Data', 2), Kind.StructComponent, [Attribute.Readonly]);
-    assert.equal(result.semanticErrors.filter(message => message.includes('INV-geschützt')).length, 1);
+    assert.equal(result.semanticErrors.filter(message => message.includes('INV-protected')).length, 1);
 });
 
 test('CONT through an INV REF can write its mutable target', () => {
@@ -231,5 +231,5 @@ test('CONT through an INV REF can write its mutable target', () => {
     assert.deepEqual(result.errors, []);
     classified(at(result, 'P', 2), Kind.DataObject, [Attribute.Readonly]);
     classified(at(result, 'P', 3), Kind.DataObject, [Attribute.Readonly]);
-    assert.equal(result.semanticErrors.filter(message => message.includes('INV-geschützt')).length, 1);
+    assert.equal(result.semanticErrors.filter(message => message.includes('INV-protected')).length, 1);
 });

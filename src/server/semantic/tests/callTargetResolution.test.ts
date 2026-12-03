@@ -58,8 +58,8 @@ test('explicit and implicit calls with unknown targets each report UnknownIdenti
     assert.deepEqual(result.problems, []);
     assert.deepEqual(result.calls.map(c => c.target?.value), ['somethingUndefined', 'anotherUndefined']);
     assert.deepEqual(result.errors.map(d => [d.code, d.message]), [
-        [SemanticDiagnosticCode.UnknownIdentifier, "Unbekannter Bezeichner 'somethingUndefined'."],
-        [SemanticDiagnosticCode.UnknownIdentifier, "Unbekannter Bezeichner 'anotherUndefined'."]
+        [SemanticDiagnosticCode.UnknownIdentifier, "Unknown identifier 'somethingUndefined'."],
+        [SemanticDiagnosticCode.UnknownIdentifier, "Unknown identifier 'anotherUndefined'."]
     ]);
     const calls = result.resolutions.all.filter(r => r.reference.kind === SymbolReferenceKind.Call);
     assert.deepEqual(calls.map(r => r.kind), ['unresolved', 'unresolved']);

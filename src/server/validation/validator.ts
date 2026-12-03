@@ -90,7 +90,7 @@ export class Validator {
             if (!definition.location) continue;
             problems.warning(
                 definition.location,
-                `Makro '${definition.name}' wird nicht verwendet.`,
+                `Macro '${definition.name}' is unused.`,
                 { code: UNUSED_MACRO_DIAGNOSTIC_CODE, tags: [ProblemTag.Unnecessary] }
             );
         }
@@ -100,11 +100,11 @@ export class Validator {
         const inactiveRegions = new PreprocessorInactiveRegionCollector().collectWithOrigins(
             preprocessorConditionalBlocks
         );
-        this.addInactiveRegionHints(problems, inactiveRegions, 'Inaktiver Code (Präprozessor).');
+        this.addInactiveRegionHints(problems, inactiveRegions, 'Inactive code (preprocessor).');
 
         const first = runCompilerFirstPass(input, settings, resolver, this.logger);
         const { ast, compilerBlockComments, metadata, compilerInactiveRegions, compilerControls: compilerControlMetadata } = first;
-        this.addInactiveRegionHints(problems, compilerInactiveRegions, 'Inaktiver Code (Compiler).');
+        this.addInactiveRegionHints(problems, compilerInactiveRegions, 'Inactive code (compiler).');
         this.addCompilerProblems(problems, first.lexicalProblems, metadata.includeOccurrences);
         this.addCompilerProblems(problems, first.parserProblems, metadata.includeOccurrences);
 

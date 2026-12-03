@@ -92,12 +92,12 @@ test('READ/WRITE local recovery preserves later statements', () => {
 test('READ/WRITE BY rejects unsupported positioning formats, without swallowing the following statement', () => {
     const r = parse('READ A FROM Disk BY RST(Status); WRITE A TO Disk;');
     assert.equal(r.statements.length, 2);
-    assert.ok(r.syntax.some(m => m.includes('expects S(')));
+    assert.ok(r.syntax.some(m => m.includes('require S(')));
 });
 
 test('RTOS-UH rejects I/O segments but retains them for local recovery', () => {
     const r = parse('READ Values(1:3) FROM Disk; WRITE Values(2:3), Values(1) TO Disk;');
-    assert.equal(r.syntax.filter(m => m.includes('does not support array segments')).length, 2);
+    assert.equal(r.syntax.filter(m => m.includes('do not support array segments')).length, 2);
     assert.deepEqual(r.statements.map(s => s.objects.length), [1, 2]);
     assert.equal(r.statements[0].objects[0].kind.toString(), r.statements[1].objects[0].kind.toString());
     assert.equal(r.statements[0].objects[0].dumpLabel(), 'IoSegment');
@@ -107,7 +107,7 @@ test('RTOS-UH rejects I/O segments but retains them for local recovery', () => {
 
 test('RTOS-UH rejects multidimensional segments, retaining their AST for navigation', () => {
     const r = parse('READ Matrix(1, 2:3) FROM Disk; WRITE Matrix(2, 1:3) TO Disk;');
-    assert.equal(r.syntax.filter(m => m.includes('does not support array segments')).length, 2);
+    assert.equal(r.syntax.filter(m => m.includes('do not support array segments')).length, 2);
     assert.equal(r.statements[0].objects[0].dumpLabel(), 'IoSegment');
     assert.equal(r.statements[1].objects[0].dumpLabel(), 'IoSegment');
 });
@@ -144,7 +144,7 @@ test('original compiler reference case 11 rejects both WRITE slices but continue
         WRITE Matrix(1, 2:3) TO Disk;
         WRITE Values TO Disk;
         WRITE (A+1), B TO Disk;`);
-    assert.equal(r.syntax.filter(m => m.includes('does not support array segments')).length, 2);
+    assert.equal(r.syntax.filter(m => m.includes('do not support array segments')).length, 2);
     assert.equal(r.statements.length, 4);
     assert.deepEqual(r.statements.map(s => s.objects[0]?.dumpLabel()),
         ['IoSegment', 'IoSegment', 'NameExpression', 'ParenthesizedExpression']);

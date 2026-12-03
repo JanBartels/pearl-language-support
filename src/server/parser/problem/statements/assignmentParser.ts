@@ -35,7 +35,7 @@ export class AssignmentParser extends ParserBase {
         this.skipTrivia();
         const identifier = this.acceptIdentifier();
         if (!identifier) {
-            this.problems.error(this.location(), "Expected assignment target after CONT.");
+            this.problems.error(this.location(), "Expected an assignment target after CONT.");
             this.synchronize([';', 'END', 'MODEND', 'FIN', 'ELSE', 'ALT', 'OUT']);
             this.acceptSemicolon();
             return undefined;
@@ -46,7 +46,7 @@ export class AssignmentParser extends ParserBase {
     private parseAssignment(identifier: Token, cont?: Token): AssignmentNode | undefined {
         const target = new NameExpressionParser(this.context).parseAfterIdentifier(identifier);
         this.skipProductionTrivia();
-        const operator = this.expectOperator([':=', '='], 'Expected assignment operator after name.');
+        const operator = this.expectOperator([':=', '='], 'Expected an assignment operator after the name.');
         if (!operator) {
             this.synchronize([';', 'END', 'MODEND', 'FIN', 'ELSE', 'ALT', 'OUT']);
             this.acceptSemicolon();

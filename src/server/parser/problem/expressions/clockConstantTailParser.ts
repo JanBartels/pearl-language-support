@@ -22,7 +22,7 @@ export class ClockConstantTailParser extends TailParser {
         }
 
         const minutes = this.expectIntegerLiteral(
-            'Expected CLOCK minute value after first colon.'
+            "Expected a CLOCK minute value after the first ':'."
         );
 
         if (!minutes) {
@@ -34,7 +34,7 @@ export class ClockConstantTailParser extends TailParser {
         }
 
         const seconds = this.expectNumberLiteral(
-            'Expected CLOCK second value after second colon.'
+            "Expected a CLOCK second value after the second ':'."
         );
 
         if (!seconds) {
@@ -46,7 +46,7 @@ export class ClockConstantTailParser extends TailParser {
         if (!/^\d+(?:\.\d+)?$/.test(secondsText)) {
             this.problems.error(
                 this.location(seconds),
-                'CLOCK seconds must be an integer or a decimal fraction without exponent.'
+                'CLOCK seconds must be an integer or a decimal fraction without an exponent.'
             );
             return undefined;
         }

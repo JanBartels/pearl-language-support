@@ -22,7 +22,7 @@ export class ProcedureParameterTypeParser extends ParserBase {
             if (direction) qualifiers.push(this.tokenValue(direction));
             this.skipProductionTrivia();
             const dationClass = this.expectKeyword(['ALPHIC', 'BASIC', 'ALL'],
-                'Expected DATION class after direction.');
+                'Expected a DATION class after the transfer direction.');
             if (dationClass) qualifiers.push(this.tokenValue(dationClass));
 
             this.skipProductionTrivia();
@@ -31,9 +31,9 @@ export class ProcedureParameterTypeParser extends ParserBase {
                 qualifiers.push(this.tokenValue(control));
                 this.expectLeftParenthesis("Expected '(' after CONTROL.");
                 this.skipProductionTrivia();
-                const all = this.expectKeyword('ALL', "Expected 'ALL' in CONTROL(...).");
+                const all = this.expectKeyword('ALL', "Expected ALL in the CONTROL attribute.");
                 if (all) qualifiers.push(this.tokenValue(all));
-                this.expectRightParenthesis("Expected ')' after CONTROL(ALL).");
+                this.expectRightParenthesis("Expected ')' to close the CONTROL attribute.");
             }
         }
         return new ProcedureParameterTypeNode(this.tokenValue(keyword), qualifiers);

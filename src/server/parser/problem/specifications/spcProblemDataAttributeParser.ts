@@ -26,7 +26,7 @@ export class SpcProblemDataAttributeParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                "Expected data type after 'INV'."
+                "Expected a data type after INV."
             );
 
             this.synchronizeSpcProblemDataAttribute();
@@ -45,7 +45,7 @@ export class SpcProblemDataAttributeParser extends ParserBase {
         ])) {
             this.problems.error(
                 this.location(),
-                "Initialization attribute is not allowed in SPC."
+                "An initialization attribute is not allowed in SPC."
             );
 
             new InitializationAttributeParser(

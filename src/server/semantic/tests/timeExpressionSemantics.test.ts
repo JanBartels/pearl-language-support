@@ -132,7 +132,7 @@ test('time expressions are analyzed in IF conditions and reject wrong operand ty
         END;`);
     assert.deepEqual(r.syntax, []);
     assert.equal(r.errors.length, 1);
-    assert.match(r.errors[0].message, /IF-Bedingung.*BIT\(1\)/);
+    assert.match(r.errors[0].message, /IF condition.*BIT\(1\)/);
 });
 
 test('CLOCK lookahead does not consume CASE index ranges', () => {

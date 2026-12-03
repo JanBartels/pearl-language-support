@@ -19,7 +19,7 @@ export class DefineDirectiveParser extends ParserBase {
     override parse(): DefineDeclarationNode | undefined {
         const checkpoint = this.problemCheckpoint();
         this.skipTrivia();
-        const name = this.expectIdentifier('Expected constant name after #DEFINE.');
+        const name = this.expectIdentifier('Expected a constant name after #DEFINE.');
         if (!name) return undefined;
         this.skipTrivia();
         const equals = this.acceptOperator('=');

@@ -52,7 +52,7 @@ test('CALL and function diagnostics preserve both declared STRUCT TYPE names', (
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(e => e.code), [mismatch, mismatch]);
     for (const error of result.errors) {
-        assert.match(error.message, /erwartet HS, erhalten Other\./);
+        assert.match(error.message, /expected HS, but got Other\./);
         assert.doesNotMatch(error.message, /STRUCT\[\.\.\.\]/);
     }
 });
@@ -68,7 +68,7 @@ test('REF parameter diagnostics retain named target types', () => {
         END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(e => e.code), [mismatch]);
-    assert.match(result.errors[0].message, /erwartet REF HS, erhalten REF Other\./);
+    assert.match(result.errors[0].message, /expected REF HS, but got REF Other\./);
 });
 
 test('array IDENT diagnostics retain their named element types', () => {
@@ -83,7 +83,7 @@ test('array IDENT diagnostics retain their named element types', () => {
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(e => e.code), [mismatch]);
     assert.match(result.errors[0].message, /VIRTUAL ARRAY\(rank 1\) OF HS/);
-    assert.match(result.errors[0].message, /ARRAY\(1:4\) OF Other/);
+    assert.match(result.errors[0].message, /ARRAY\(4\) OF Other/);
 });
 
 test('anonymous STRUCT mismatch displays components without inventing TYPE names', () => {
@@ -95,5 +95,5 @@ test('anonymous STRUCT mismatch displays components without inventing TYPE names
         END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(e => e.code), [mismatch]);
-    assert.match(result.errors[0].message, /erwartet STRUCT\[E FIXED\], erhalten STRUCT\[E FLOAT\]/);
+    assert.match(result.errors[0].message, /expected STRUCT\[E FIXED\], but got STRUCT\[E FLOAT\]/);
 });

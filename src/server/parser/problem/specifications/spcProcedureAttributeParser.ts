@@ -12,7 +12,7 @@ export class SpcProcedureAttributeParser extends ParserBase {
         const colon = this.isOperator(':') ? this.acceptOperator(':') : undefined;
         const signature = new ProcedureSignatureParser(this.context).parse();
         if (!signature) {
-            if (colon) this.problems.error(this.location(), 'Expected PROC after SPC colon.');
+            if (colon) this.problems.error(this.location(), "Expected PROC after ':' in SPC.");
             return undefined;
         }
         const global = new GlobalAttributeParser(this.context).parse();

@@ -135,7 +135,7 @@ test('a compiler +G procedure is an external entry without PEARL GLOBAL', () => 
     `);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.result.diagnostics.map(d => d.message),
-        ["Symbol 'Unused' wird nicht verwendet."]);
+        ["Symbol 'Unused' is unused."]);
     const entry = result.result.usages.all.find(u => u.declaration.value === 'Entry')!;
     assert.equal(entry.externallyVisible, true);
     assert.equal(entry.unused, false);
@@ -195,7 +195,7 @@ test('local SPC/PROC declaration sites are counted as one definition, not as use
     const result = analyze(`SPC Helper PROC; Helper: PROC; END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.result.diagnostics.map(d => d.message),
-        ["Symbol 'Helper' wird nicht verwendet."]);
+        ["Symbol 'Helper' is unused."]);
     assert.equal(result.result.usages.all.filter(u => u.declaration.value === 'Helper').length, 1);
 });
 
@@ -261,8 +261,8 @@ test('Validator publishes unused warnings and the reusable usage index', async (
         { macros: {}, warnOnCharTruncation: true } as Parameters<InstanceType<typeof Validator>['analyze']>[1]
     );
     assert.deepEqual(result.problems.toArray().map(problem => problem.message),
-        ["Variable 'Used' wird beschrieben, aber niemals gelesen.",
-         "Symbol 'Unused' wird nicht verwendet."]);
+        ["Variable 'Used' is written but never read.",
+         "Symbol 'Unused' is unused."]);
     const usages = result.rootAnalysis.semanticContext!.symbolUsages.all;
     assert.equal(usages.find(usage => usage.declaration.value === 'Used')?.unused, false);
     assert.equal(usages.find(usage => usage.declaration.value === 'Unused')?.unused, true);
@@ -303,13 +303,13 @@ test('distinguishes a read from a write, including self-increment and array indi
     assert.equal(byName('Values').written, true);
     assert.deepEqual(result.result.diagnostics.filter(d =>
         d.code === SemanticDiagnosticCode.WrittenButNeverRead).map(d => d.message), [
-            "Variable 'OnlyWritten' wird beschrieben, aber niemals gelesen.",
-            "Variable 'Values' wird beschrieben, aber niemals gelesen."
+            "Variable 'OnlyWritten' is written but never read.",
+            "Variable 'Values' is written but never read."
         ]);
     assert.deepEqual(result.result.diagnostics.filter(d =>
         d.code === SemanticDiagnosticCode.ReadButNeverWritten).map(d => d.message), [
-            "Variable 'OnlyRead' wird gelesen, aber niemals beschrieben.",
-            "Variable 'Idx' wird gelesen, aber niemals beschrieben."
+            "Variable 'OnlyRead' is read but never written.",
+            "Variable 'Idx' is read but never written."
         ]);
     const writeRef = byName('OnlyWritten').references[0].identifier;
     assert.equal(result.result.usages.lookupAccess(writeRef)?.kind, SymbolAccessKind.Write);
@@ -486,7 +486,7 @@ test('REF INV FIXED INIT of an invariant constant is an address use', () => {
     assert.equal(ix.accesses[0].kind, SymbolAccessKind.Address);
     assert.equal(rix.unused, true);
     assert.deepEqual(result.result.diagnostics.map(d => d.message),
-        ["Symbol 'RIX' wird nicht verwendet."]);
+        ["Symbol 'RIX' is unused."]);
 });
 
 test('a normal function-like PROC use is a bound symbol reference', () => {
@@ -612,7 +612,7 @@ MODEND;`;
         { macros: {}, warnOnCharTruncation: true } as Parameters<InstanceType<typeof Validator>['analyze']>[1]
     );
     const all = result.problems.toArray();
-    const inactive = all.filter(d => d.message.startsWith('Inaktiver Code'));
+    const inactive = all.filter(d => d.message.startsWith('Inactive code'));
     assert.equal(inactive.length, 1);
     assert.deepEqual(inactive[0]!.tags, [ProblemTag.Unnecessary]);
     assert.equal(text.slice(inactive[0]!.location.span.start, inactive[0]!.location.span.end),
@@ -878,7 +878,7 @@ test('assignments use the selected source and target types, not their base symbo
     assert.equal(value.read, true);
     assert.deepEqual(result.result.diagnostics.filter(d =>
         d.code === SemanticDiagnosticCode.ReadButNeverWritten).map(d => d.message), [
-        "Variable 'Value' wird gelesen, aber niemals beschrieben."
+        "Variable 'Value' is read but never written."
     ]);
 });
 
@@ -1020,8 +1020,8 @@ test('FIT reads only the left value and uses right numeric type information', ()
     }
     for (const name of ['X', 'F']) assert.deepEqual(access(name).accesses.map(a => a.kind), [SymbolAccessKind.Read]);
     assert.deepEqual(r.result.diagnostics.map(d => d.message), [
-        "Variable 'X' wird gelesen, aber niemals beschrieben.",
-        "Variable 'F' wird gelesen, aber niemals beschrieben."
+        "Variable 'X' is read but never written.",
+        "Variable 'F' is read but never written."
     ]);
 });
 
@@ -1053,7 +1053,7 @@ test('LWB and UPB use direct concrete array bounds and CHAR length, not stored v
         const dim = index.all.find(u => u.declaration.value === 'Dim')!;
         assert.deepEqual(dim.accesses.map(a => a.kind), [SymbolAccessKind.Read]);
     }
-    assert.deepEqual(r.result.diagnostics.map(d => d.message), ["Variable 'Dim' wird gelesen, aber niemals beschrieben."]);
+    assert.deepEqual(r.result.diagnostics.map(d => d.message), ["Variable 'Dim' is read but never written."]);
 });
 
 test('direct virtual array bound access uses descriptor information, not element values', () => {

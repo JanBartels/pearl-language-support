@@ -62,7 +62,7 @@ export class CaseStatementParser extends ParserBase {
             }
 
             // Recover unsupported statements before an ALT instead of swallowing FIN/END.
-            this.problems.error(this.location(), "Expected ALT, OUT or FIN in CASE statement.");
+            this.problems.error(this.location(), "Expected ALT, OUT, or FIN in the CASE statement.");
             new BodyParser(this.context).parseStatements(["ALT", "OUT", "FIN"]);
         }
 

@@ -23,7 +23,7 @@ export class CompilerModeParser extends ParserBase {
             return undefined;
         }
 
-        if (!this.expectEquals("Expected '=' after 'MODE'.")) {
+        if (!this.expectEquals("Expected '=' after MODE.")) {
             this.synchronize([';', 'MODULE', 'SHELLMODULE']);
             this.acceptSemicolon();
             return new CompilerModeNode(
@@ -35,7 +35,7 @@ export class CompilerModeParser extends ParserBase {
         const modes: SourceValue<string>[] = [];
         do {
             this.skipProductionTrivia();
-            const modeToken = this.expectIdentifier('Expected compiler mode.');
+            const modeToken = this.expectIdentifier('Expected a compiler mode.');
             if (!modeToken) {
                 this.synchronize([';', 'MODULE', 'SHELLMODULE']);
                 break;

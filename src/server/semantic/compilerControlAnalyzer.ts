@@ -72,8 +72,8 @@ export class CompilerControlAnalyzer {
                         code: SemanticDiagnosticCode.InvalidRCompilerOptionLength,
                         severity: SemanticDiagnosticSeverity.Warning,
                         location: comment.location,
-                        message: 'Compileroption R erlaubt maximal 8 Hexziffern (32 Bit). '
-                            + 'RTOS-UH kann eine ungueltige Steuerkommentar-Angabe ohne Warnung ignorieren.'
+                        message: 'Compiler option R allows at most 8 hexadecimal digits (32 bits). '
+                            + 'RTOS-UH may silently ignore an invalid compiler control comment.'
                     });
                 }
                 continue;
@@ -102,8 +102,8 @@ export class CompilerControlAnalyzer {
                 code: SemanticDiagnosticCode.MarkerOptionWithoutNoLineStop,
                 severity: SemanticDiagnosticSeverity.Warning,
                 location: comment.location,
-                message: 'Die Markierungsoption /*+M*/ kann ohne MODE=NOLSTOP die Laufzeit erheblich '
-                    + 'verlangsamen. MODE=NOLSTOP reduziert den Aufwand, deaktiviert jedoch den Zeilenstop.'
+                message: 'The marker option /*+M*/ may significantly increase execution time without MODE=NOLSTOP. '
+                    + 'MODE=NOLSTOP reduces the overhead but disables line stops.'
             });
         }
 
@@ -154,8 +154,8 @@ export class CompilerControlAnalyzer {
                         code: SemanticDiagnosticCode.GProcedureAfterFirstTask,
                         severity: SemanticDiagnosticSeverity.Error,
                         location: comment.location,
-                        message: `PROC '${procedure.name.value}' mit /*+G*/ muss vor der `
-                            + 'ersten TASK des Moduls stehen (RTOS-UH-Laderbedingung).'
+                        message: `PROC '${procedure.name.value}' with /*+G*/ must precede the `
+                            + 'first TASK of the module (RTOS-UH loader requirement).'
                     });
                 }
 
@@ -167,8 +167,8 @@ export class CompilerControlAnalyzer {
             code: SemanticDiagnosticCode.GOptionOutsideProcedureHeader,
             severity: SemanticDiagnosticSeverity.Warning,
             location: comment.location,
-            message: '/*+G*/ wird von RTOS-UH nur unmittelbar hinter PROC oder PROCEDURE '
-                + 'im Prozedurkopf berücksichtigt.'
+            message: 'RTOS-UH recognizes /*+G*/ only immediately after PROC or PROCEDURE '
+                + 'in the procedure header.'
         });
     }
 
