@@ -16,6 +16,7 @@ import type { SemanticContext } from '../../semantic/semanticContext';
 import { defaultSettings } from '../../settings/pearlSettings';
 import type { Logger } from '../../utility/logging/logger';
 import { Validator } from '../validator';
+import { readListing } from './rtosUhProbeListing';
 
 const logger: Logger = { info() {}, warn() {}, error() {} };
 const root = join(__dirname, 'fixtures', 'rtosUhCompilerProbes');
@@ -23,38 +24,6 @@ const rounds = [
     ['PREPROC5', 'I', 3], ['PREPROC6', 'J', 4], ['PREPROC7', 'K', 20],
     ['PREPROC8', 'L', 29], ['PREPROZ9', 'M', 34], ['PREPROZ10', 'N', 10]
 ] as const;
-
-// The listings, not the provisional README predictions, are the compiler oracle.
-interface Listing {
-    readonly errorLines: readonly number[];
-    readonly warningLines: readonly number[];
-    readonly aborted: boolean;
-}
-
-function readListing(text: string): Listing {
-    assert.match(text, /PowerPC-RTOS-PEARL90-16\.7-M/);
-    let sourceLine: number | undefined;
-    const errorLines: number[] = [];
-    const warningLines: number[] = [];
-    for (const line of text.split(/\r\n|\r|\n/)) {
-        const source = /^=\s*(\d+)\s/.exec(line);
-        if (source) sourceLine = Number(source[1]);
-        if (/<ERROR>|<WARNING>/.test(line)) {
-            assert.notEqual(sourceLine, undefined, 'Diagnostic without source line');
-            (line.includes('<ERROR>') ? errorLines : warningLines).push(sourceLine!);
-        }
-    }
-    const summary = /\b(\d+)\s+ERRORS?\./.exec(text);
-    const aborted = /Premature end of input-file:ABORTED/.test(text);
-    if (aborted) {
-        assert.equal(summary, null);
-        assert.ok(errorLines.length > 0);
-    } else {
-        assert.ok(summary, 'Missing compiler summary');
-        assert.equal(errorLines.length, Number(summary[1]), 'Listing and summary disagree');
-    }
-    return { errorLines, warningLines, aborted };
-}
 
 // An explicit list, never a general tolerance for a different error count.
 const abortedHeaders = new Set(['K12', 'K13', 'K14', 'K16', 'K18', 'K19', 'L23']);
@@ -68,6 +37,7 @@ errors(Code.InvariantReferenceResult, [...abortedHeaders].join(' '));
 errors(Code.InvalidReturnType, 'K15 K17 L19 L21 L22');
 errors(Code.ProtectedReferenceVariableTransfer, 'L18');
 errors(Code.InvalidCallArgumentType, 'L24 L25 M31 M32');
+errors(Code.MutableReferenceToCharacterLiteral, 'M30');
 errors(Code.AssignmentToInvariant, 'L27');
 errors(Code.InvalidIdentificationArgument, 'M05 M06 M17 M33');
 
@@ -89,8 +59,7 @@ const expectedWarnings = new Map<string, readonly Code[]>([
     ['M25', [Code.OverlappingCaseAlternative]],
     ['M26', [Code.OverlappingCaseAlternative]],
     ['M27', [Code.RedundantCaseSelection]],
-    ['M28', [Code.OverlappingCaseAlternative]],
-    ['M30', [Code.MutableReferenceToCharacterLiteral]]
+    ['M28', [Code.OverlappingCaseAlternative]]
 ]);
 const usageWarnings = new Set([Code.UnusedSymbol, Code.ReadButNeverWritten, Code.WrittenButNeverRead]);
 
@@ -164,9 +133,8 @@ for (const [directory, prefix, count] of rounds) {
             assert.ok(context);
             const actualErrors = [...result.problems].filter(p => p.severity === Severity.Error);
             // J01: report both unmatched directives, not just the final FIN.
-            // M30: conflicting Regression24/RTOS-UH evidence, see package 02.
             // Aborted REF INV result: retain primary error, avoid cascades.
-            const expectedLines = id === 'J01' ? [11, 12, 14] : id === 'M30' ? []
+            const expectedLines = id === 'J01' ? [11, 12, 14]
                 : listing.aborted ? listing.errorLines.slice(0, 1) : listing.errorLines;
             assert.deepEqual(actualErrors.map(p => sourceLine(p.location, uri)).sort((a, b) => a - b),
                 [...expectedLines].sort((a, b) => a - b), actualErrors.map(p => p.message).join('\n'));

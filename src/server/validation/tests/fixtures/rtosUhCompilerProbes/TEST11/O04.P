@@ -1,0 +1,14 @@
+! O04: Writable generic REF, 'abcd', explicit RETURN
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO04;
+PROBLEM;
+Reg10P: PROC(V REF STRUCT[]);
+    RETURN;
+END;
+Reg10: PROC;
+    Reg10P('abcd');
+END;
+MODEND;

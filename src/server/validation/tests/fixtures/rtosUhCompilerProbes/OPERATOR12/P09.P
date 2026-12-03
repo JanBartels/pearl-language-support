@@ -1,0 +1,26 @@
+! P09: Scalar alias versus direct FIXED reversed
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPQ09;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+TYPE Count FIXED(15);
+OPERATOR +(A INV Pair IDENT, B Count) RETURNS(BIT);
+    RETURN('1'B);
+END;
+OPERATOR +(A INV Pair IDENT, B FIXED(15)) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    DCL N FIXED(15);
+    DCL C Count;
+    X=X+N;
+    Flag=X+N;
+    X=X+C;
+    Flag=X+C;
+END;
+MODEND;

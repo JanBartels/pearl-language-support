@@ -90,6 +90,10 @@ export interface ExpressionTypeResolverContext {
  * have no inferred type until their full semantics is implemented.
  */
 export class ExpressionTypeResolver {
+    // Analysis-local provenance, not general addressability. Only a resolved
+    // direct function result can participate in the operator IDENT exception.
+    private readonly directFunctionResults = new WeakSet<ExpressionNode>();
+
     constructor(private readonly context: ExpressionTypeResolverContext) {}
 
     resolve(node: ExpressionNode | undefined, environment: Environment): SemanticType | undefined {
@@ -254,6 +258,9 @@ export class ExpressionTypeResolver {
                     return undefined;
                 type = symbol.signature.resultType;
             }
+        }
+        if (type && symbol.kind === SymbolKind.Procedure && node.segments.length === 1) {
+            this.directFunctionResults.add(node);
         }
         return type;
     }
@@ -584,20 +591,21 @@ export class ExpressionTypeResolver {
     private overloaded(operator: SourceValue<string>, operands: readonly ExpressionNode[],
         types: readonly (SemanticType | undefined)[], environment: Environment): OperatorResolution {
         const result = resolveOperatorOverload(operator, operands, types, environment, this.context,
-            expression => this.isOperatorTemporary(expression));
+            expression => this.isOperatorOperandTemporary(expression));
         if (result.kind === 'bound') this.context.bindOperator(operator, result.overload);
         else if (result.kind === 'ambiguous') this.context.reportAmbiguousOperator(operator, result.candidates);
         else if (result.kind === 'inapplicable') this.context.reportInvalidExpressionOperands(operator);
         return result;
     }
 
-    private isOperatorTemporary(expression: ExpressionNode): boolean {
+    private isOperatorOperandTemporary(expression: ExpressionNode): boolean {
         let current: ExpressionNode | undefined = expression;
         while (current?.kind === AstKind.ParenthesizedExpression) {
             current = (current as ParenthesizedExpressionNode).expression;
         }
-        return (current instanceof DyadicExpressionNode || current instanceof MonadicExpressionNode)
-            && this.context.isBoundOperator(current.operator);
+        return current !== undefined && (this.directFunctionResults.has(current)
+            || ((current instanceof DyadicExpressionNode || current instanceof MonadicExpressionNode)
+                && this.context.isBoundOperator(current.operator)));
     }
 
     private dyadic(node: DyadicExpressionNode, environment: Environment): SemanticType | undefined {

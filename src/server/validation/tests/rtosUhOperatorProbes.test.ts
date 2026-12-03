@@ -14,10 +14,12 @@ import { SemanticDiagnosticCode as Code, SemanticDiagnosticSeverity } from '../.
 import { defaultSettings } from '../../settings/pearlSettings';
 import { decodeAnalysisResult, encodeAnalysisResult } from '../../utility/transport/analysisResultTransport';
 import { Validator } from '../validator';
+import { assertRound11Listing } from './rtosUhProbeListing';
 
-// Round 11 is a pending experiment, NOT an original-compiler oracle.
-// These are explicit expectations of the provisional V0.5.2 resolver.
-// Review each measured LP before moving the round into the oracle suite.
+// Original compiler results from 03.12.2026 are now available. The binding
+// expectations below still describe V0.5.2 (including known discrepancies),
+// NOT compiler-proven binding choices. See the measured table and explicit
+// discrepancy list. Correct these expectations together with each rule fix.
 const folder = join(__dirname, 'fixtures', 'rtosUhCompilerProbes', 'OPERATOR11');
 const logger = { info() {}, warn() {}, error() {} };
 const operand = Code.InvalidExpressionOperands;
@@ -28,8 +30,9 @@ interface Expected {
     readonly declarations: number;
     /** [source line of application, ordinal of declaration in source order] */
     readonly bindings: readonly (readonly [number, number])[];
-    /** At most one primary error per current probe. Syntax errors use text. */
+    /** Primary error; additional independent application errors are retained. */
     readonly error?: readonly [number, Code | 'Unexpected token in assignment.'];
+    readonly additionalError?: readonly [number, Code | 'Unexpected token in assignment.'];
 }
 const cases: Readonly<Record<string, Expected>> = {
     O00: { declarations: 1, bindings: [[15, 1]] }, // control
@@ -54,20 +57,42 @@ const cases: Readonly<Record<string, Expected>> = {
     O19: { declarations: 1, bindings: [], error: [15, operand] }, // INV actual
     O20: { declarations: 2, bindings: [[18, 1], [18, 2], [18, 1]] }, // both temporary structures
     O21: { declarations: 2, bindings: [[18, 1]], error: [18, operand] }, // writable temporary
-    O22: { declarations: 2, bindings: [[18, 1]], error: [18, operand] }, // scalar temporary
-    O23: { declarations: 1, bindings: [], error: [18, operand] }, // PROC temporary
+    O22: { declarations: 2, bindings: [[18, 2], [18, 1]] }, // scalar temporary
+    O23: { declarations: 1, bindings: [[18, 1]] }, // PROC temporary
     O24: { declarations: 1, bindings: [[17, 1]], error: [17, Code.InvalidIdentificationArgument] }, // PROC formal
     O25: { declarations: 1, bindings: [[17, 1]] }, // REF IDENT
     O26: { declarations: 1, bindings: [], error: [12, operand] }, // forward use
     O27: { declarations: 1, bindings: [[10, 1]] }, // self-reference (compile only)
-    O28: { declarations: 1, bindings: [[15, 1]] }, // monadic
+    O28: { declarations: 0, bindings: [], error: [9, Code.UnsupportedOperatorDeclaration], additionalError: [15, operand] }, // unsupported unary minus
     O29: { declarations: 1, bindings: [[15, 1]] }, // exact comparison spelling
-    O30: { declarations: 1, bindings: [], error: [15, operand] }, // comparison alias not unified yet
-    O31: { declarations: 1, bindings: [], error: [15, 'Unexpected token in assignment.'] }, // named infix not parsed yet
-    O32: { declarations: 1, bindings: [], error: [15, 'Unexpected token in assignment.'] }, // named prefix not parsed yet
+    O30: { declarations: 1, bindings: [[15, 1]] }, // NE matches /= (measured)
+    O31: { declarations: 0, bindings: [], error: [9, Code.UnsupportedOperatorDeclaration], additionalError: [15, 'Unexpected token in assignment.'] }, // unsupported named declaration
+    O32: { declarations: 0, bindings: [], error: [9, Code.UnsupportedOperatorDeclaration], additionalError: [15, 'Unexpected token in assignment.'] }, // unsupported named declaration
     O33: { declarations: 2, bindings: [[18, 2]] }, // inapplicable exact IDENT
     O34: { declarations: 2, bindings: [[17, 2]] }, // writable candidate rejected
     O35: { declarations: 2, bindings: [], error: [19, operand] } // FLOAT -> FIXED not implicit
+};
+
+// Observed ERROR marker lines in the LP, including the primary marker and
+// recovery markers of aborted compilations. These are not LSP expectations.
+const compilerErrors: Readonly<Record<string, readonly number[]>> = {
+    O06: [16], O07: [16], O09: [19], O11: [17], O12: [16], O14: [20],
+    O19: [15], O21: [18], O24: [17], O26: [12],
+    O28: [9, 10, 11, 12, 15, 16], O31: [9, 10, 11, 12, 15, 16],
+    O32: [9, 10, 11, 12, 15, 16], O33: [18], O34: [17], O35: [19]
+};
+const aborted = new Set(['O28', 'O31', 'O32']);
+// Open divergences, NOT approved differences. Remove an entry when its
+// compiler rule and corresponding binding/diagnostic expectations are fixed.
+const openDifferences: Readonly<Record<string, string>> = {
+    O06: 'FIXED(15) does not match FIXED(31)',
+    O08: 'FIXED(7) accepted with competing FIXED widths',
+    O13: 'Alias of the same named structure accepted',
+    O14: 'Scalar alias case rejected',
+    O16: 'Duplicate operand signature accepted at application',
+    O17: 'Same operands, different results: application accepted',
+    O33: 'Wider VALUE candidate does not rescue exact IDENT case',
+    O34: 'Wider INV IDENT candidate does not rescue exact writable case'
 };
 
 function original(location: Location | undefined, uri: string): Location {
@@ -94,9 +119,12 @@ function checkBindings(context: SemanticContext, uri: string, expected: Expected
     }
 }
 
-test('RTOS-UH pending OPERATOR11: all sources and RUNTEST entries accounted for', () => {
+test('RTOS-UH OPERATOR11: complete original source/listing pairs and RUNTEST', () => {
     const names = Object.keys(cases);
-    assert.deepEqual(readdirSync(folder).filter(name => name.endsWith('.P')).sort(), names.map(id => id + '.P'));
+    for (const extension of ['.P', '.LP']) {
+        assert.deepEqual(readdirSync(folder).filter(name => name.endsWith(extension)).sort(), names.map(id => id + extension));
+    }
+    for (const id of [...Object.keys(compilerErrors), ...Object.keys(openDifferences), ...aborted]) assert.ok(names.includes(id));
     const script = readFileSync(join(folder, 'RUNTEST'), 'ascii');
     assert.deepEqual([...script.matchAll(/^FOR PROBE IN -W ([^\r\n]+)$/gm)].flatMap(match => match[1]!.split(' ')), names);
     assert.match(script, /P SI=\$PROBE\.P LO=\$PROBE\.LP CO=NO/);
@@ -104,10 +132,16 @@ test('RTOS-UH pending OPERATOR11: all sources and RUNTEST entries accounted for'
 
 const usageWarnings = new Set([Code.UnusedSymbol, Code.ReadButNeverWritten, Code.WrittenButNeverRead]);
 for (const [id, expected] of Object.entries(cases)) {
-    test(`RTOS-UH pending OPERATOR11/${id}: provisional LSP behavior (not measured)`, async () => {
+    test(`RTOS-UH OPERATOR11/${id}: ${openDifferences[id] ? 'OPEN: ' + openDifferences[id] : 'measured error lines and current LSP bindings'}`, async () => {
         const filename = join(folder, id + '.P');
         const uri = pathToFileURL(filename).href;
         const text = readFileSync(filename, 'ascii');
+        const listingText = readFileSync(join(folder, id + '.LP'), 'latin1');
+        const listing = assertRound11Listing(text, listingText);
+        assert.equal(listing.aborted, aborted.has(id));
+        assert.deepEqual(listing.errorLines, compilerErrors[id] ?? []);
+        if (id === 'O28') assert.match(listingText, /\/Syntax violation\//);
+        if (id === 'O31' || id === 'O32') assert.match(listingText, /\/Not\(yet\)Implemented\//);
         const result = await new Validator(logger).analyze(
             { uri, getText: () => text } as Parameters<Validator['analyze']>[0],
             { ...defaultSettings, compilerFamily: 'powerpc', macros: {} },
@@ -115,14 +149,22 @@ for (const [id, expected] of Object.entries(cases)) {
         const context = result.rootAnalysis.semanticContext;
         assert.ok(context);
         const actualErrors = [...result.problems].filter(p => p.severity === Severity.Error);
+        // For aborted compilations only the primary error location is a
+        // comparison target; the original compiler's cascades are not.
+        const measuredLines = listing.aborted ? listing.errorLines.slice(0, 1) : listing.errorLines;
+        const actualLines = actualErrors.map(p => line(p.location, uri)).sort((a,b) => a-b);
+        const comparedLines = listing.aborted ? actualLines.slice(0, 1) : actualLines;
+        const matches = JSON.stringify(comparedLines) === JSON.stringify(measuredLines);
+        assert.equal(matches, !Object.hasOwn(openDifferences, id), 'Review measured divergence explicitly');
+        const expectedErrors = [expected.error, expected.additionalError].filter(e => e !== undefined);
         const semanticErrors = context.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error);
-        assert.deepEqual(actualErrors.map(p => line(p.location, uri)), expected.error ? [expected.error[0]] : [], actualErrors.map(p => p.message).join('\n'));
-        if (expected.error?.[1] === 'Unexpected token in assignment.') {
-            assert.deepEqual(actualErrors.map(p => p.message), [expected.error[1]]);
-            assert.deepEqual(semanticErrors, []);
-        } else {
-            assert.deepEqual(semanticErrors.map(d => [line(d.location, uri), d.code]), expected.error ? [expected.error] : []);
+        assert.deepEqual(actualLines, expectedErrors.map(e => e[0]).sort((a,b)=>a-b), actualErrors.map(p => p.message).join('\n'));
+        const syntaxErrors = expectedErrors.filter(e => e[1] === 'Unexpected token in assignment.');
+        for (const [sourceLine, message] of syntaxErrors) {
+            assert.ok(actualErrors.some(p => line(p.location, uri) === sourceLine && p.message === message));
         }
+        assert.deepEqual(semanticErrors.map(d => [line(d.location, uri), d.code]),
+            expectedErrors.filter(e => e[1] !== 'Unexpected token in assignment.'));
         assert.deepEqual(context.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Warning && !usageWarnings.has(d.code)), []);
         checkBindings(context, uri, expected);
         // Binding identity must also be preserved through the actual worker protocol.

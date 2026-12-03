@@ -352,7 +352,7 @@ test('external SPC ENTRY uses shared REF compatibility rules and helpful diagnos
 });
 
 
-test('character literals passed through mutable generic REF produce safety warnings', () => {
+test('character literals passed through mutable generic REF are rejected', () => {
     const result = analyze(`
         P: PROC(X REF STRUCT[]); END;
         R: PROC;
@@ -360,11 +360,11 @@ test('character literals passed through mutable generic REF produce safety warni
             P(('hello'));
         END;`);
     assert.deepEqual(result.syntax, []);
-    assert.deepEqual(result.errors, []);
-    assert.deepEqual(result.warnings.map(w => w.code), [
+    assert.deepEqual(result.errors.map(e => e.code), [
         SemanticDiagnosticCode.MutableReferenceToCharacterLiteral,
         SemanticDiagnosticCode.MutableReferenceToCharacterLiteral
     ]);
+    assert.deepEqual(result.warnings, []);
 });
 
 test('read-only generic REF formal does not warn about literal mutation', () => {
@@ -378,7 +378,7 @@ test('read-only generic REF formal does not warn about literal mutation', () => 
     assert.deepEqual(result.warnings, []);
 });
 
-test('M29-M33: REF INV STRUCT[] accepts CHAR literals; writable generic exception remains provisional', () => {
+test('M29-M33: REF INV STRUCT[] accepts CHAR literals; writable generic REF rejects CHAR literals', () => {
     const result = analyze(`
         Writable: PROC(X REF STRUCT[]); END;
         ReadOnly: PROC(X REF INV STRUCT[]); END;
@@ -393,17 +393,15 @@ test('M29-M33: REF INV STRUCT[] accepts CHAR literals; writable generic exceptio
         END;`);
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors.map(e => e.code), [
+        SemanticDiagnosticCode.MutableReferenceToCharacterLiteral,
         SemanticDiagnosticCode.InvalidCallArgumentType,
         SemanticDiagnosticCode.InvalidIdentificationArgument,
         SemanticDiagnosticCode.InvalidCallArgumentType
     ]);
-    assert.deepEqual(result.warnings.map(w => w.code), [
-        SemanticDiagnosticCode.MutableReferenceToCharacterLiteral
-    ]);
+    assert.deepEqual(result.warnings, []);
 });
 
-// Regression24 reports a successful writable generic REF call, in conflict
-// with M30. Keep that safety diagnostic until a controlled compiler comparison.
+// TEST11/O00-O05/O12 confirm M30 and supersede the unlisted Regression24 observation.
 test('literal parameter rules also apply to functions and TYPE aliases', () => {
     const result = analyze(`
         TYPE ReadOnly REF INV STRUCT[];
@@ -419,6 +417,23 @@ test('literal parameter rules also apply to functions and TYPE aliases', () => {
             N = TypedValue('abc');
         END;`);
     assert.deepEqual(result.syntax, []);
-    assert.deepEqual(result.errors.map(e => e.code), [SemanticDiagnosticCode.InvalidCallArgumentType]);
-    assert.deepEqual(result.warnings.map(w => w.code), [SemanticDiagnosticCode.MutableReferenceToCharacterLiteral]);
+    assert.deepEqual(result.errors.map(e => e.code), [
+        SemanticDiagnosticCode.MutableReferenceToCharacterLiteral,
+        SemanticDiagnosticCode.InvalidCallArgumentType
+    ]);
+    assert.deepEqual(result.warnings, []);
+});
+
+test('ENTRY and REF PROC calls reject writable generic literal arguments', () => {
+    const result = analyze(`
+        SPC External ENTRY(Arg REF STRUCT[]) GLOBAL;
+        TYPE Handler REF PROC(X REF STRUCT[]) RETURNS(FIXED);
+        DCL F Handler;
+        R: PROC; DCL N FIXED;
+            CALL External('abc');
+            N = F(('abc'));
+        END;`);
+    assert.deepEqual(result.syntax, []);
+    assert.deepEqual(result.errors.map(e => e.code), Array(2).fill(SemanticDiagnosticCode.MutableReferenceToCharacterLiteral));
+    assert.deepEqual(result.warnings, []);
 });

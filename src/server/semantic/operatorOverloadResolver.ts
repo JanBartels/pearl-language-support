@@ -54,7 +54,7 @@ function operandRank(formal: SemanticType, actual: SemanticType,
 export function resolveOperatorOverload(operator: SourceValue<string>,
     operands: readonly ExpressionNode[], types: readonly (SemanticType | undefined)[],
     environment: Environment, context: ProcedureActualParameterValidationContext,
-    isReadOnlyStructureTemporary: (expression: ExpressionNode) => boolean): OperatorResolution {
+    isReadOnlyOperatorOperandTemporary: (expression: ExpressionNode) => boolean): OperatorResolution {
     if (operands.length !== 1 && operands.length !== 2) return { kind: 'none' };
     const candidates = visibleOperatorOverloads(environment, operator.value, operands.length);
     if (!candidates.length) return { kind: 'none' };
@@ -73,7 +73,7 @@ export function resolveOperatorOverload(operator: SourceValue<string>,
         if (overload.parameters.some((parameter, index) => parameter.byIdentification
             && classifyObjectExpression(operands[index]!, environment, resolve) === 'unknown')) continue;
         if (!validateProcedureActualParameters(operator, signature(overload), operands, types,
-            environment, probeContext(context), isReadOnlyStructureTemporary)) continue;
+            environment, probeContext(context), isReadOnlyOperatorOperandTemporary)) continue;
         matches.push({ overload, resultType: overload.resultType, ranks: ranks as number[] });
     }
     if (incomplete) return { kind: 'unresolved' };
@@ -83,6 +83,6 @@ export function resolveOperatorOverload(operator: SourceValue<string>,
     if (!best.length) return { kind: 'inapplicable' };
     if (best.length !== 1) return { kind: 'ambiguous', candidates: best.map(match => match.overload) };
     const selected = best[0]!;
-    validateProcedureActualParameters(operator, signature(selected.overload), operands, types, environment, context, isReadOnlyStructureTemporary);
+    validateProcedureActualParameters(operator, signature(selected.overload), operands, types, environment, context, isReadOnlyOperatorOperandTemporary);
     return { kind: 'bound', overload: selected.overload, resultType: selected.resultType };
 }

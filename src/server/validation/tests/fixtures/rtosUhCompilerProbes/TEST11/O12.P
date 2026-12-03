@@ -1,0 +1,14 @@
+! O12: Exact M30 body and names
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO12;
+PROBLEM;
+SinkProc: PROC(Arg REF STRUCT[]);
+    RETURN;
+END;
+ProbeProc: PROC;
+    SinkProc('abc');
+END;
+MODEND;

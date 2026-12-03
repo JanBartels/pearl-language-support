@@ -40,6 +40,24 @@ export interface ProcedureActualParameterValidationContext {
         sourceLength: number, context: CharacterTransferDiagnosticContext): void;
 }
 
+/** Result storage covered by the operator-only temporary IDENT rule.
+ * Do not interpret a temporary REF value as an addressable pointer or target.
+ */
+function isTemporaryIdentificationType(type: SemanticType | undefined): boolean {
+    switch (type?.kind) {
+        case SemanticTypeKind.Fixed:
+        case SemanticTypeKind.Float:
+        case SemanticTypeKind.Bit:
+        case SemanticTypeKind.Character:
+        case SemanticTypeKind.Clock:
+        case SemanticTypeKind.Duration:
+        case SemanticTypeKind.Struct:
+            return true;
+        default:
+            return false;
+    }
+}
+
 /** Identical argument rules for expression calls and CALL statements.
  * IDENT normally requires an object of the exact type. UH-PEARL accepts
  * NIL for non-REF IDENT (with a safety warning except for DATION). REF IDENT
@@ -55,7 +73,7 @@ export function validateProcedureActualParameters(
     expressions: readonly (ExpressionNode | undefined)[],
     types: readonly (SemanticType | undefined)[],
     environment: Environment, context: ProcedureActualParameterValidationContext,
-    isReadOnlyStructureTemporary?: (expression: ExpressionNode) => boolean
+    isReadOnlyOperatorOperandTemporary?: (expression: ExpressionNode) => boolean
 ): boolean {
     let valid = true;
     for (let index = 0; index < signature.parameters.length; index++) {
@@ -80,13 +98,14 @@ export function validateProcedureActualParameters(
         // Other literals or computed values cannot satisfy IDENT even if they
         // have no standalone type (NIL). Avoid duplicating type errors for names
         // that have not yet been resolved.
-        // Operator chaining in RTOS-UH can identify a temporary structure
-        // result through an INV operand. Only the operator resolver supplies
-        // this provenance predicate; ordinary PROC/ENTRY calls stay unchanged.
-        const temporaryIdentification = formal.assignmentProtected
-            && expected?.kind === SemanticTypeKind.Struct
-            && actual !== undefined && context.resolveUnderlyingType(actual)?.kind === SemanticTypeKind.Struct
-            && isReadOnlyStructureTemporary?.(expression) === true;
+        // OPERATOR11/O20-O24: a protected operator operand may identify
+        // the result storage of a function/operator, not arbitrary values.
+        // Only the operator resolver supplies the provenance predicate.
+        // Keep REF IDENT (pointer variables) and ordinary calls unchanged.
+        const temporaryIdentification = formal.byIdentification && formal.assignmentProtected
+            && isTemporaryIdentificationType(expected)
+            && actual !== undefined && isTemporaryIdentificationType(context.resolveUnderlyingType(actual))
+            && isReadOnlyOperatorOperandTemporary?.(expression) === true;
         if (formal.byIdentification && !temporaryIdentification && classifyObjectExpression(expression, environment,
             type => context.resolveUnderlyingType(type)) === 'value') {
             context.reportInvalidIdentificationArgument(expressionSource(expression) ?? target,
@@ -193,12 +212,12 @@ export function validateProcedureActualParameters(
                 if (expected.kind === SemanticTypeKind.VoidReference
                     && received.kind === SemanticTypeKind.Character
                     && isCharacterLiteralExpression(expression)) {
-                    // M29 confirms the read-only generic exception. M30 rejects
-                    // a writable generic REF, but Regression24 documents an
-                    // accepted writable REF call. Until the conflicting compiler
-                    // observations are resolved, retain the safety warning.
+                    // M29 and TEST11/O06 confirm the read-only exception.
+                    // M30 and TEST11/O00-O05/O12 reject writable generic REF,
+                    // including different literals and procedure bodies.
                     if (!expected.targetInvariant) {
                         context.reportMutableReferenceToCharacterLiteral(source, target, index + 1);
+                        valid = false;
                     }
                     continue;
                 }

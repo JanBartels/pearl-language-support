@@ -1,0 +1,27 @@
+! P10: Structure aliases and distinct types
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPQ10;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+TYPE Alias Pair;
+TYPE Alias2 Alias;
+TYPE Other STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT, B FIXED(15)) RETURNS(Pair);
+    RETURN(A);
+END;
+OPERATOR -(A INV Alias2 IDENT, B FIXED(15)) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Y Alias2;
+    DCL Z Other;
+    X=Y+1(15);
+    X=X-1(15);
+    X=Z+1(15);
+    X=Z-1(15);
+END;
+MODEND;

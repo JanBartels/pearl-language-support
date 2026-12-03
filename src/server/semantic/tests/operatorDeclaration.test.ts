@@ -76,7 +76,8 @@ test('named monadic operator and dyadic comparison preserve syntax and AST round
     const r = early(`OPERATOR Negate(A FIXED) RETURNS(FIXED); RETURN(-A); END;
         OPERATOR /= (A FIXED, B FIXED) RETURNS(BIT); RETURN(A /= B); END;`);
     assert.deepEqual(syntax(r), []);
-    assert.deepEqual(errors(r), []);
+    assert.deepEqual(errors(r).map(d => d.code), [SemanticDiagnosticCode.UnsupportedOperatorDeclaration]);
+    assert.deepEqual([...r.state.operatorDeclarations.values()].map(e => e.name.value), ['/=']);
     const wire = encodeAstGraph(r.ast);
     const decoded = decodeAstGraph(structuredClone(wire)).root;
     assert.deepEqual(operators(decoded).map(n => n.operator?.value), ['Negate','/=']);
@@ -264,9 +265,9 @@ test('overload resolution selects exact FIXED precision and records the declared
     const r = early(`TYPE Pair STRUCT[Value FIXED];
         OPERATOR +(A INV Pair IDENT, B FIXED(31)) RETURNS(Pair); RETURN(A); END;
         OPERATOR +(A INV Pair IDENT, B FIXED(15)) RETURNS(Pair); RETURN(A); END;
-        OPERATOR -(A INV Pair IDENT) RETURNS(Pair); RETURN(A); END;
+        OPERATOR -(A INV Pair IDENT,B FIXED(31)) RETURNS(Pair); RETURN(A); END;
         Use: PROC; DCL X Pair; DCL W FIXED(31); DCL N FIXED(15);
-        X=X+W; X=X+N; X=-X; END;`);
+        X=X+W; X=X+N; X=X-W; END;`);
     assert.deepEqual(syntax(r), []);
     assert.deepEqual(errors(r), []);
     const entries = [...r.state.operatorDeclarations.values()];
@@ -354,4 +355,119 @@ test('operator result type is checked by the containing assignment', () => {
     assert.deepEqual(syntax(r), []);
     assert.deepEqual(errors(r).map(d=>d.code), [SemanticDiagnosticCode.InvalidAssignmentValueType]);
     assert.equal(r.state.operatorBindings.size, 1);
+});
+
+test('operator result headers share REF INV validation, including aliases and dyadic forms', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        TYPE ReadOnly REF INV Pair;
+        TYPE Writable REF Pair;
+        DCL Obj Pair;
+        OPERATOR + (A Pair, B Pair) RETURNS(REF INV Pair); RETURN(Obj); END;
+        OPERATOR - (A Pair, B Pair) RETURNS(ReadOnly); RETURN(Obj); END;
+        OPERATOR * (A Pair, B Pair) RETURNS(REF INV STRUCT[]); RETURN(Obj); END;
+        OPERATOR / (A Pair, B Pair) RETURNS(Writable); RETURN(Obj); END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r).map(e => e.code), Array(3).fill(SemanticDiagnosticCode.InvariantReferenceResult));
+    const declared = [...r.semantic.operators.declarations.values()];
+    assert.equal(declared.length, 4);
+    assert.deepEqual(declared.slice(0, 3).map(entry => entry.resultType), [undefined, undefined, undefined]);
+    assert.equal(declared[3]!.resultType?.kind, SemanticTypeKind.Named);
+});
+
+test('a writable generic REF literal operand is not an applicable operator candidate', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A INV Pair IDENT,B REF STRUCT[]) RETURNS(Pair); RETURN(A); END;
+        OPERATOR -(A INV Pair IDENT,B REF INV STRUCT[]) RETURNS(Pair); RETURN(A); END;
+        Use: PROC; DCL X Pair; X=X+'abc'; X=X-'abc'; END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r).map(e => e.code), [SemanticDiagnosticCode.InvalidExpressionOperands]);
+    assert.deepEqual([...r.state.operatorBindings.values()].map(entry => entry.name.value), ['-']);
+});
+
+
+test('comparison aliases share lookup keys but preserve each application spelling and declaration identity', () => {
+    const pairs = [['==', 'EQ'], ['/=', 'NE'], ['<', 'LT'], ['<=', 'LE'], ['>', 'GT'], ['>=', 'GE']] as const;
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        ${pairs.map(([op]) => `OPERATOR ${op}(A INV Pair IDENT,B INV Pair IDENT) RETURNS(BIT); RETURN(A.Value ${op} B.Value); END;`).join('\n')}
+        Use: PROC; DCL X Pair; DCL N FIXED; DCL Flag BIT;
+        ${pairs.map(([op, alias]) => `Flag=X ${op} X; Flag=X ${alias} X; Flag=N ${alias} N;`).join('\n')}
+        END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r), []);
+    const entries = [...r.state.operatorDeclarations.values()];
+    assert.deepEqual(entries.map(entry => entry.name.value), pairs.map(([op]) => op));
+    assert.deepEqual([...r.state.operatorBindings].map(([site, entry]) => [site.value, entry]),
+        pairs.flatMap(([op, alias], i) => [[op, entries[i]], [alias, entries[i]]]));
+    assert.deepEqual(r.semantic.operators.occurrences.map(group => group.references.map(site => site.value)), pairs);
+});
+
+test('protected operator IDENT accepts parenthesized scalar operator and direct function results', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A INV Pair IDENT,B FIXED) RETURNS(FIXED); RETURN(B); END;
+        OPERATOR -(A INV Pair IDENT,B INV FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+        Make: PROC(A FIXED) RETURNS(FIXED); RETURN(A); END;
+        Use: PROC; DCL X Pair;
+            X=X-((X+1)); X=X-(Make(1)); END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r), []);
+    assert.deepEqual([...r.state.operatorBindings.values()].map(e=>e.name.value), ['+', '-', '-']);
+});
+
+test('operator temporary identification does not accept literals, intrinsic expressions or mismatched types', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR -(A INV Pair IDENT,B INV FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+        Make: PROC(A FIXED) RETURNS(BIT); RETURN('1'B1); END;
+        Use: PROC; DCL X Pair; DCL N FIXED;
+            X=X-1; X=X-(N+1); X=X-Make(1); END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r).map(d=>d.code), Array(3).fill(SemanticDiagnosticCode.InvalidExpressionOperands));
+    assert.equal(r.state.operatorBindings.size, 0);
+});
+
+test('direct function results remain invalid for writable operator IDENT and ordinary IDENT calls', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        Make: PROC(A INV Pair IDENT) RETURNS(Pair); RETURN(A); END;
+        OPERATOR -(A Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+        Consume: PROC(A INV Pair IDENT); END;
+        Use: PROC; DCL X Pair; X=Make(X)-1; CALL Consume(Make(X)); END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r).map(d=>d.code), [SemanticDiagnosticCode.InvalidExpressionOperands,
+        SemanticDiagnosticCode.InvalidIdentificationArgument]);
+    assert.equal(r.state.operatorBindings.size, 0);
+});
+
+test('a temporary REF result is neither a reference variable nor a temporary scalar object', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        DCL N FIXED;
+        Make: PROC(A FIXED) RETURNS(REF FIXED); RETURN(N); END;
+        OPERATOR -(A INV Pair IDENT,B INV REF FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+        OPERATOR +(A INV Pair IDENT,B INV FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+        Use: PROC; DCL X Pair; X=X-Make(1); X=X+Make(1); END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r).map(d=>d.code), Array(2).fill(SemanticDiagnosticCode.InvalidExpressionOperands));
+    assert.equal(r.state.operatorBindings.size, 0);
+});
+
+
+test('unsupported RTOS-UH operator declarations retain body scopes but cannot participate in overload selection', () => {
+    const r = early(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR Combine(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+        OPERATOR Negate(A INV Pair IDENT) RETURNS(Pair); RETURN(A); END;
+        OPERATOR -(A INV Pair IDENT) RETURNS(Pair); RETURN(A); END;
+        OPERATOR -(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+        Use: PROC; DCL X Pair; DCL N FIXED; X=-X; X=X-N; N=-N; END;`);
+    assert.deepEqual(syntax(r), []);
+    assert.deepEqual(errors(r).map(d=>d.code), [
+        ...Array(3).fill(SemanticDiagnosticCode.UnsupportedOperatorDeclaration),
+        SemanticDiagnosticCode.InvalidExpressionOperands]);
+    assert.equal(operators(r.ast).length, 4);
+    for (const op of operators(r.ast)) {
+        assert.equal(r.state.scopes.get(op)?.kind, ScopeKind.Operator);
+        assert.ok(r.semantic.bindings.get(op.parameters[0]!.identifiers!.identifiers[0]!));
+    }
+    const entries = [...r.state.operatorDeclarations.values()];
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0]!.declaration, operators(r.ast)[3]);
+    assert.deepEqual([...r.state.operatorBindings.values()], entries);
+    assert.equal(r.semantic.operators.declarations.size, 1);
 });

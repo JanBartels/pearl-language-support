@@ -1,0 +1,28 @@
+! P05: Competing FIXED(7) and FIXED(15) reversed
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPQ05;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT, B FIXED(15)) RETURNS(BIT);
+    RETURN('1'B);
+END;
+OPERATOR +(A INV Pair IDENT, B FIXED(7)) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    DCL N7 FIXED(7);
+    DCL N8 FIXED(8);
+    DCL N15 FIXED(15);
+    X=X+N7; ! X, FIXED(7)
+    Flag=X+N7; ! Flag, FIXED(7)
+    X=X+N8; ! X, FIXED(8)
+    Flag=X+N8; ! Flag, FIXED(8)
+    X=X+N15; ! X, FIXED(15)
+    Flag=X+N15; ! Flag, FIXED(15)
+END;
+MODEND;

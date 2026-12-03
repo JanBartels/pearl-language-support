@@ -1,0 +1,27 @@
+! P02: Only FIXED(7) formal
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPQ02;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT, B FIXED(7)) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL N1 FIXED(1);
+    DCL N7 FIXED(7);
+    DCL N8 FIXED(8);
+    DCL N15 FIXED(15);
+    DCL N16 FIXED(16);
+    DCL N31 FIXED(31);
+    X=X+N1; ! actual FIXED(1)
+    X=X+N7; ! actual FIXED(7)
+    X=X+N8; ! actual FIXED(8)
+    X=X+N15; ! actual FIXED(15)
+    X=X+N16; ! actual FIXED(16)
+    X=X+N31; ! actual FIXED(31)
+END;
+MODEND;

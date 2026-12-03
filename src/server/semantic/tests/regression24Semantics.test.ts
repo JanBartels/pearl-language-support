@@ -78,7 +78,7 @@ test('Regression24: exact diagnostics of the complete real PEARL program', () =>
     assert.deepEqual(result.diagnostics.map(d => [d.line, d.code, d.severity]), [
         [34, SemanticDiagnosticCode.TimeResolutionLoss, SemanticDiagnosticSeverity.Error],
         [35, SemanticDiagnosticCode.TimeResolutionLoss, SemanticDiagnosticSeverity.Error],
-        [65, SemanticDiagnosticCode.MutableReferenceToCharacterLiteral, SemanticDiagnosticSeverity.Warning],
+        [65, SemanticDiagnosticCode.MutableReferenceToCharacterLiteral, SemanticDiagnosticSeverity.Error],
         [79, SemanticDiagnosticCode.InvalidAssignmentValueType, SemanticDiagnosticSeverity.Error],
         [93, SemanticDiagnosticCode.ReferenceTargetProtectionLoss, SemanticDiagnosticSeverity.Warning],
         [95, SemanticDiagnosticCode.ReferenceTargetProtectionLoss, SemanticDiagnosticSeverity.Warning]
@@ -156,10 +156,10 @@ test('Reg9: duration ratio and full float expression retain FLOAT(23)', () => {
     assert.deepEqual(semanticAt(59), []);
 });
 
-test('Reg10: writable generic REF accepts a literal but warns about mutation', () => {
+test('Reg10: writable generic REF rejects a literal (confirmed by TEST11)', () => {
     assert.deepEqual(semanticAt(65).map(d => [d.code, d.severity]), [
         [SemanticDiagnosticCode.MutableReferenceToCharacterLiteral,
-            SemanticDiagnosticSeverity.Warning]
+            SemanticDiagnosticSeverity.Error]
     ]);
 });
 

@@ -1,0 +1,24 @@
+! P18: FLOAT precision classes
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPQ18;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT, B FLOAT(24)) RETURNS(Pair);
+    RETURN(A);
+END;
+OPERATOR -(A INV Pair IDENT, B FLOAT(53)) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL F FLOAT(24);
+    DCL G FLOAT(53);
+    X=X+F;
+    X=X+G;
+    X=X-F;
+    X=X-G;
+END;
+MODEND;

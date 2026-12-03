@@ -58,8 +58,10 @@ in den jeweiligen Fachverzeichnissen bleiben bestehen.
   nicht als reguläre Compiler-Fehlersumme interpretiert.
 - **M30:** RTOS-UH lehnt die Übergabe eines CHAR-Literals an den schreibbaren
   generischen REF-Parameter ab. Wegen der widersprüchlichen Beobachtung in
-  `Regression24.P` verbleibt bis zu weiteren Compilerproben bewusst die
-  Warnung `semantic.mutable-reference-to-character-literal` (Paket 02).
+  `Regression24.P` war die Diagnose vorläufig eine Warnung (Paket 02).
+  TEST11/O00–O05/O12 bestätigen M30; seit Runde 11, Paket 01 ist
+  `semantic.mutable-reference-to-character-literal` ein Fehler.
+  Der ursprüngliche Regression24-Quelltext bleibt unverändert.
 - **L05, L07, L20, L26, L28, M01, M03, M04, M16, M23–M28:** Der Compiler
   akzeptiert, der LSP warnt zusätzlich vor Schutzverlust, NIL oder
   konkurrierenden/mehrfachen ALT-Angaben. I01/I02 erhalten zusätzlich die
@@ -78,28 +80,90 @@ Listingformat prüfen und die fachlich begründeten Diagnoseerwartungen
 festlegen. Ein neuer Befund oder eine Abweichung muss einzeln erklärt werden;
 keine automatische Aktualisierung von Erwartungen aus LSP-Ausgaben.
 
-## Vorbereitete Runde 11: Operatoren (V0.5.2)
+## Vermessene Runde 11 (V0.5.2)
 
-`OPERATOR11` enthält 36 neue, eigenständige Versuchsprogramme (O00–O35)
-mit `RUNTEST` und einer Beschreibung der jeweiligen Fragestellung. Es gibt
-noch keine gemessenen `.LP`-Dateien; die Runde ist daher **nicht** Teil der
-obigen 100 Original-Compilerproben oder ihres Listing-Orakels.
+Quelle: `TEST11.tar.gz`, Originalcompiler PowerPC-RTOS-PEARL90-16.7-M,
+03.12.2026. Die zwei Verzeichnisse besitzen jeweils eigene O-Nummern:
 
-Auf RTOS-UH in das Rundenverzeichnis wechseln und `EX RUNTEST` ausführen.
-Das Skript verwendet wie die bisherigen Runden `P ... CO=NO` und sammelt
-für jede Probe ein Listing. Die Programme nicht starten, insbesondere
-nicht die Rekursionsprobe O27. Alle Listings, auch die fehlgeschlagenen
-Übersetzungen, werden für die Auswertung benötigt.
+| Verzeichnis | Proben | Fehlerfrei | Fehler | Abbruch |
+|---|---:|---:|---:|---:|
+| OPERATOR11 | 36 | 20 | 13 | 3 |
+| TEST11 | 13 | 2 | 9 | 2 |
 
-Bis dahin prüft eine getrennte Testsuite ausschließlich die ausdrücklich
-festgelegten vorläufigen LSP-Erwartungen, einschließlich der Identität
-gewählter Operatorüberladungen vor und nach dem Worker-Transport:
+Die 36 vorhandenen OPERATOR11-Quellen, README und RUNTEST sind bytegenau
+identisch mit den zurueckgegebenen Dateien. Die 36 Listings und die gesamte
+zweite Versuchsreihe TEST11 (13 Quellen, 13 Listings, README, RUNTEST) sind
+unveraendert hinzugekommen. Die originalen README.txt sind historische
+Fragestellungen; insbesondere die Angabe noch fehlender Listings ist
+kein aktueller Status. `assertRound11Listing()` prueft auch die Zuordnung
+der im Listing wiedergegebenen Quelltextzeilen. Ein Abbruch hat keine
+regulaere Fehlersumme; nur die primaere Fehlerzeile ist Vergleichsziel.
+
+Die 100 Proben der Runden 5–10 bleiben in `rtosUhCompilerProbes.test.ts`.
+Die gemessenen Runden-11-Ergebnisse und die expliziten gegenwaertigen
+LSP-Erwartungen werden getrennt geprueft:
 
 ```sh
-npx tsx --test src/server/validation/tests/rtosUhOperatorProbes.test.ts
+npx tsx --test src/server/validation/tests/rtosUhCompilerProbes.test.ts \
+  src/server/validation/tests/rtosUhOperatorProbes.test.ts \
+  src/server/validation/tests/rtosUhReferenceProbes11.test.ts
 ```
 
-Die Tests sind kein Nachweis der Übereinstimmung mit RTOS-UH. Änderungen
-nach Vorlage der Listings sind ausdrücklich zu erwarten. Die Rundenliste
-des Listing-Orakels bleibt bis zur Auswertung unverändert. Die Dateien in
-`OPERATOR11` sind neue Proben und keine übernommenen HTTP-Server-Quellen.
+Bei der Aufnahme waren 14 Operatorproben und 8 REF-Proben als `OPEN`
+gekennzeichnet. Seit Runde 11, Paket 01 sind die 8 REF-Abweichungen in
+TEST11 auf Ebene der primaeren Fehlerzeilen behoben. Die verbleibenden
+14 Operatorproben vergleichen den gemessenen Befund mit der gegenwaertigen,
+davon abweichenden Implementierung. Die Tests sollen auch bei einer beabsichtigten Behebung
+fehlschlagen, bis der betreffende Eintrag fachlich ueberarbeitet ist. Es
+handelt sich nicht um freigegebene Kompatibilitaetsausnahmen. Die
+Original-Listings werden bei der Behebung nicht geaendert. Bei O09 ist die
+Fehlerzeile identisch, aber die Ursache (Mehrdeutigkeit oder kein
+Typmatch) noch nicht abschliessend geklaert. Bindungserwartungen aus
+V0.5.2 sind keine gemessenen Compiler-Bindungsidentitaeten.
+
+OPERATOR11: O06/O07/O08/O09/O33/O34 unterscheiden sich von einer allgemeinen
+PROC-Konversionsrangfolge; O13/O14/O16/O17 erfordern Typ-Identitaets- und
+Auswahlkontrollen; O22/O23 erweitern die temporaere IDENT-Regel nur fuer
+Operatoranwendungen; O28/O31/O32 beanstanden bereits die Deklaration;
+O30 bestaetigt NE als Alias von /=. TEST11: O00–O05/O12 bestaetigen M30,
+O06 ist der akzeptierte REF-INV-Literal-Kontrollfall; O07–O09 und O11
+bestaetigen die bisherige Ergebnistyppruefung. O10 kombiniert einen
+monadischen Operator mit geschuetztem REF-Ergebnis und ist deshalb mit
+einer dyadischen Kontrollprobe weiter zu isolieren.
+
+Der Quelltext des HTTP-Servers bleibt ausserhalb des Bestands. Die
+Aufnahme der Messungen aendert keine produktiven Sprachregeln.
+
+Runde 11, Paket 01: TEST11/O00-O05/O12 und M30 erwarten nun die
+Fehlerdiagnose fuer schreibbare generische REF-Literalparameter.
+TEST11/O10 erwartet den primaeren Ergebnistypfehler. Die gemeinsame
+Ergebnistyppruefung gilt auch fuer dyadische Operatoren; eine separate
+RTOS-UH-Kontrollprobe steht noch aus. Alle Originaldateien bleiben erhalten.
+
+Runde 11, Paket 02: O30 ist behoben; NE bindet an die /= Deklaration.
+Es verbleiben 13 OPEN-Faelle in OPERATOR11. Die weiteren fuenf
+Vergleichsaliasse werden konsistent zur Standardoperatorsemantik behandelt,
+aber noch nicht durch eigene Original-Compilerproben belegt.
+
+Runde 11, Paket 03: O22 und O23 sind behoben; temporaere skalare
+Operatorergebnisse und direkte Funktionsresultate koennen an geschuetzte
+IDENT-Operatorparameter uebergeben werden. O21 und O24 bleiben Fehler.
+Es verbleiben 11 OPEN-Faelle in OPERATOR11. Die Verallgemeinerung auf
+weitere skalare Ergebnistypen ist noch nicht separat empirisch abgesichert.
+
+Runde 11, Paket 04: O28/O31/O32 werden am Deklarationsort beanstandet.
+Die ungueltigen Ueberladungen werden nicht registriert; die ungueltige
+Anwendung in Zeile 15 bleibt eine zusaetzliche Diagnose. Bei den drei
+abgebrochenen Originalcompilierungen wird die primaere Fehlerzeile
+verglichen, nicht die Recovery-Kaskade. Weitere monadische Symbolnamen
+bleiben bis zu isolierten Compilerproben vorlaeufig zulaessig.
+Es verbleiben 8 OPEN-Faelle in OPERATOR11.
+
+Runde 11, Paket 05 (Messvorbereitung): `OPERATOR12` enthaelt 24 neue
+Quellen P00-P23 und RUNTEST/README.txt. Noch keine Original-Listings.
+Die gemessenen Runden 5-11 umfassen weiterhin 149 Programme; die acht
+OPEN-Faelle in OPERATOR11 bleiben unveraendert. `LSP-BASELINE.md` ist
+nur eine Momentaufnahme der jetzigen Diagnose- und Bindungsresultate,
+keine Erwartung an den Originalcompiler. Nach Rueckgabe der Listings
+Quelltextidentitaet pruefen und jede Probe in die gemessene Testsuite
+aufnehmen. Der HTTP-Server bleibt ausserhalb dieses Bestands.

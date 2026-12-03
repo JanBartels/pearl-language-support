@@ -1,0 +1,10 @@
+! O06: Control: read-only generic REF literal
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO06;
+PROBLEM;
+Reg10P: PROC(V REF INV STRUCT[]); RETURN; END;
+Reg10: PROC; Reg10P('abc'); END;
+MODEND;

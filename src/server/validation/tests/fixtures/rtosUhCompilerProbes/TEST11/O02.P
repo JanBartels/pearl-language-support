@@ -1,0 +1,14 @@
+! O02: Writable generic REF, 'huhu', explicit RETURN
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO02;
+PROBLEM;
+Reg10P: PROC(V REF STRUCT[]);
+    RETURN;
+END;
+Reg10: PROC;
+    Reg10P('huhu');
+END;
+MODEND;

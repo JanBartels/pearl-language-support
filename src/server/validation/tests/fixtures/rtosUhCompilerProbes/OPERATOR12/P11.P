@@ -1,0 +1,18 @@
+! P11: Anonymous STRUCT formal
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPQ11;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A INV STRUCT[Value FIXED] IDENT, B FIXED(15)) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Y STRUCT[Value FIXED];
+    X=X+1(15);
+    X=Y+1(15);
+END;
+MODEND;

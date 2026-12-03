@@ -21,7 +21,7 @@ const header = 'P=MPC603; SC=2000; MODULE M; PROBLEM;\n';
 const logger = { info() {}, warn() {}, error() {} };
 const declarations = `OPERATOR +(A INV Pair IDENT,B FIXED(31)) RETURNS(Pair); RETURN(A); END;
 OPERATOR +(A INV Pair IDENT,B FIXED(15)) RETURNS(Pair); RETURN(A); END;
-OPERATOR -(A INV Pair IDENT) RETURNS(Pair); RETURN(A); END;`;
+OPERATOR -(A INV Pair IDENT,B FIXED(31)) RETURNS(Pair); RETURN(A); END;`;
 async function analyze(body: string, includes: Record<string,string> = {}) {
     const text = header + body + '\nMODEND;';
     const files: Record<string,string> = { [uri]: text, ...includes };
@@ -69,7 +69,7 @@ function definition(result: AnalysisResult, position: SourceOffset) {
 for (const transported of [false,true]) test(`operator hover, definitions, references and highlighting (${transported?'worker roundtrip':'local'})`,async()=>{
     const f = await analyze(`TYPE Pair STRUCT[Value FIXED];\n${declarations}
 Use: PROC; DCL X Pair; DCL W FIXED(31); DCL N FIXED(15);
-X=X+W; X=X+N; X=-X; X=X+W; W=W+W; END;`);
+X=X+W; X=X+N; X=X-W; X=X+W; W=W+W; END;`);
     assert.equal(f.result.hasErrors(),false,[...f.result.problems].map(p=>p.message).join('\n'));
     const wire = encodeAnalysisResult(f.result);
     const result = transported ? decodeAnalysisResult(structuredClone(wire)) : f.result;
@@ -78,12 +78,12 @@ X=X+W; X=X+N; X=-X; X=X+W; W=W+W; END;`);
     assert.equal(index.declarations.size,3);
     assert.equal(index.bindings.size,4);
     if (transported) assert.deepEqual(encodeAnalysisResult(result),wire);
-    const wide = at(f.text,'X+W',1), narrow = at(f.text,'X+N',1), unary = at(f.text,'=-X',1), standard = at(f.text,'W+W',1);
+    const wide = at(f.text,'X+W',1), narrow = at(f.text,'X+N',1), subtract = at(f.text,'X-W',1), standard = at(f.text,'W+W',1);
     const groups = index.occurrences;
     const wideName = groups[0]!.declaration;
     const narrowName = groups[1]!.declaration;
-    const unaryName = groups[2]!.declaration;
-    for (const [site,name,signature] of [[wide,wideName,'FIXED(31)'],[narrow,narrowName,'FIXED(15)'],[unary,unaryName,'OPERATOR -']] as const) {
+    const subtractName = groups[2]!.declaration;
+    for (const [site,name,signature] of [[wide,wideName,'FIXED(31)'],[narrow,narrowName,'FIXED(15)'],[subtract,subtractName,'OPERATOR -']] as const) {
         const lookup = a.ast.lookupSourceValue(site)!;
         assert.equal(index.lookup(lookup.element)?.name,name);
         assert.deepEqual(definition(result,site),{kind:'semantic',definition:name});
@@ -101,7 +101,7 @@ X=X+W; X=X+N; X=-X; X=X+W; W=W+W; END;`);
     assert.equal(refs(wide,false).length,2);
     assert.equal(refs(wide,true).length,3);
     assert.equal(refs(narrow,true).length,2);
-    assert.equal(refs(unary,true).length,2);
+    assert.equal(refs(subtract,true).length,2);
     assert.equal(refs(standard,true).length,0);
     const loc = mapToOriginalLocation(wideName.location!);
     assert.deepEqual(refs({uri,offset:loc.span.start},true),refs(wide,true));
@@ -203,4 +203,34 @@ END;`;
     const standard={...position,offset:body.indexOf('N < 0(31)')+2};
     assert.equal(target(standard),undefined);
     assert.equal(target({...standard,offset:standard.offset+1}),undefined);
+});
+
+
+for (const transported of [false, true]) test(`comparison aliases retain operator navigation (${transported ? 'worker roundtrip' : 'local'})`, async () => {
+    const f = await analyze(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR /=(A INV Pair IDENT,B INV Pair IDENT) RETURNS(BIT); RETURN(A.Value/=B.Value); END;
+        OPERATOR ==(A INV Pair IDENT,B INV Pair IDENT) RETURNS(BIT); RETURN(A.Value==B.Value); END;
+        Use: PROC; DCL X Pair; DCL N FIXED; DCL Flag BIT;
+        Flag=X NE X; Flag=X /= X; Flag=X EQ X; Flag=N NE N; END;`);
+    assert.equal(f.result.hasErrors(), false);
+    const result = transported ? decodeAnalysisResult(structuredClone(encodeAnalysisResult(f.result))) : f.result;
+    const a = result.rootAnalysis;
+    const [ne, eq] = a.semanticContext!.operators.occurrences;
+    assert.equal(ne!.declaration.value, '/=');
+    assert.equal(eq!.declaration.value, '==');
+    assert.deepEqual(ne!.references.map(site => site.value), ['NE', '/=']);
+    assert.deepEqual(eq!.references.map(site => site.value), ['EQ']);
+    const alias = at(f.text, 'X NE X', 2), symbol = at(f.text, 'X /= X', 2);
+    assert.equal(a.ast.lookupSourceValue(alias)!.element.value, 'NE');
+    assert.deepEqual(definition(result, alias), {kind:'semantic', definition:ne!.declaration});
+    assert.deepEqual(definition(result, symbol), definition(result, alias));
+    assert.match(hover(result, alias)!, /OPERATOR \/=/);
+    assert.deepEqual(definition(result, at(f.text, 'X EQ X', 2)), {kind:'semantic', definition:eq!.declaration});
+    const refs = (p:SourceOffset) => findReferences(a, uri, f.registry.get(uri)!.positionAt(p.offset), true, f.registry);
+    assert.equal(refs(alias).length, 3);
+    assert.deepEqual(refs(alias), refs(symbol));
+    const intrinsic = at(f.text, 'N NE N', 2);
+    assert.equal(definition(result, intrinsic), undefined);
+    assert.equal(refs(intrinsic).length, 0);
+    assert.doesNotMatch(hover(result, intrinsic)!, /User-defined operator/);
 });

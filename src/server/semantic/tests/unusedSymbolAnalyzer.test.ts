@@ -24,6 +24,10 @@ import { UnusedSymbolAnalyzer } from '../unusedSymbolAnalyzer';
 import { SymbolAccessKind } from '../symbolUsageIndex';
 import { SymbolKind } from '../symbolKind';
 import { CompilerControlAnalyzer } from '../compilerControlAnalyzer';
+import { encodeSemanticGraph, decodeSemanticGraph } from '../../utility/transport/semanticGraphTransport';
+import { encodeAnalysisResult, decodeAnalysisResult } from '../../utility/transport/analysisResultTransport';
+import { Validator } from '../../validation/validator';
+import { defaultSettings } from '../../settings/pearlSettings';
 import { collectBlockComments } from '../../validation/analysis';
 
 const logger: Logger = { info() {}, warn() {}, error() {} };
@@ -47,7 +51,7 @@ function analyze(body: string) {
         ast, collectBlockComments(tokens), semantic
     );
     const result = new UnusedSymbolAnalyzer().analyze(semantic, resolutions, controls.gProcedures);
-    return { syntax: problems.toArray().map(p => p.message), semantic, result,
+    return { ast, source, syntax: problems.toArray().map(p => p.message), semantic, result,
         enriched: semantic.withSymbolUsages(result.usages, result.diagnostics) };
 }
 
@@ -876,4 +880,661 @@ test('assignments use the selected source and target types, not their base symbo
         d.code === SemanticDiagnosticCode.ReadButNeverWritten).map(d => d.message), [
         "Variable 'Value' wird gelesen, aber niemals beschrieben."
     ]);
+});
+
+
+test('SIZEOF uses type information, not the value of direct objects', () => {
+    const r = analyze(`
+        TYPE Header STRUCT[Value FIXED];
+        DCL H Header;
+        DCL B CHAR(100);
+        DCL A(10) FIXED;
+        DCL N FIXED GLOBAL;
+        Main: TASK;
+            N = SIZEOF(H);
+            N = SIZEOF B;
+            N = SIZEOF((A));
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    for (const index of [r.enriched.symbolUsages,
+        decodeSemanticGraph(structuredClone(encodeSemanticGraph(r.ast, r.enriched, [r.source]))).context.symbolUsages]) {
+        for (const name of ['H', 'B', 'A']) {
+            const usage = index.all.find(u => u.declaration.value === name)!;
+            assert.ok(usage, name);
+            assert.deepEqual(usage.accesses.map(a => a.kind), [SymbolAccessKind.TypeInformation], name);
+            assert.equal(usage.read, false, name);
+            assert.equal(usage.written, false, name);
+            assert.equal(usage.unused, false, name);
+            assert.equal(index.lookupAccess(usage.references[0]!.identifier)?.kind, SymbolAccessKind.TypeInformation);
+        }
+    }
+    assert.deepEqual(r.result.diagnostics, []);
+});
+
+test('SIZEOF does not conceal actual reads or unused stored values', () => {
+    const r = analyze(`
+        DCL X FIXED;
+        DCL Y FIXED;
+        DCL N FIXED GLOBAL;
+        Main: TASK;
+            Y = 5;
+            N = SIZEOF(X);
+            N = SIZEOF(Y);
+            N = X;
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    const access = (name: string) => r.result.usages.all.find(u => u.declaration.value === name)!;
+    assert.deepEqual(access('X').accesses.map(a => a.kind), [SymbolAccessKind.TypeInformation, SymbolAccessKind.Read]);
+    assert.deepEqual(access('Y').accesses.map(a => a.kind), [SymbolAccessKind.Write, SymbolAccessKind.TypeInformation]);
+    assert.deepEqual(r.result.diagnostics.map(d => d.code), [SemanticDiagnosticCode.ReadButNeverWritten, SemanticDiagnosticCode.WrittenButNeverRead]);
+});
+
+test('a user-defined function called SIZEOF still reads its actual parameter', () => {
+    const r = analyze(`
+        SIZEOF: PROC(X FIXED) RETURNS(FIXED); RETURN(X); END;
+        DCL A FIXED;
+        DCL N FIXED GLOBAL;
+        Main: TASK; N = SIZEOF(A); END;`);
+    assert.deepEqual(r.syntax, []);
+    const usage = r.result.usages.all.find(u => u.declaration.value === 'A')!;
+    assert.deepEqual(usage.accesses.map(a => a.kind), [SymbolAccessKind.Read]);
+    assert.equal(r.result.diagnostics.some(d => d.code === SemanticDiagnosticCode.ReadButNeverWritten && d.message.includes("'A'")), true);
+});
+
+test('SIZEOF retains conservative access classification for REF, virtual arrays, and selectors', () => {
+    const r = analyze(`
+        DCL R REF CHAR(10);
+        DCL A(10) FIXED;
+        DCL I FIXED;
+        DCL N FIXED GLOBAL;
+        P: PROC(V() FIXED IDENT) GLOBAL;
+            N = SIZEOF(V);
+        END;
+        Main: TASK;
+            N = SIZEOF(R);
+            N = SIZEOF(A(I));
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    for (const name of ['R', 'A', 'I', 'V']) {
+        const usage = r.result.usages.all.find(u => u.declaration.value === name)!;
+        assert.ok(usage, name);
+        assert.deepEqual(usage.accesses.map(a => a.kind), [SymbolAccessKind.Read], name);
+    }
+});
+
+
+test('SIZEOF does not classify a parameterless function call as object metadata', () => {
+    const r = analyze(`
+        F: PROC RETURNS(FIXED); RETURN(1); END;
+        DCL N FIXED GLOBAL;
+        Main: TASK; N = SIZEOF(F); END;`);
+    assert.deepEqual(r.syntax, []);
+    const usage = r.result.usages.all.find(u => u.declaration.value === 'F')!;
+    assert.deepEqual(usage.accesses.map(a => a.kind), [SymbolAccessKind.Read]);
+});
+
+
+test('Validator and AnalysisResult transport preserve SIZEOF usage and diagnostics', async () => {
+    const text = `P=MPC603; SC=2000; MODULE M; PROBLEM;
+        DCL Buffer CHAR(100);
+        DCL N FIXED GLOBAL;
+        Main: TASK; N = SIZEOF(Buffer); END;
+        MODEND;`;
+    const document = { uri: 'file:///sizeof.P', getText: () => text } as Parameters<Validator['analyze']>[0];
+    const original = await new Validator(logger).analyze(document, defaultSettings, { resolveInclude() { return null; } });
+    const wire = encodeAnalysisResult(original);
+    const restored = decodeAnalysisResult(structuredClone(wire));
+    assert.deepEqual(encodeAnalysisResult(restored), wire);
+    for (const result of [original, restored]) {
+        assert.equal(result.hasErrors(), false);
+        assert.equal([...result.problems].some(p => p.message.includes("'Buffer'")), false);
+        const index = result.rootAnalysis.semanticContext!.symbolUsages;
+        const usage = index.all.find(u => u.declaration.value === 'Buffer')!;
+        assert.equal(usage.read, false);
+        assert.equal(usage.written, false);
+        assert.equal(usage.unused, false);
+        assert.equal(index.lookupAccess(usage.references[0]!.identifier)?.kind, SymbolAccessKind.TypeInformation);
+    }
+});
+
+test('FIT reads only the left value and uses right numeric type information', () => {
+    const r = analyze(`
+        TYPE Wide FIXED(31);
+        DCL X FIXED(15);
+        DCL Precision Wide;
+        DCL F FLOAT(23);
+        DCL Double FLOAT(31);
+        DCL N Wide GLOBAL;
+        DCL OutFloat FLOAT(31) GLOBAL;
+        Main: TASK;
+            N = X FIT (Precision);
+            OutFloat = F FIT Double;
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    const access = (name: string) => r.result.usages.all.find(u => u.declaration.value === name)!;
+    for (const name of ['Precision', 'Double']) {
+        assert.deepEqual(access(name).accesses.map(a => a.kind), [SymbolAccessKind.TypeInformation]);
+        assert.equal(access(name).unused, false);
+        assert.equal(access(name).read, false);
+    }
+    for (const name of ['X', 'F']) assert.deepEqual(access(name).accesses.map(a => a.kind), [SymbolAccessKind.Read]);
+    assert.deepEqual(r.result.diagnostics.map(d => d.message), [
+        "Variable 'X' wird gelesen, aber niemals beschrieben.",
+        "Variable 'F' wird gelesen, aber niemals beschrieben."
+    ]);
+});
+
+test('LWB and UPB use direct concrete array bounds and CHAR length, not stored values', () => {
+    const r = analyze(`
+        DCL A(2:10, 3:12) FIXED;
+        DCL C CHAR(10);
+        DCL Dim FIXED;
+        DCL N FIXED(31) GLOBAL;
+        Main: TASK;
+            N = LWB A;
+            N = UPB(A);
+            N = LWB((A));
+            N = 2 UPB A;
+            N = Dim LWB (A);
+            N = UPB C;
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    for (const index of [r.enriched.symbolUsages,
+        decodeSemanticGraph(structuredClone(encodeSemanticGraph(r.ast, r.enriched, [r.source]))).context.symbolUsages]) {
+        for (const [name, count] of [['A', 5], ['C', 1]] as const) {
+            const usage = index.all.find(u => u.declaration.value === name)!;
+            assert.deepEqual(usage.accesses.map(a => a.kind), Array(count).fill(SymbolAccessKind.DimensionInformation));
+            assert.equal(usage.read, false);
+            assert.equal(usage.unused, false);
+            assert.equal(index.lookupAccess(usage.references[0]!.identifier)?.kind, SymbolAccessKind.DimensionInformation);
+        }
+        const dim = index.all.find(u => u.declaration.value === 'Dim')!;
+        assert.deepEqual(dim.accesses.map(a => a.kind), [SymbolAccessKind.Read]);
+    }
+    assert.deepEqual(r.result.diagnostics.map(d => d.message), ["Variable 'Dim' wird gelesen, aber niemals beschrieben."]);
+});
+
+test('direct virtual array bound access uses descriptor information, not element values', () => {
+    const r = analyze(`
+        P: PROC(A(,) FIXED IDENT) RETURNS(FIXED(31)) GLOBAL;
+            RETURN(LWB A + 2 UPB A);
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    const usage = r.result.usages.all.find(u => u.declaration.value === 'A')!;
+    assert.deepEqual(usage.accesses.map(a => a.kind), [SymbolAccessKind.DimensionInformation, SymbolAccessKind.DimensionInformation]);
+    assert.equal(usage.read, false);
+});
+
+test('metadata access does not conceal actual reads and writes', () => {
+    const r = analyze(`
+        DCL A(10) FIXED;
+        DCL B FIXED;
+        DCL N FIXED(31) GLOBAL;
+        Main: TASK;
+            N = UPB A;
+            N = A(1);
+            B = 2;
+            N = 1 FIT B;
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    const usage = (name: string) => r.result.usages.all.find(u => u.declaration.value === name)!;
+    assert.deepEqual(usage('A').accesses.map(a => a.kind), [SymbolAccessKind.DimensionInformation, SymbolAccessKind.Read]);
+    assert.deepEqual(usage('B').accesses.map(a => a.kind), [SymbolAccessKind.Write, SymbolAccessKind.TypeInformation]);
+    assert.deepEqual(r.result.diagnostics.map(d => d.code), [SemanticDiagnosticCode.ReadButNeverWritten, SemanticDiagnosticCode.WrittenButNeverRead]);
+});
+
+test('bound operator spelling alone does not classify calls, selectors or invalid expressions as metadata', () => {
+    const r = analyze(`
+        UPB: PROC(X FIXED) RETURNS(FIXED); RETURN(X); END;
+        DCL X FIXED;
+        DCL A(10) FIXED;
+        DCL I FIXED;
+        DCL R REF FIXED;
+        DCL N FIXED(31) GLOBAL;
+        Main: TASK;
+            N = UPB(X);
+            N = 1 FIT A(I);
+            N = 1 FIT R;
+            N = 2 UPB A;
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    for (const name of ['X', 'I', 'R']) {
+        const u = r.result.usages.all.find(u => u.declaration.value === name)!;
+        assert.deepEqual(u.accesses.map(a => a.kind), [SymbolAccessKind.Read], name);
+    }
+    const a = r.result.usages.all.find(u => u.declaration.value === 'A')!;
+    assert.deepEqual(a.accesses.map(x => x.kind), [SymbolAccessKind.Read, SymbolAccessKind.Read]);
+});
+
+test('AnalysisResult transport retains both metadata categories', async () => {
+    const text = `P=MPC603; SC=2000; MODULE M; PROBLEM;
+        DCL A(10) FIXED;
+        DCL B FIXED(31);
+        DCL N FIXED(31) GLOBAL;
+        Main: TASK; N = UPB(A); N = 1 FIT B; END;
+        MODEND;`;
+    const document = { uri: 'file:///metadata.P', getText: () => text } as Parameters<Validator['analyze']>[0];
+    const original = await new Validator(logger).analyze(document, defaultSettings, { resolveInclude() { return null; } });
+    const wire = encodeAnalysisResult(original);
+    const restored = decodeAnalysisResult(structuredClone(wire));
+    assert.deepEqual(encodeAnalysisResult(restored), wire);
+    for (const result of [original, restored]) {
+        assert.equal(result.hasErrors(), false);
+        const index = result.rootAnalysis.semanticContext!.symbolUsages;
+        for (const [name, kind] of [['A', SymbolAccessKind.DimensionInformation], ['B', SymbolAccessKind.TypeInformation]] as const) {
+            const u = index.all.find(u => u.declaration.value === name)!;
+            assert.equal(index.lookupAccess(u.references[0]!.identifier)?.kind, kind);
+            assert.equal(u.read, false);
+            assert.equal(u.unused, false);
+            assert.equal([...result.problems].some(p => p.message.includes(`'${name}'`)), false);
+        }
+    }
+});
+
+test('implicit REF selectors read the pointer, not write it or take its address', () => {
+    const r = analyze(`
+        TYPE TextPtr REF CHAR(3);
+        TYPE Cell STRUCT[Value FIXED];
+        DCL Text CHAR(3), P TextPtr;
+        DCL Obj Cell, Q REF Cell;
+        DCL A(10) FIXED, F REF () FIXED;
+        DCL I FIXED INIT(1), Result REF FIXED;
+        Main: TASK;
+            P = Text;
+            P.CHAR(I) = 'a';
+            Q = Obj;
+            Q.Value = 2;
+            Result = Q.Value;
+            F = A;
+            F(I) = 3;
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    for (const index of [r.enriched.symbolUsages,
+        decodeSemanticGraph(structuredClone(encodeSemanticGraph(r.ast, r.enriched, [r.source]))).context.symbolUsages]) {
+        const accesses = (name: string) => index.all.find(u => u.declaration.value === name)!.accesses.map(a => a.kind);
+        assert.deepEqual(accesses('P'), [SymbolAccessKind.Write, SymbolAccessKind.Read]);
+        assert.deepEqual(accesses('Q'), [SymbolAccessKind.Write, SymbolAccessKind.Read, SymbolAccessKind.Read]);
+        assert.deepEqual(accesses('F'), [SymbolAccessKind.Write, SymbolAccessKind.Read]);
+        assert.deepEqual(accesses('I'), [SymbolAccessKind.Read, SymbolAccessKind.Read]);
+        for (const name of ['Text', 'Obj', 'A']) assert.deepEqual(accesses(name), [SymbolAccessKind.Address]);
+    }
+    for (const name of ['P', 'Q', 'F']) assert.ok(!r.result.diagnostics.some(d => d.message.includes(`'${name}'`)));
+});
+
+test('a REF boundary within an aggregate separates pointer reads from direct component writes', () => {
+    const r = analyze(`
+        TYPE Cell STRUCT[Value FIXED];
+        TYPE Holder STRUCT[Link REF Cell];
+        DCL Obj Cell, H Holder, Items(2) REF Cell;
+        DCL Q REF Cell;
+        Main: TASK;
+            H.Link = Obj;
+            H.Link.Value = 1;
+            Items(1) = Obj;
+            Items(1).Value = 2;
+            Q = H.Link;
+            Q = Items(1);
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    for (const name of ['H', 'Items']) {
+        const u = r.result.usages.all.find(u => u.declaration.value === name)!;
+        assert.deepEqual(u.accesses.map(a => a.kind), [SymbolAccessKind.Write, SymbolAccessKind.Read, SymbolAccessKind.Read]);
+        assert.equal(u.addressTaken, false);
+    }
+    const q = r.result.usages.all.find(u => u.declaration.value === 'Q')!;
+    assert.deepEqual(q.accesses.map(a => a.kind), [SymbolAccessKind.Write, SymbolAccessKind.Write]);
+});
+
+test('REF values and non-REF IDENT consume a pointer; REF IDENT exposes its storage', () => {
+    const r = analyze(`
+        TYPE Cell STRUCT[Value FIXED];
+        TYPE Holder STRUCT[Link REF Cell];
+        DCL Obj Cell, P REF Cell, H Holder, Items(2) REF Cell;
+        DCL N FIXED GLOBAL;
+        Change: PROC(X Cell IDENT); END;
+        ResetPtr: PROC(X REF Cell IDENT); END;
+        TakePtr: PROC(X REF Cell); END;
+        F: PROC(X INV Cell IDENT) RETURNS(FIXED); RETURN(1); END;
+        Main: TASK;
+            P = Obj;
+            CALL Change(P);
+            CALL ResetPtr((P));
+            N = F(P);
+            CALL Change(Obj);
+            H.Link = Obj;
+            CALL TakePtr(H.Link);
+            CALL ResetPtr(H.Link);
+            Items(1) = Obj;
+            CALL TakePtr(Items(1));
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    const accesses = (name: string) => r.result.usages.all.find(u => u.declaration.value === name)!.accesses.map(a => a.kind);
+    assert.deepEqual(accesses('P'), [SymbolAccessKind.Write, SymbolAccessKind.Read, SymbolAccessKind.Address, SymbolAccessKind.Read]);
+    assert.deepEqual(accesses('Obj'), [SymbolAccessKind.Address, SymbolAccessKind.Address, SymbolAccessKind.Address, SymbolAccessKind.Address]);
+    assert.deepEqual(accesses('H'), [SymbolAccessKind.Write, SymbolAccessKind.Read, SymbolAccessKind.Address]);
+    assert.deepEqual(accesses('Items'), [SymbolAccessKind.Write, SymbolAccessKind.Read]);
+});
+
+test('input transfers through typed REF read the pointer, ordinary destinations still get written', () => {
+    const r = analyze(`
+        SPC Disk DATION INOUT ALPHIC GLOBAL;
+        SPC Device DATION IN BASIC GLOBAL;
+        DCL X FIXED, R REF FIXED, B CHAR(10), P REF CHAR(10);
+        DCL A(10) FIXED, F REF () FIXED;
+        Main: TASK;
+            R = X;
+            P = B;
+            F = A;
+            GET R FROM Disk BY F(5);
+            TAKE R FROM Device;
+            READ R FROM Disk;
+            READ F FROM Disk;
+            CONVERT 1 TO P BY F(5);
+            GET X FROM Disk BY F(5);
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    const accesses = (name: string) => r.result.usages.all.find(u => u.declaration.value === name)!.accesses.map(a => a.kind);
+    assert.deepEqual(accesses('R'), [SymbolAccessKind.Write, SymbolAccessKind.Read, SymbolAccessKind.Read, SymbolAccessKind.Read]);
+    assert.deepEqual(accesses('P'), [SymbolAccessKind.Write, SymbolAccessKind.Read]);
+    assert.deepEqual(accesses('F'), [SymbolAccessKind.Write, SymbolAccessKind.Read]);
+    assert.deepEqual(accesses('X'), [SymbolAccessKind.Address, SymbolAccessKind.Write]);
+});
+
+test('selected REF return transfers the pointer, not the address of its aggregate', () => {
+    const r = analyze(`
+        TYPE Holder STRUCT[Link REF FIXED, Value FIXED];
+        DCL H Holder, A(2) REF FIXED;
+        F: PROC RETURNS(REF FIXED); RETURN(H.Link); END;
+        G: PROC RETURNS(REF FIXED); RETURN((A(1))); END;
+        K: PROC RETURNS(REF FIXED); RETURN(H.Value); END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    const accesses = (name: string) => r.result.usages.all.find(u => u.declaration.value === name)!.accesses.map(a => a.kind);
+    assert.deepEqual(accesses('H'), [SymbolAccessKind.Read, SymbolAccessKind.Address]);
+    assert.deepEqual(accesses('A'), [SymbolAccessKind.Read]);
+});
+
+test('a pointer used only to write through is still read and can trigger a missing-write warning', () => {
+    const r = analyze(`
+        TYPE Cell STRUCT[Value FIXED];
+        DCL R REF Cell;
+        Main: TASK; R.Value = 1; END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    const u = r.result.usages.all.find(u => u.declaration.value === 'R')!;
+    assert.deepEqual(u.accesses.map(a => a.kind), [SymbolAccessKind.Read]);
+    assert.equal(r.result.diagnostics.some(d => d.code === SemanticDiagnosticCode.ReadButNeverWritten && d.message.includes("'R'")), true);
+});
+
+test('synchronization fields are used without ordinary value-access warnings', () => {
+    const r = analyze(`
+        DCL S(3) SEMA;
+        DCL B(2, 3) BOLT;
+        DCL Single SEMA;
+        DCL Lock BOLT;
+        Main: TASK MAIN;
+            REQUEST S(1), Single;
+            RELEASE S(2), Single;
+            ENTER B(1, 2), Lock;
+            LEAVE B(1, 2), Lock;
+        END;
+    `);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    assert.deepEqual(r.result.diagnostics, []);
+    for (const name of ['S', 'B', 'Single', 'Lock']) {
+        const usage = r.result.usages.all.find(u => u.declaration.value === name)!;
+        assert.equal(usage.unused, false, name);
+        assert.equal(usage.read, true, name);
+        assert.equal(usage.written, false, name);
+        assert.equal(usage.addressTaken, false, name);
+        assert.equal(usage.uncertain, false, name);
+    }
+});
+
+test('unused resource fields still receive unused symbol diagnostics', () => {
+    assert.deepEqual(unused(`DCL S(2) SEMA; DCL B(3) BOLT;`), ['S', 'B']);
+});
+
+test('ordinary fields, REF fields and mixed aggregates keep value-access warnings', () => {
+    const r = analyze(`
+        TYPE Number FIXED;
+        TYPE Values(2) Number;
+        TYPE State STRUCT[Gate SEMA, Value FIXED];
+        DCL A Values;
+        DCL B(2) FIXED;
+        DCL R(2) REF SEMA;
+        DCL S SEMA;
+        DCL H(2) State;
+        Main: TASK MAIN;
+            B(1) = A(1);
+            R(1) = S;
+            B(2) = H(1).Value;
+        END;
+    `);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    assert.deepEqual(r.result.diagnostics.map(d => [d.code, d.message.match(/'([^']+)'/)?.[1]]), [
+        [SemanticDiagnosticCode.ReadButNeverWritten, 'A'],
+        [SemanticDiagnosticCode.WrittenButNeverRead, 'B'],
+        [SemanticDiagnosticCode.WrittenButNeverRead, 'R'],
+        [SemanticDiagnosticCode.ReadButNeverWritten, 'H']
+    ]);
+});
+
+test('selected operator overloads classify IDENT and value operands using their actual signature', () => {
+    const r = analyze(`
+        TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A Pair IDENT, B FIXED(15)) RETURNS(Pair);
+            A.Value = B; RETURN(A); END;
+        OPERATOR +(A INV Pair IDENT, B INV FIXED(31) IDENT) RETURNS(Pair);
+            RETURN(A); END;
+        OPERATOR ==(A INV Pair IDENT, B INV Pair IDENT) RETURNS(BIT);
+            RETURN(A.Value == B.Value); END;
+        DCL X Pair, Y Pair, N FIXED(15), W FIXED(31), Flag BIT GLOBAL;
+        Main: TASK MAIN;
+            X = X + N;
+            Y = (Y) + (W);
+            Flag = X EQ Y;
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    assert.equal(r.semantic.operators.bindings.size, 3);
+    for (const index of [r.enriched.symbolUsages,
+        decodeSemanticGraph(structuredClone(encodeSemanticGraph(r.ast, r.enriched, [r.source]))).context.symbolUsages]) {
+        const accesses = (name: string) => index.all.find(u => u.declaration.value === name)!.accesses.map(a => a.kind);
+        assert.deepEqual(accesses('X'), [SymbolAccessKind.Write, SymbolAccessKind.Address, SymbolAccessKind.Address]);
+        assert.deepEqual(accesses('Y'), [SymbolAccessKind.Write, SymbolAccessKind.Address, SymbolAccessKind.Address]);
+        assert.deepEqual(accesses('N'), [SymbolAccessKind.Read]);
+        assert.deepEqual(accesses('W'), [SymbolAccessKind.Address]);
+    }
+    assert.ok(r.result.diagnostics.some(d => d.code === SemanticDiagnosticCode.ReadButNeverWritten && d.message.includes("'N'")));
+    for (const name of ['X', 'Y', 'W']) assert.ok(!r.result.diagnostics.some(d => d.message.includes(`'${name}'`)));
+});
+
+test('operator REF transfers and selector boundaries use the shared formal access rules', () => {
+    const r = analyze(`
+        TYPE Pair STRUCT[Value FIXED];
+        TYPE Holder STRUCT[Link REF FIXED];
+        OPERATOR +(A INV Pair IDENT, B REF FIXED) RETURNS(Pair); RETURN(A); END;
+        OPERATOR -(A INV Pair IDENT, B REF FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+        OPERATOR *(A INV Pair IDENT, B INV FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+        DCL X Pair, V FIXED, R REF FIXED, H Holder, Q REF Holder, I FIXED, Items(2) FIXED;
+        Main: TASK MAIN;
+            R = V;
+            H.Link = V;
+            Q = H;
+            X = X + V;
+            X = X + R;
+            X = X - R;
+            X = X * R;
+            X = X + H.Link;
+            X = X - H.Link;
+            X = X - Q.Link;
+            X = X + Items(I);
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    assert.equal(r.semantic.operators.bindings.size, 8);
+    const accesses = (name: string) => r.result.usages.all.find(u => u.declaration.value === name)!.accesses.map(a => a.kind);
+    assert.deepEqual(accesses('R'), [SymbolAccessKind.Write, SymbolAccessKind.Read, SymbolAccessKind.Address, SymbolAccessKind.Read]);
+    assert.deepEqual(accesses('V'), [SymbolAccessKind.Address, SymbolAccessKind.Address, SymbolAccessKind.Address]);
+    assert.deepEqual(accesses('H'), [SymbolAccessKind.Write, SymbolAccessKind.Address, SymbolAccessKind.Read, SymbolAccessKind.Address]);
+    assert.deepEqual(accesses('Q'), [SymbolAccessKind.Write, SymbolAccessKind.Read]);
+    assert.deepEqual(accesses('Items'), [SymbolAccessKind.Address]);
+    assert.deepEqual(accesses('I'), [SymbolAccessKind.Read]);
+});
+
+test('intrinsic and ambiguous operators never inherit formal attributes from unselected overloads', () => {
+    const r = analyze(`
+        TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A FIXED IDENT, B FIXED IDENT) RETURNS(FIXED); RETURN(A); END;
+        OPERATOR +(A INV Pair IDENT, B FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+        OPERATOR +(A INV Pair IDENT, B FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+        DCL X Pair, N FIXED, M FIXED, W FIXED GLOBAL;
+        Main: TASK MAIN;
+            W = N + M;
+            X = X + N;
+        END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics.map(d => d.code), [SemanticDiagnosticCode.AmbiguousOperator]);
+    assert.equal(r.semantic.operators.bindings.size, 0);
+    const accesses = (name: string) => r.result.usages.all.find(u => u.declaration.value === name)!.accesses.map(a => a.kind);
+    assert.deepEqual(accesses('N'), [SymbolAccessKind.Read, SymbolAccessKind.Read]);
+    assert.deepEqual(accesses('M'), [SymbolAccessKind.Read]);
+    assert.deepEqual(accesses('X'), [SymbolAccessKind.Write, SymbolAccessKind.Read]);
+});
+
+test('a bound monadic operator uses its single formal, not the intrinsic access rule', () => {
+    const r = analyze(`
+        TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A INV Pair IDENT) RETURNS(Pair); RETURN(A); END;
+        DCL X Pair, Y Pair GLOBAL;
+        Main: TASK MAIN; Y = +(X); END;`);
+    assert.deepEqual(r.syntax, []);
+    assert.deepEqual(r.semantic.diagnostics, []);
+    assert.equal(r.semantic.operators.bindings.size, 1);
+    const x = r.result.usages.all.find(u => u.declaration.value === 'X')!;
+    assert.deepEqual(x.accesses.map(a => a.kind), [SymbolAccessKind.Address]);
+});
+
+test('compiler directive values and existence are uses without runtime reads', async () => {
+    const text = `P=MPC603; SC=2000; MODULE M; PROBLEM;
+DCL Exists INV CHAR(1) INIT('x');
+DCL ValueOnly INV FIXED INIT(2);
+#DEFINE Derived = ValueOnly * (2 + 1);
+#DEFINE Off = 0;
+#DEFINE Skipped = 1;
+DCL Ordinary FIXED;
+#IFDEF Exists;
+#IF Derived > 0;
+!:Off @
+#FIN;
+#FIN;
+#IFUDEF Exists;
+!:Skipped @
+#FIN;
+#IFDEF Ordinary;
+!:Skipped @
+#FIN;
+#IFUDEF Missing;
+DCL Result FIXED GLOBAL;
+#FIN;
+Main: TASK MAIN; Result = 1; END;
+MODEND;`;
+    const document = { uri: 'file:///compiler-usage.P', getText: () => text } as Parameters<Validator['analyze']>[0];
+    const original = await new Validator(logger).analyze(document, defaultSettings, { resolveInclude() { return null; } });
+    assert.equal(original.hasErrors(), false, [...original.problems].map(p => p.message).join('\n'));
+    const wire = encodeAnalysisResult(original);
+    const restored = decodeAnalysisResult(structuredClone(wire));
+    assert.deepEqual(encodeAnalysisResult(restored), wire);
+    for (const result of [original, restored]) {
+        const index = result.rootAnalysis.semanticContext!.symbolUsages;
+        for (const [name, kinds] of [
+            ['Exists', [SymbolAccessKind.Existence, SymbolAccessKind.Existence]],
+            ['ValueOnly', [SymbolAccessKind.CompilerConstantValue]],
+            ['Derived', [SymbolAccessKind.CompilerConstantValue]],
+            ['Off', [SymbolAccessKind.CompilerConstantValue]],
+            ['Skipped', []], ['Ordinary', []]
+        ] as const) {
+            const usage = index.all.find(u => u.declaration.value === name)!;
+            assert.ok(usage, name);
+            assert.deepEqual(usage.accesses.map(a => a.kind), kinds, name);
+            assert.equal(usage.read, false, name);
+            assert.equal(usage.written, false, name);
+            assert.equal(usage.unused, kinds.length === 0, name);
+            for (const access of usage.accesses) {
+                assert.equal(index.lookupAccess(access.reference!.identifier), access);
+                assert.equal(result.rootAnalysis.semanticContext!.bindings.get(access.reference!.identifier), usage.symbol);
+            }
+        }
+        assert.ok(!index.all.some(u => u.declaration.value === 'Missing'));
+    }
+});
+
+test('compiler value and runtime reads coexist on the same declaration', async () => {
+    const text = `P=MPC603; SC=2000; MODULE M; PROBLEM;
+DCL Flag INV FIXED INIT(1);
+DCL Output FIXED GLOBAL;
+#IF Flag == 1;
+Main: TASK MAIN; Output = Flag; END;
+#FIN;
+MODEND;`;
+    const original = await new Validator(logger).analyze(
+        {uri: 'file:///mixed-compiler-usage.P', getText: () => text} as Parameters<Validator['analyze']>[0],
+        defaultSettings, { resolveInclude() { return null; } });
+    assert.equal(original.hasErrors(), false, [...original.problems].map(p => p.message).join('\n'));
+    const usage = original.rootAnalysis.semanticContext!.symbolUsages.all.find(u => u.declaration.value === 'Flag')!;
+    assert.equal(usage.read, true);
+    assert.equal(usage.unused, false);
+    assert.deepEqual(usage.accesses.map(a => a.kind).sort(),
+        [SymbolAccessKind.CompilerConstantValue, SymbolAccessKind.Read].sort());
+});
+
+test('write-only and unused warnings are specific to the active compiler configuration', async () => {
+    for (const enabled of [0, 1]) {
+        const text = `P=MPC603; SC=2000; MODULE M; PROBLEM;
+#DEFINE Logging = ${enabled};
+DCL Status FIXED, LogOnly FIXED INIT(0), Discarded FIXED;
+DCL Output FIXED GLOBAL;
+Main: TASK MAIN;
+    Status = 1;
+    Discarded = 2;
+#IF Logging;
+    Output = Status + LogOnly;
+#FIN;
+END;
+MODEND;`;
+        const result = await new Validator(logger).analyze(
+            { uri: 'file:///configuration-usage.P', getText: () => text } as Parameters<Validator['analyze']>[0],
+            defaultSettings, { resolveInclude() { return null; } });
+        assert.equal(result.hasErrors(), false, [...result.problems].map(p => p.message).join('\n'));
+        const semantic = result.rootAnalysis.semanticContext!;
+        const usage = (name: string) => semantic.symbolUsages.all.find(u => u.declaration.value === name)!;
+        assert.deepEqual(usage('Status').accesses.map(a => a.kind), enabled
+            ? [SymbolAccessKind.Write, SymbolAccessKind.Read] : [SymbolAccessKind.Write]);
+        assert.equal(usage('Status').unused, false);
+        assert.equal(usage('LogOnly').unused, !enabled);
+        assert.equal(usage('Logging').read, false);
+        assert.equal(usage('Logging').unused, false);
+        assert.deepEqual(usage('Logging').accesses.map(a => a.kind), [SymbolAccessKind.CompilerConstantValue]);
+        const warnings = semantic.diagnostics.filter(d => d.code === SemanticDiagnosticCode.WrittenButNeverRead
+            || d.code === SemanticDiagnosticCode.UnusedSymbol);
+        const names = (code: SemanticDiagnosticCode) => warnings.filter(d => d.code === code)
+            .map(d => d.message.match(/'([^']+)'/)?.[1]).sort();
+        assert.deepEqual(names(SemanticDiagnosticCode.WrittenButNeverRead), enabled
+            ? ['Discarded'] : ['Discarded', 'Status']);
+        assert.deepEqual(names(SemanticDiagnosticCode.UnusedSymbol), enabled ? [] : ['LogOnly']);
+        for (const warning of warnings) {
+            assert.ok([...result.problems].some(p => p.message === warning.message));
+        }
+    }
 });

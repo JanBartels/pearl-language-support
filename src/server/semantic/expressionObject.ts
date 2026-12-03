@@ -93,6 +93,8 @@ export interface NameAccessInfo extends ObjectExpressionInfo {
     /** Narrow UH transfer exceptions must not alter effective object protection. */
     readonly protectionOrigin?: NameAccessProtectionOrigin;
     readonly segments: readonly NameAccessSegmentInfo[];
+    /** Owners whose stored REF value is consumed by a following selector. */
+    readonly dereferencedIdentifiers: readonly SourceValue<string>[];
     /** The selected value type, needed for an explicit CONT destination. */
     readonly selectedType?: SemanticType;
 }
@@ -107,11 +109,12 @@ export function classifyBoundNameExpressionInfo(
     resolveType: (type: SemanticType) => SemanticType | undefined
 ): NameAccessInfo {
     const accesses: NameAccessSegmentInfo[] = [];
+    const dereferencedIdentifiers: SourceValue<string>[] = [];
     const unknown = (): NameAccessInfo => ({
-        category: 'unknown', assignmentProtected: undefined, segments: accesses
+        category: 'unknown', assignmentProtected: undefined, segments: accesses, dereferencedIdentifiers
     });
     const value = (): NameAccessInfo => ({
-        category: 'value', assignmentProtected: undefined, segments: accesses
+        category: 'value', assignmentProtected: undefined, segments: accesses, dereferencedIdentifiers
     });
     let type: SemanticType | undefined;
     let protectedObject = false;
@@ -142,6 +145,7 @@ export function classifyBoundNameExpressionInfo(
             if (owner?.kind === SemanticTypeKind.Reference) {
                 // A selector dereferences the pointer before selecting a
                 // component. Its own INV does not protect the target.
+                dereferencedIdentifiers.push(name.segments[index - 1]!.identifier);
                 protectedObject = owner.targetInvariant;
                 protectedIdentStructure = false;
                 owner = resolveType(owner.target);
@@ -170,6 +174,7 @@ export function classifyBoundNameExpressionInfo(
         if (segment.suffix) {
             let selected = resolveType(type);
             if (selected?.kind === SemanticTypeKind.Reference) {
+                dereferencedIdentifiers.push(segment.identifier);
                 protectedObject = selected.targetInvariant;
                 protectedIdentStructure = false;
                 selected = resolveType(selected.target);
@@ -187,7 +192,7 @@ export function classifyBoundNameExpressionInfo(
             : name.segments.length === 1 && !name.segments[0]?.suffix ? 'direct-object' : undefined
         : undefined;
     return { category: 'object', assignmentProtected: protectedObject,
-        segments: accesses, selectedType: type,
+        segments: accesses, dereferencedIdentifiers, selectedType: type,
         ...(protectionOrigin ? { protectionOrigin } : {}) };
 }
 
@@ -205,8 +210,8 @@ function classifyNameAccessInfo(
     environment: Environment,
     resolveType: (type: SemanticType) => SemanticType | undefined
 ): NameAccessInfo {
-    const unknown: NameAccessInfo = { category: 'unknown', assignmentProtected: undefined, segments: [] };
-    const value: NameAccessInfo = { category: 'value', assignmentProtected: undefined, segments: [] };
+    const unknown: NameAccessInfo = { category: 'unknown', assignmentProtected: undefined, segments: [], dereferencedIdentifiers: [] };
+    const value: NameAccessInfo = { category: 'value', assignmentProtected: undefined, segments: [], dereferencedIdentifiers: [] };
     let current: ExpressionNode | undefined = expression;
     while (current?.kind === AstKind.ParenthesizedExpression) {
         current = (current as ParenthesizedExpressionNode).expression;

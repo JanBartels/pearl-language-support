@@ -1,0 +1,12 @@
+! P22: Monadic plus declaration
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPQ22;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT) RETURNS(Pair);
+    RETURN(A);
+END;
+MODEND;

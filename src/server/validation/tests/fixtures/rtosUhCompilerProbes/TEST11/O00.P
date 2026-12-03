@@ -1,0 +1,14 @@
+! O00: Writable generic REF, 'huhu', empty body
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO00;
+PROBLEM;
+Reg10P: PROC(V REF STRUCT[]);
+    
+END;
+Reg10: PROC;
+    Reg10P('huhu');
+END;
+MODEND;

@@ -42,7 +42,7 @@ import type { SourceLocationWire } from './sourceGraphTransport';
  * produce Symbol -> Type -> Symbol cycles. Decoding allocates their plain data
  * records first, then populates them using the same identity tables.
  */
-export const SEMANTIC_GRAPH_TRANSPORT_VERSION = 4 as const;
+export const SEMANTIC_GRAPH_TRANSPORT_VERSION = 7 as const;
 
 type TypePayload =
     | { readonly kind: SemanticTypeKind.Fixed | SemanticTypeKind.Float; readonly precision?: number }

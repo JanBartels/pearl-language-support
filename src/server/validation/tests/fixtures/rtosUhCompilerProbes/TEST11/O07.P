@@ -1,0 +1,11 @@
+! O07: TYPE alias of protected REF as procedure result
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPO07;
+PROBLEM;
+TYPE TextRef REF INV CHAR(3);
+DCL TextObj CHAR(3);
+ProbeProc: PROC RETURNS(TextRef); RETURN(TextObj); END;
+MODEND;

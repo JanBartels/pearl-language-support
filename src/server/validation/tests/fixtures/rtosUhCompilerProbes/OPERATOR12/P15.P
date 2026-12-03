@@ -1,0 +1,20 @@
+! P15: Equal types writable versus INV IDENT reversed
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPQ15;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT, B FIXED(15)) RETURNS(Pair);
+    RETURN(A);
+END;
+OPERATOR +(A Pair IDENT, B FIXED(15)) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC(Arg INV Pair IDENT);
+    DCL X Pair;
+    X=X+1(15);
+    X=Arg+1(15);
+END;
+MODEND;

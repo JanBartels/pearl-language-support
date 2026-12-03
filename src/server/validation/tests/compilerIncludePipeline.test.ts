@@ -9,6 +9,7 @@ import { CompilerSource } from '../../source/compilerSource';
 import { ExpandedSource } from '../../source/expandedSource';
 import { FileSource } from '../../source/fileSource';
 import { defaultSettings, type PearlSettings } from '../../settings/pearlSettings';
+import { SymbolAccessKind } from '../../semantic/symbolUsageIndex';
 import type { AnalysisSourceSnapshot } from '../../utility/analysisSourceSnapshot';
 import { AnalysisSnapshotCollector, type SnapshotSourceProvider } from '../../utility/analysisSnapshotCollector';
 import { SnapshotIncludeSourceResolver } from '../../utility/snapshotIncludeSourceResolver';
@@ -177,7 +178,7 @@ test('compiler diagnostics from repeated internal files retain their concrete in
     assert.deepEqual(encodeAnalysisResult(replay),encodeAnalysisResult(result));
 });
 
-test('compiler conditions count as real reads of DEFINE and DCL constants, not blanket unused exemptions', async () => {
+test('compiler conditions count as constant value and existence uses, not runtime reads or blanket unused exemptions', async () => {
     const result = await memory(header + `#DEFINE Flag = 0;
 #DEFINE Other = 2;
 #DEFINE Unused = 1;
@@ -193,10 +194,16 @@ MODEND;`).analyze();
     const a = result.rootAnalysis;
     assert.equal(result.hasErrors(), false, [...result.problems].map(p=>p.message).join('\n'));
     const usages = a.semanticContext!.symbolUsages.all;
-    for (const [name, count] of [['Flag',2],['Other',1],['Ready',1]] as const) {
+    for (const [name, kinds] of [
+        ['Flag',[SymbolAccessKind.CompilerConstantValue,SymbolAccessKind.Existence]],
+        ['Other',[SymbolAccessKind.CompilerConstantValue]],
+        ['Ready',[SymbolAccessKind.Existence]]
+    ] as const) {
         const usage = usages.find(u=>u.declaration.value===name)!;
-        assert.equal(usage.references.length,count,name);
-        assert.equal(usage.read,true,name);
+        assert.equal(usage.references.length,kinds.length,name);
+        assert.deepEqual(usage.accesses.map(access=>access.kind),kinds,name);
+        assert.equal(usage.read,false,name);
+        assert.equal(usage.written,false,name);
         assert.equal(usage.unused,false,name);
         for (const ref of usage.references) {
             assert.equal(a.semanticContext!.bindings.get(ref.identifier),usage.symbol);
@@ -257,6 +264,12 @@ test('compiler conditional references from repeated includes survive semantic gr
     const a = decoded.rootAnalysis;
     const usage = a.semanticContext!.symbolUsages.all.find(u=>u.declaration.value==='Flag')!;
     assert.equal(usage.references.length,4);
+    assert.equal(usage.read,false);
+    assert.equal(usage.unused,false);
+    assert.deepEqual(usage.accesses.map(access=>access.kind),[
+        SymbolAccessKind.CompilerConstantValue,SymbolAccessKind.Existence,
+        SymbolAccessKind.CompilerConstantValue,SymbolAccessKind.Existence
+    ]);
     const references = usage.references;
     assert.equal(new Set(references.map(r=>r.identifier.location!.source)).size,2);
     assert.equal(new Set(references.map(r=>r.identifier.lexicalLocation!.span.start)).size,4);

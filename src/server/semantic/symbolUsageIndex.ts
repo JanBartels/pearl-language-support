@@ -11,13 +11,22 @@ import type { SymbolReference } from './symbolReference';
  * and a write on the left side of an assignment.
  *
  * Address means that another context can access the object (not necessarily
- * that its value is read). Unknown is deliberately conservative: an ambiguous
+ * that its value is read). TypeInformation uses object size/type metadata,
+ * not the stored value. DimensionInformation uses bounds or length metadata
+ * (possibly from a virtual array descriptor). CompilerConstantValue consumes a
+ * named constant during compiler directive evaluation; Existence checks only
+ * whether a named constant is available. Neither reads runtime storage.
+ * Unknown is deliberately conservative: an ambiguous
  * use must not produce a misleading read-only or write-only diagnostic.
  */
 export enum SymbolAccessKind {
     Read = 'read',
     Write = 'write',
     Address = 'address',
+    TypeInformation = 'typeInformation',
+    DimensionInformation = 'dimensionInformation',
+    CompilerConstantValue = 'compilerConstantValue',
+    Existence = 'existence',
     Implicit = 'implicit',
     Unknown = 'unknown'
 }

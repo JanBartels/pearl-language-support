@@ -1382,7 +1382,8 @@ Referenzvariablen und CONT bleiben unverändert. Die bisherige generische
 REF-Parameter-Ausnahme einschließlich Warnung bei schreibbarem Ziel bleibt
 wegen widersprüchlicher Compilerbefunde (Regression24 gegenüber M30)
 vorläufig unverändert; nur die Erkennung des Literal-Ausdrucks wird gemeinsam
-verwendet. Typgebundene REF-Parameter und REF IDENT werden dadurch nicht
+verwendet. Diese historische Warnungsentscheidung wurde nach TEST11
+revidiert (siehe REF-Korrekturen nach V0.5.2). Typgebundene REF-Parameter und REF IDENT werden dadurch nicht
 für Literale geöffnet. INIT und die bisherige Typauflösung komplexer
 CHAR-Literale sind nicht Bestandteil dieser Korrektur. Die Korrektur ist
 unabhängig von internen Includes und separat nach Dev_0_4 rückportierbar.
@@ -1415,6 +1416,8 @@ bleibt vorläufig eine Warnung. Gezielte Folgeproben (Runde 11) vergleichen
 Literaltext, Länge und leeren gegenüber explizit mit RETURN abgeschlossenen
 Prozedurrümpfen sowie geschützte Ergebnistypen in SPC und TYPE-Aliasen.
 Die Literal-Adressierbarkeit für Zuweisungen ist davon unabhängig.
+Die vorläufigen Entscheidungen dieses Abschnitts wurden durch TEST11
+überprüft und teilweise revidiert (siehe REF-Korrekturen nach V0.5.2).
 
 Für NIL bei gewöhnlichen IDENT-Parametern siehe Paket 04. Bei konkurrierenden
 ALT-Angaben ist die erste passende Alternative als Laufzeitverhalten plausibel,
@@ -5344,7 +5347,9 @@ Der Resolver verwendet ausschließlich die schon während der frühen Semantik
 entstandene Bindung. Ein negativer Existenztest bindet insbesondere weder eine
 Nichtkonstante noch eine später deklarierte Konstante; eine ungebundene
 Referenz allein ist keine Diagnose. Erfolgreich gebundene Existenztests
-zählen wie IF-Operanden als Lesezugriffe.
+zählten zunächst wie IF-Operanden als Lesezugriffe. Seit der
+Symbolverwendungsanalyse (Paket 06) werden sie als Existence bzw.
+CompilerConstantValue klassifiziert und sind keine Laufzeit-Lesezugriffe.
 
 Die gewöhnlichen Referenz-, Occurrence- und Usage-Indizes übernehmen diese
 Verwendungen, einschließlich der semantischen Hervorhebungen und der
@@ -5807,8 +5812,9 @@ Symbolnutzungswarnungen werden nicht mit Compilerfehlern gleichgesetzt.
 
 Abweichungen sind ausschließlich einzeln und explizit dokumentiert: J01
 (zusätzliche ELSE-Recovery-Diagnose), sieben abgebrochene REF-INV-RETURN-
-Proben (nur primärer Fehler statt Folgefehler) und M30 (bewusste Warnung bis
-zur Klärung widersprüchlicher Befunde, Paket 02). Die Sicherheitswarnungen
+Proben (nur primärer Fehler statt Folgefehler) und seinerzeit M30
+(bewusste Warnung bis zur Klärung widersprüchlicher Befunde, Paket 02;
+nach TEST11 korrigiert). Die Sicherheitswarnungen
 und ALT-Warnungen sind eigenständige LSP-Erwartungen. Die detaillierte
 Zuordnung und Anleitung zur Aufnahme weiterer Runden steht in der README
 am Fixture-Bestand. Eine automatisierte Übernahme der Ist-Diagnosen des
@@ -6086,3 +6092,618 @@ Paket 04 aendert keine produktive Semantik, keinen Parser und keine
 Transportversion; die noch unbestaetigten Regeln aus Paket 02 bleiben
 unveraendert. V0.5.2 kann als PreRelease mit der belegten HTTP-Referenz
 freigegeben werden; die allgemeine Operatorsemantik bleibt vorlaeufig.
+
+
+### Vermessene Compilerproben der Runde 11 (nach V0.5.2)
+
+Die am 03.12.2026 gemessenen Original-Listings aus `TEST11.tar.gz` liegen
+in zwei getrennten Rundenverzeichnissen `OPERATOR11` und `TEST11` unter den
+bestehenden Validierungsfixtures. Die OPERATOR11-Quellen und die
+Begleitdateien stimmen bytegenau mit Paket 04 ueberein. Die beiden
+Runden haben jeweils eigene O-Nummern; Proben werden deshalb immer mit
+Rundenname identifiziert. 36 Operatorproben (20 fehlerfrei, 13 mit
+Fehlern beendet, 3 Abbrueche) und 13 REF-Proben (2/9/2) erweitern den
+Originalbestand von 100 auf 149 Programme. `rtosUhProbeListing.ts`
+zentralisiert die bestehende Listing-Auswertung und prueft fuer Runde 11
+zusaetzlich die im Listing wiedergegebenen Originalquelltextzeilen.
+
+Fuer OPERATOR11 bleiben die Bindungs- und Diagnoseerwartungen aus Paket 04
+bis zu einer fachlichen Regelkorrektur bestehen. Der gemessene primaere
+Fehlerort wird separat geprueft; 14 konkrete Abweichungen (einschliesslich
+O31/O32 am Deklarationsort statt am Anwendungsort) sind als OPEN markiert.
+TEST11 hat acht entsprechend markierte Abweichungen. Die Tests sind kein
+Nachweis der Kompatibilitaet fuer diese offenen Faelle. Insbesondere
+wird aus einem fehlerfreien Listing keine Bindungsidentitaet erfunden.
+Die 100 aelteren Originalproben und ihre Erwartungen bleiben unveraendert.
+
+Beobachtete Regeln und daraus folgende offene Entscheidungen:
+
+- OPERATOR11/O01-O05 bestaetigen die geprueften Praezisions- und
+  Literalfaelle. O06/O07 lehnen die Uebergaenge FIXED(15) <-> FIXED(31)
+  ab. O08 akzeptiert FIXED(7) bei vorhandener 15er und 31er Ueberladung;
+  Speicher-/Typklassen statt normaler PROC-Konversion sind eine Hypothese,
+  noch keine allgemeine Rangregel. O09 wird abgelehnt; das Listing
+  belegt nicht unsere derzeitige Mehrdeutigkeitsdiagnose.
+- O10/O11 bestaetigen den Vorrang der getesteten Standardaddition.
+  O12 lehnt verschiedene nominale STRUCT-Typen ab, O13 akzeptiert den
+  Alias desselben Typs. O14 lehnt den skalaren Alias-Versuch ab. O15-O17
+  akzeptieren doppelte Operandensignaturen (auch mit unterschiedlichen
+  Resultattypen). Eine Auswahl der ersten passenden Deklaration ist mit
+  den Ergebnissen vereinbar, aber nicht bewiesen: O17 muss gegen
+  umgekehrte Reihenfolge und alternativen Zuweisungstyp kontrolliert
+  werden. Keine vorschnelle Einfuehrung des Resultatkontexts in die
+  Ausdruckssemantik oder willkuerliche Bindung fuer die LSP-Navigation.
+- O18-O21 bestaetigen INV-Schutz und die temporaere STRUCT-IDENT-Ausnahme.
+  O22 (skalares Operatorergebnis) und O23 (STRUCT-PROC-Ergebnis) sind
+  zusaetzlich akzeptierte temporaere Operanden an INV IDENT. O24 lehnt
+  dasselbe STRUCT-Operatorergebnis als PROC-IDENT-Aktualparameter ab.
+  O25 bestaetigt REF IDENT. Die Ausnahme bleibt operatorbezogen, nicht
+  eine Aenderung der allgemeinen Objektklassifikation.
+- O26/O27 bestaetigen fehlende Vorwaertssichtbarkeit und Selbstreferenz.
+  O28 scheitert am Kopf eines monadischen Minusoperators, O31/O32 am
+  frei benannten Operator mit Not(yet)Implemented. Keine Aussage ueber
+  alle monadischen Operatornamen aus O28 allein. O29/O30 bestaetigen
+  /= und NE als Anwendung derselben Ueberladung. Kanonischer Lookup-
+  Schluessel ist von originalem SourceValue und Bindungsidentitaet zu
+  trennen; weitere Vergleichsaliasse sind gesondert zu pruefen.
+- O33/O34 lehnen die getesteten Faelle ab, in denen V0.5.2 von einer
+  exakten aber unpassenden IDENT-Signatur zu einem breiteren VALUE- bzw.
+  INV-IDENT-Kandidaten wechselt. Sie unterscheiden nicht allein zwischen
+  einer strikten Typklassenregel und Auswahl vor der Transferpruefung;
+  dafuer werden Kontrollproben mit identischen Operandentypen benoetigt.
+  O35 lehnt die FLOAT-zu-FIXED-Kombination ab.
+- TEST11/O00-O05/O12 bestaetigen M30 fuer verschiedene CHAR-Literale und
+  Prozedurruempfe. Der fruehere widerspruechliche Kommentar in Regression24
+  ist nicht durch ein passendes Listing belegt. Die vorlaeufige Warnung
+  kann auf Grundlage der Wiederholungsproben in einem gesonderten
+  Korrekturschritt zur Fehlerdiagnose werden (M30 und Regression24-Tests
+  gemeinsam ueberarbeiten); O06 bestaetigt REF INV STRUCT[] per value.
+- TEST11/O07-O09 bestaetigen geschuetzte REF-Ergebnistypen als unzulaessig
+  auch ueber TYPE-Alias, SPC ENTRY und REF PROC. O11 ist die akzeptierte
+  schreibbare REF-Alias-Kontrolle. O10 lehnt einen geschuetzten REF-
+  OPERATOR-Ergebnistyp ab, verwendet aber zugleich einen monadischen
+  Operator; eine dyadische Kontrollprobe isoliert die Ergebnisregel.
+  Die vorhandene `resolveProcedureResultType()`-Infrastruktur ist fuer
+  die spaetere einheitliche Ergebnistypregel wiederzuverwenden.
+
+Diese Aufnahme der empirischen Befunde aendert weder die produktive
+Semantik noch Parser, LSP, Transport, package.json oder die getrennt
+gehaltenen HTTP-Server-Quellen. Der Release-Stand wird nicht stillschweigend
+korrigiert. Die einzelnen OPEN-Faelle sind als Arbeitsgrundlage fuer die
+naechsten Korrekturen gedacht, nicht als dauerhafte Sollabweichungen.
+
+
+### REF-Korrekturen nach V0.5.2 (Runde 11, Paket 01)
+
+TEST11/O00-O05/O12 bestaetigen die Ablehnung von CHAR-Literalen an
+schreibbare `REF STRUCT[]`-Wertparameter (M30) bei unterschiedlichen
+Literaltexten, Laengen und Prozedurruempfen. Die aeltere, nicht durch ein
+passendes Listing belegte Beobachtung in Regression24/Reg10 wird dadurch
+als Grundlage der produktiven Regel abgeloest. Der historische Quelltext
+bleibt erhalten. Die gemeinsame Aktualparameterpruefung meldet
+`semantic.mutable-reference-to-character-literal` jetzt als Fehler und
+liefert `false` fuer den unzulaessigen Transfer, auch bei einer
+stummen Operator-Kandidatenpruefung. Der Diagnosecode bleibt stabil.
+M29/TEST11/O06 bestaetigen weiterhin die Ausnahme fuer `REF INV STRUCT[]`
+per value. Typgebundene REF-Parameter, REF IDENT, CHAR-Ausdruecke und die
+Adressierbarkeit bei Zuweisung/RETURN werden nicht erweitert. Die Regel
+wirkt durch die vorhandene gemeinsame Pruefung auch auf ENTRY, REF PROC
+und Operatorparameter; die zusaetzlichen Aufrufformen sind fachlich
+konsistente LSP-Regressionen, keine neuen Originalmessungen.
+
+TEST11/O07-O09/O11 bestaetigen die bestehende Ergebnistyppruefung fuer
+TYPE-Aliase, SPC ENTRY und REF PROC. Der OPERATOR-Zweig verwendet nun
+ebenfalls `resolveProcedureResultType()` statt der ungeprueften
+Typaufloesung. `REF INV` als Ergebnistyp wird am INV bzw. Alias-Namen
+beanstandet; ungueltige Ergebnisse bleiben unbekannt, der Rumpf wird
+weiter analysiert. TEST11/O10 belegt den primaeren Fehler im Kopf,
+aber kombiniert REF INV mit einem monadischen Operator. Die Anwendung
+dieser einheitlichen Regel auch auf dyadische Operatoren ist eine
+bewusste Verallgemeinerung, die noch durch eine separate Originalprobe
+abzusichern ist. REF INV als Variablen- oder Parametertyp bleibt gueltig.
+
+Die sieben Literalfaelle und der primaere Kopf-Fehler von TEST11/O10
+stimmen jetzt in Fehlerzeile und LSP-Diagnoseerwartung mit den Befunden
+ueberein; alle 13 TEST11-Proben werden ohne OPEN-Erwartung getestet.
+Bei abgebrochenen Uebersetzungen werden weiterhin keine kuenstlichen
+Folgefehler erzeugt. M30 ist ebenfalls keine offene Abweichung mehr.
+Die 14 OPEN-Faelle in OPERATOR11 bleiben unangetastet. Alle Originalquellen
+und Listings bleiben byteidentisch. Die Operator-Auswahlregeln, AST,
+Transport, LSP und package.json werden nicht geaendert. Das getrennte
+Referenzprojekt HTTPSERV.P liefert vor und nach dieser Korrektur dieselben
+Diagnosen (0 Fehler, 204 Warnungen).
+
+
+### Kanonische Operatorschluessel (Runde 11, Paket 02)
+
+OPERATOR11/O29 und O30 bestaetigen, dass die Schreibweisen `/=` und `NE`
+bei einer Operatoranwendung dieselbe symbolische Deklaration erreichen.
+`visibleOperatorOverloads()` verwendet deshalb einen kanonischen
+semantischen Lookup-Schluessel fuer Vergleichsoperatoren. Die Abbildung
+ist lokal im OperatorDeclarationIndex gekapselt: EQ -> ==, NE -> /=,
+LT -> <, LE -> <=, GT -> >, GE -> >=. Die fuenf weiteren Vergleichsaliasse
+folgen der bereits bestehenden Standardoperatorsemantik; ihre Anwendung
+auf benutzerdefinierte Operatoren ist eine konsistente Verallgemeinerung,
+noch nicht durch eigene RTOS-UH-Listings bestaetigt.
+
+Der Schluessel wird ausschliesslich beim Kandidatenvergleich verwendet,
+nicht als Deklarationsidentitaet. SourceValues behalten Originaltext und
+Location; auch die Bindungen, Vorkommensgruppen, Scope- und Environment-
+Reihenfolge sowie die Stelligkeit bleiben unveraendert. Das lexikalische
+`canonicalOperator()` fuer Strukturklammern hat eine andere Verantwortung
+und wird nicht erweitert. Keine Erweiterung der Deklarationsgrammatik um
+Wortalternative, keine Gleichsetzung mit IS/ISNT, keine Aenderung der
+Standardoperatorregeln oder der Ueberladungsrangfolge.
+
+O30 ist jetzt ohne OPEN-Erwartung mit der Bindung an die einzige
+Deklaration getestet. Die weiteren 13 OPEN-Faelle bleiben unveraendert.
+Zusaetzliche Regressionen pruefen alle sechs Paare, originalen Quelltext,
+getrennte Vorkommensgruppen und Vorrang intrinsischer Vergleiche. Hover,
+Definition und References fuer NE und /= liefern auch nach dem Worker-
+Transport dieselbe Deklaration; intrinsische NE-Anwendungen bleiben ohne
+benutzerdefinierte Bindung. AST, Parser, Transportversionen und LSP-Code
+werden nicht geaendert. Originalquellen und Listings bleiben erhalten.
+
+
+### Temporaere IDENT-Operanden (Runde 11, Paket 03)
+
+OPERATOR11/O20-O24 unterscheiden die Identifikation temporaerer
+Ergebnisse bei Operatoren von der gewoehnlichen Aktualparameterpruefung.
+O20 und O22 akzeptieren STRUCT- bzw. FIXED-Operatorergebnisse an INV IDENT;
+O23 akzeptiert das STRUCT-Ergebnis einer direkt aufgerufenen Funktion.
+O21 lehnt schreibbare IDENT-Operanden ab, O24 die Uebergabe des
+Operatorergebnisses an einen gewoehnlichen PROC-IDENT-Formalparameter.
+
+Die bisherige Ausnahme wird in der gemeinsamen Aktualparameterpruefung
+von STRUCT auf skalare Werttypen (FIXED, FLOAT, BIT, CHAR, CLOCK, DUR)
+und STRUCT erweitert. Die Anwendung auf andere skalare Ergebnistypen als
+FIXED sowie auf skalare direkte Funktionsergebnisse ist eine konsistente,
+noch nicht gesondert durch Originalproben abgesicherte Verallgemeinerung.
+Der ExpressionTypeResolver merkt sich erfolgreich typisierte direkte
+Funktionsaufrufe (ein Namenssegment, PROC/ENTRY-Symbol) in einer
+analyselokalen WeakSet. Auch die implizite parameterlose Aufrufform wird
+beruecksichtigt. Bestehende Operatorbindungen belegen die Herkunft eines
+Operatorergebnisses. Klammerungen aendern diese Herkunft nicht. REF PROC-
+Aufrufe und selektierte Funktionsergebnisse werden hier nicht erweitert.
+
+Nur der OperatorOverloadResolver uebergibt das Herkunftspraedikat an die
+stille Kandidatenpruefung und die endgueltige Pruefung der ausgewaehlten
+Ueberladung. Die Ausnahme verlangt INV IDENT, einen nachgewiesenen
+Ergebnisursprung und einen skalaren oder strukturierten Ergebnistyp.
+Die anschliessende IDENT-Typkompatibilitaet bleibt zwingend. Insbesondere
+werden weder temporaere REF-Werte, Literale, intrinsische Berechnungen
+noch gewoehnliche Ausdruecke zu allgemein adressierbaren Objekten.
+ObjectExpressionInfo, Zuweisung, REF-Transfers, normale PROC-/ENTRY-
+Aufrufe, AST, LSP und Transport bleiben unveraendert. Die Rangfolge der
+Ueberladungen wird nicht geaendert.
+
+O22/O23 werden jetzt ohne OPEN-Erwartung mit eindeutigen Bindungen
+(auch nach dem Worker-Transport) getestet. O20/O21/O24/O25 bleiben
+Kontrollen. Weitere Regressionen pruefen geschachtelte Klammerung,
+skalare Funktionsergebnisse, falsche Typen, schreibbare IDENT-Operanden,
+PROC-IDENT-Parameter und REF-Ergebnisse. Es verbleiben 11 OPEN-Faelle
+in OPERATOR11. Originalquellen und Listings bleiben byteidentisch.
+
+
+### Unterstuetzte Operatordeklarationen (Runde 11, Paket 04)
+
+OPERATOR11/O28 belegt die Ablehnung der Deklaration eines monadischen
+Minusoperators; O31/O32 belegen die Ablehnung frei benannter dyadischer
+und monadischer Operatoren (Not(yet)Implemented). Die Sprachreport-
+Grammatik und die AST-Knoten bleiben erhalten. Die RTOS-UH-spezifische
+Pruefung erfolgt im SemanticAnalyzer, nicht im Parser. Sie meldet
+`semantic.unsupported-operator-declaration` am Operatornamen. Die
+gewoehnliche Parameter- und Ergebnistypaufloesung, der eigene Scope und
+Rumpfanalyse bleiben fuer die Editor-Recovery erhalten. Die beanstandete
+Deklaration wird jedoch nicht in den OperatorDeclarationIndex und das
+Environment eingefuehrt; folglich gibt es keine Bindung oder LSP-
+Referenzgruppe fuer eine solche Ueberladung. Die Standardoperatoren
+werden nicht eingeschraenkt.
+
+Die Ablehnung frei benannter Operatoren wird aus O31/O32 auf beliebige
+Bezeichner verallgemeinert. Die Ablehnung monadischer Symboloperatoren
+bleibt dagegen auf das gemessene Minus beschraenkt. Insbesondere ist
+TEST11/O10 (+ mit REF-INV-Ergebnis) kein isolierter Nachweis fuer die
+Ablehnung des monadischen Plus. Andere monadische Symbole bleiben bis
+zu Kontrollproben vorlaeufig zulaessig. Die interne Infrastruktur fuer
+Stelligkeit 1 wird deshalb nicht entfernt.
+
+O28/O31/O32 werden jetzt ohne OPEN-Erwartung getestet: primaere
+Deklarationsdiagnose in Zeile 9, keine registrierte Ueberladung, keine
+Anwendungsbindung. Die spaetere ungueltige Anwendung wird weiterhin
+beanstandet (O28 Ausdruckstyp, O31/O32 Parserdiagnose in Zeile 15).
+Bei abgebrochenen Originalcompilierungen wird nur die erste Fehlerzeile
+verglichen; die weiteren LSP-Diagnosen werden separat exakt geprueft.
+Die Original-Listings und Quellen bleiben unveraendert. Acht OPEN-Faelle
+in OPERATOR11 verbleiben. AST, Parser, Transport und produktiver LSP
+bleiben unveraendert.
+
+
+### Typidentitaet und Ueberladungsentscheidung (Runde 11, Paket 05, Messvorbereitung)
+
+Die acht noch offenen Abweichungen O06/O08/O13/O14/O16/O17/O33/O34
+in OPERATOR11 werden nicht durch eine spekulative Rangregel behoben.
+OPERATOR12 enthaelt 24 gezielte, noch nicht vermessene Kontrollproben
+(P00-P23). Alle Proben sind reine Compileraufrufe mit CO=NO; sie werden
+nicht ausgefuehrt. Original-Listings fehlen noch. Der Bestand von 149
+vermessenen Originalproben und alle bisherigen Erwartungen bleiben
+unveraendert. Die neuen Quellen liegen separat im Rundenverzeichnis
+OPERATOR12; LSP-BASELINE.md beschreibt ausschliesslich den derzeitigen
+LSP-Stand. Er ist keine Sollvorgabe fuer die spaetere Implementierung.
+
+Die Fragestellungen sind voneinander getrennt:
+
+- P00-P03: einzelne FIXED-Formale der Praezisionen 15, 31, 7 und 16;
+  mehrere Aktualpraezisionen pro Probe, keine Konkurrenz und keine
+  Resultattypwahl. Unterscheidung zwischen exakter Praezision,
+  internen Typklassen und gewoehnlicher Wertkonversion.
+- P04-P05: FIXED(7) und FIXED(15) mit verschiedenen Resultattypen und
+  umgekehrter Deklarationsreihenfolge; je Aktualtyp sowohl Pair- als
+  auch BIT-Zuweisung. Ergaenzt die vermessenen 15/31-Faelle O01-O08.
+- P06-P07: exakt gleiche Operandensignaturen mit unterschiedlichen
+  Resultaten; beide Zuweisungskontexte in beiden Deklarationsfolgen.
+  Unterscheidung zwischen erster/letzter Deklaration, Mehrdeutigkeit
+  und Ergebnis-Kontextwahl. O16 mit gleichen Resultaten erlaubt
+  alleine keine Aussage ueber die Bindungsidentitaet.
+- P08-P09: dieselbe Versuchsanordnung fuer skalare TYPE-Aliase,
+  jeweils sowohl direktes FIXED(15) als auch Count als Aktualtyp.
+- P10-P11: Alias-Kette und Alias im Formaltyp sowie eigenstaendig
+  deklarierter STRUCT-Typ als Negativkontrolle; anonymer STRUCT-
+  Formaltyp unabhaengig von FIXED-Konkurrenz (O09).
+- P12-P15: identische Operandentypen und Resultate, nur IDENT/VALUE
+  bzw. INV/writable unterscheiden sich; beide Deklarationsfolgen.
+  Kontrollfall mit veraenderbarem Aktualobjekt, danach Literal bzw.
+  INV-Objekt. Erst dadurch lassen sich Typklassengleichheit und die
+  Reihenfolge von Auswahl und Transferpruefung trennen.
+- P16-P17: beide IDENT/VALUE-Kandidaten anwendbar, unterschiedliche
+  Resultate und beide Deklarationsfolgen; prueft Transfermodus als
+  moegliches Auswahlkriterium.
+- P18-P19: FLOAT-Praezision sowie CHAR- und BIT-Laengen ohne
+  konkurrierende Kandidaten; keine Verallgemeinerung der FIXED-Regel
+  auf andere Typfamilien ohne eigenen Befund.
+- P20-P23: offene Kontrollfragen aus den vorherigen Paketen:
+  dyadisches REF-INV-Ergebnis und schreibbare REF-Kontrolle,
+  monadisches Plus ohne REF-Ergebnis und fuenf Vergleichsaliasse.
+
+Bei mehreren Anwendungszeilen ist jede Fehlerposition auszuwerten,
+auch wenn die Gesamtfehlerzahl gleich bleibt. Die beiden Resultattypen
+Pair und BIT dienen als Auswahlzeugen; bei beiden akzeptierten oder
+beiden verworfenen Zuweisungen darf keine Bindungsidentitaet allein aus
+Fehlerzahlen abgeleitet werden. Abbrueche oder fruehe Headerfehler
+muessen gesondert behandelt werden. Es werden keine Aussagen zum
+Laufzeitverhalten getroffen.
+
+Erst nach den Messungen ist zu entscheiden, ob der Resolver eine
+operatorbezogene Typklassifikation, eine nominale Alias-Wurzel und/oder
+eine Auswahl vor der Transferpruefung benoetigt. Die gemeinsame
+PROC-Parameterpruefung und semanticTypeEquals() werden nicht vorab
+veraendert. Standardoperatorvorrang, AST, Environment, SourceValues,
+Bindungsindex, Transport und produktiver LSP bleiben in dieser
+Messvorbereitung unveraendert. Der HTTP-Server bleibt getrennt.
+
+
+### Symbolverwendungsanalyse – Typinformation und SIZEOF (Paket 01)
+
+`SymbolAccessKind.TypeInformation` unterscheidet den Gebrauch statischer
+Typ-/Objektinformation vom Lesen des gespeicherten Wertes. Die Eintraege
+bleiben echte Referenzen im `SymbolUsageIndex`; `unused` bleibt falsch,
+waehrend `read` und `written` ausschliesslich die bisherigen Wertzugriffe
+zusammenfassen. Eine nur fuer SIZEOF verwendete, nicht initialisierte
+Variable erhaelt keine Lese-/Schreibwarnung. Ein echter Schreibzugriff
+ohne Wertlesen bleibt dagegen auch bei SIZEOF-Verwendungen warnbar.
+Keine Adressflucht und keine Unsicherheit werden kuenstlich erzeugt.
+
+Der `SymbolAccessClassifier` klassifiziert ausschliesslich bereits
+gebundene Vorkommen. Bei der syntaktisch neutralen Form `SIZEOF(X)`
+entscheidet der vorhandene semantische `monadicOperatorBindings`-Eintrag,
+nicht der Name allein. Eine gleichnamige Benutzerprozedur oder ein Feld
+behält seine bisherigen Zugriffsregeln. Die eindeutige monadische Form
+`SIZEOF X` und geschlossene zusaetzliche Klammern werden ebenfalls
+beruecksichtigt. Nur ein direktes Objekt ohne Selektoren/Argumente mit
+aufgeloestem skalarem, STRUCT- oder konkretem ARRAY-Typ (auch TYPE-Alias)
+qualifiziert sich. Parameterlose Funktionsaufrufe, REF, virtuelle Felder,
+Indexausdruecke und sonstige Selektoren werden konservativ unveraendert
+klassifiziert. Keine Klassifikation wird auf einen beliebigen Unterbaum
+des SIZEOF-Operanden vererbt.
+
+Der PEARL90-Sprachreport 2.2, Tabelle 6.4 (S. 59), beschreibt SIZEOF
+als Ermittlung des Speicherbedarfs und unterscheidet auch dynamische
+REF-CHAR-Groessen. Im getrennten HTTP-Server sind sechs STRUCT-Instanzen
+explizit ausschliesslich fuer SIZEOF deklariert; ihre sechs falschen
+ReadButNeverWritten-Warnungen entfallen. Ergebnis: 0 Fehler und 198
+statt 204 Warnungen, keine weiteren Diagnoseaenderungen. Eine allgemeine
+RTOS-UH-Vermessung der SIZEOF-Ergebnistypen und dynamischen Groessen
+steht aus. Die Ausdruckstypauflösung, FIT, LWB/UPB, Referenzselektoren,
+Ressourcenfelder und Compilerkonstanten werden hier nicht geaendert.
+
+Der vorhandene SemanticGraph-Transport uebertraegt `SymbolAccess.kind`
+direkt; es ist kein redundantes Zusammenfassungsfeld erforderlich. Wegen
+des neuen Enum-Wertes steigt die SemanticGraph-Version von 4 auf 5 und
+die umschliessende AnalysisResult-Version von 5 auf 6. AST-Version 4
+bleibt unveraendert. Server und Worker sind gemeinsam neu zu bauen.
+Tests sichern insbesondere die Unterscheidung von Wertzugriffen und
+Metadaten sowie beide Transport-Roundtrips ab. Keine Kontrollflussanalyse.
+
+
+### Symbolverwendungsanalyse – Dimensionsinformation und FIT (Paket 02)
+
+`SymbolAccessKind.DimensionInformation` bezeichnet den Gebrauch von
+Dimensionsgrenzen oder Laengeninformation, nicht den Zugriff auf
+Elementwerte. Wie TypeInformation ist dies eine echte Verwendung und
+wird im `accesses`-Array transportiert, ohne `read`, `written`,
+`addressTaken` oder `uncertain` zu setzen. Die Warnungsentscheidung
+bleibt unveraendert. Ein Wertschreibzugriff ohne spaeteres Wertlesen
+bleibt auch bei vorhandenen Dimensionsverwendungen warnbar; die
+Analyse trifft keine Aussage ueber die Ausfuehrungsreihenfolge.
+
+Der PEARL90-Sprachreport 2.2 beschreibt in Tabelle 6.4 (S. 59) die
+monadischen Feldgrenzen sowie UPB fuer CHAR, in Tabelle 6.5 (S. 60)
+FIT als Praezisionskonversion und in Tabelle 6.9 (S. 63) die dyadischen
+Feldgrenzen. Der Classifier verwendet die bestehende Ausdruckstypauflösung:
+- Bei FIT wird nur das direkte numerische Objekt rechts als TypeInformation
+  klassifiziert; links bleibt die bisherige Wertverwendung erhalten.
+- Bei LWB/UPB wird das direkte konkrete oder virtuelle Feld als
+  DimensionInformation klassifiziert. Die linke Seite der dyadischen
+  Form bestimmt die Dimension und bleibt ein Wertzugriff. Bei virtuellen
+  Feldern kann die Grenze zur Laufzeit aus dem Felddeskriptor stammen;
+  dessen Gebrauch ist kein Lesen des gespeicherten Elementwertes.
+- Monadisches UPB auf direktem CHAR mit bekannter Laenge verwendet
+  DimensionInformation. Keine Erweiterung der Ausdruckstypregeln.
+
+`metadataAccess()` vereinigt die bisherige SIZEOF-Erkennung mit diesen
+weiteren Metadatenoperatoren. FIT und LWB/UPB setzen eine erfolgreich
+aufgeloeste Anwendung voraus. Bei der mehrdeutigen Klammerform von
+LWB/UPB bleibt der semantische `monadicOperatorBindings`-Eintrag
+entscheidend. Geschlossene zusaetzliche Klammern um den direkten
+Objektoperanden werden transparent behandelt. Die bisherigen
+SIZEOF-Regeln aus Paket 01 bleiben inhaltlich erhalten. REF-Objekte,
+Selektoren, indizierte Operanden, Funktionsergebnisse, komplexe
+Operanden und ungueltige Anwendungen werden nicht pauschal als
+Metadaten klassifiziert; insbesondere bleiben Indexausdruecke und
+potentiell notwendige Zeigerwertzugriffe erhalten. Die genauere
+Klassifikation solcher Selektoren ist eine separate Aufgabe.
+
+Die Typ- und Dimensionsregeln werden aus dem Sprachreport und der
+vorhandenen Ausdruckssemantik abgeleitet; gesonderte RTOS-UH-Proben zum
+Laufzeitverhalten sind nicht vorhanden. Keine Aenderung an Parser,
+Ausdruckstypen, Symbolidentitaeten oder Operatorueberladungen. Tests
+pruefen beide Operandenpositionen, direkte virtuelle Felder, echte
+Lese-/Schreibzugriffe, gleichnamige Benutzerfunktionen, ungueltige
+Dimensionen sowie den SemanticGraph- und AnalysisResult-Roundtrip.
+Der getrennte HTTP-Server ergibt weiterhin 0 Fehler und 198 Warnungen;
+auch Meldungen und Quelltextpositionen sind unveraendert.
+
+Wegen des neuen Enum-Werts steigt die SemanticGraph-Version von 5 auf 6
+und die AnalysisResult-Version von 6 auf 7. AST-Version 4 bleibt
+unveraendert. Server und Worker sind gemeinsam neu zu bauen.
+
+
+### Symbolverwendungsanalyse – REF-Grenzen und implizite Dereferenzierung (Paket 03)
+
+Nach RTOS-UH-Handbuch, Abschnitt 5.6.2.3 (S. 324), wird ein
+Zeiger vor einem Selektor auch auf der linken Seite dereferenziert;
+weitere REF-Komponenten koennen weitere Objektgrenzen erzeugen.
+Abschnitte 5.6.2.5/6 (S. 325) unterscheiden CONT und die Uebergabe
+von Zeigerwert bzw. Zeigervariable. Die Verwendungsanalyse muss den
+Gebrauch des gespeicherten Zeigerwertes vom Zugriff auf das Zielobjekt
+unterscheiden. Sie aendert keine Ausdrucks-, Transfer- oder INV-Regel.
+
+Die bereits fuer die effektive Objektprotektion verwendete gemeinsame
+Funktion `classifyBoundNameExpressionInfo()` in `expressionObject.ts`
+liefert zusaetzlich die `dereferencedIdentifiers`: SourceValues der
+REF-Objekte, deren Wert vor einem Punktselektor oder einer Klammerselektion
+verwendet wird. Die bestehenden Kategorien und Schutzattribute bleiben
+unveraendert. Kein neuer Selektorresolver, keine neue Namensaufloesung.
+Der `SymbolAccessClassifier` verwendet diesen Herkunftsnachweis nur bei
+Namen mit vorhandenem aufgeloestem Ausdruckstyp. Eine REF-Grenze ab dem
+betreffenden Namenssegment bedeutet Read fuer dieses Vorkommen bzw.
+seinen besitzenden Aggregatpraefix, auch bei einem Schreibzugriff oder
+einer Adressbildung auf dem durch die Referenz erreichten Objekt.
+Eine direkte REF-Zuweisung (auch an eine Feld-/STRUCT-Komponente) bleibt
+Write. CONT auf der linken Seite bleibt Read. Indexausdruecke werden
+weiterhin eigenstaendig klassifiziert; eine Klassifikation wird nicht
+auf beliebige Unterausdruecke vererbt.
+
+Bei bekannten PROC-/ENTRY-Formalen und Funktionsaufrufen unterscheiden
+wir den aufgeloesten Typ des selektierten Aktualobjektes vom Typ des
+Basissymbols. Nicht-REF IDENT mit typisiertem REF-Aktualoperand liest den
+Zeigerwert; REF IDENT identifiziert die Zeigervariable (Address).
+REF per value liest den Zeigerwert eines selektierten REF-Objektes,
+verwendet sonst die Adresse eines Objektes. Die vorhandene Sonderregel
+fuer einen blossen Prozedurnamen im REF-PROC-Kontext bleibt bestehen.
+Die bestehende PROC-RETURN-Klassifikation verwendet ebenfalls den
+selektierten Typ. Geschlossene Ausdrucksklammern werden fuer die
+Kontextklassifikation transparent behandelt. TAKE, READ, GET und
+CONVERT TO mit typisiertem REF-Ziel lesen dessen Zeigerwert statt die
+Zeigervariable zu beschreiben. Die Regeln fuer die Uebertragung selbst
+bleiben bei den vorhandenen Validatoren. Nicht unterstuetzte E/A-Segmente,
+RST, S-Format und Builtin-Sonderfaelle werden nicht neu semantisch definiert.
+
+Die Analyse bleibt deklarationsbezogen und konservativ fuer Aggregatwerte.
+Sie verfolgt weder Aliasbeziehungen noch konkrete Zieladressen oder
+Ausfuehrungspfade; insbesondere wird kein Write auf eine nur vermutete
+Zieldeklaration erzeugt. Die bisherigen Einschraenkungen der Metadatenregeln
+bei REF, virtuellen Groessen und komplexen Operanden bleiben erhalten.
+Die Nutzung der Operatorbindings fuer Formalparametereigenschaften ist
+Gegenstand von Paket 05. Keine neuen Zugriffskategorien, keine Aenderung
+am SymbolUsageIndex, an Warnungsregeln oder Transportversionen.
+
+Sechs neue Tests pruefen CHAR-/STRUCT-/Feldselektoren, TYPE-Aliase,
+REF-Komponenten und REF-Feldelemente, REF-Transfers, IDENT/REF IDENT,
+E/A und REF-RETURN sowie die Warnung fuer einen nur dereferenzierten,
+niemals beschriebenen Zeiger. Ein SemanticGraph-Roundtrip prueft die
+klassifizierten Vorkommen. Der getrennte HTTP-Server ergibt 0 Fehler und
+196 statt 198 Warnungen: die falschen WrittenButNeverRead-Warnungen fuer
+pDest (HTTPSERV.P, Zeile 2061) und den lokalen ActUser (Zeile 3429) entfallen,
+keine anderen Diagnoseaenderungen. Die Regeln beruhen auf dem Handbuch und
+bereits vorhandener Semantik; keine neuen Originalcompiler-/Laufzeitproben.
+
+
+### Symbolverwendungsanalyse – Ressourcenfelder (Paket 04)
+
+SEMA, BOLT, DATION, INTERRUPT, TASK und PROC sind bereits von den
+gewoehnlichen ReadButNeverWritten-/WrittenButNeverRead-Warnungen
+in `UnusedSymbolAnalyzer.isAccessDiagnosticCandidate()` ausgenommen.
+Die bestehende Regel wird auf Felder solcher Ressourcen erweitert:
+Named-Typen und Array-/VirtualArray-Ebenen werden bis zum Elementtyp
+verfolgt, auch bei TYPE-Aliasen an unterschiedlichen Ebenen. Der
+vorhandene Zyklenschutz fuer Named-Typen bleibt erhalten. Unaufgeloeste
+Typen bleiben von den einseitigen Zugriffswarnungen ausgenommen.
+REF- und STRUCT-Grenzen werden bewusst nicht ueberschritten: eine
+Referenzvariable speichert einen gewoehnlichen Wert und ein gemischtes
+Aggregat kann neben Ressourcen auch gewoehnliche Daten enthalten.
+Es wird keine neue Ressourcenfeld-Grammatik eingefuehrt; die Regel
+verallgemeinert ausschliesslich die bereits vorhandene Diagnosepolitik
+auf vorhandene semantische Feldtypen.
+
+Die Ermittlung und Speicherung der SymbolAccess-Vorkommen bleibt
+unveraendert. Auch die UnusedSymbol-Warnung fuer tatsaechlich nie
+verwendete Ressourcenfelder sowie die eigenstaendigen Synchronisations-
+und Deklarationsdiagnosen bleiben erhalten. Keine Aenderung am
+SymbolAccessClassifier, SymbolUsageIndex oder Transport.
+
+Drei Regressionstests pruefen benutzte skalare und indizierte SEMA/BOLT,
+unbenutzte Ressourcenfelder und die Negativfaelle fuer gewoehnliche
+Felder mit TYPE-Alias, REF-Felder und gemischte STRUCT-Felder. Der
+getrennte HTTP-Server ergibt 0 Fehler und 195 statt 196 Warnungen:
+nur ReadButNeverWritten fuer GLB_FILE_WAIT (HTTPSERV.P) entfaellt.
+Keine neuen Originalcompiler- oder Laufzeitproben. Die Erweiterung auf
+alle bereits ausgenommenen Ressourcentypen und VirtualArray ist eine
+bewusste, rein diagnosebezogene Verallgemeinerung.
+
+
+### Symbolverwendungsanalyse – Operatoroperanden (Paket 05)
+
+Der SymbolAccessClassifier verwendet fuer unmittelbar uebergebene
+Operanden einer gebundenen monadischen oder dyadischen Operatoranwendung
+jetzt die Formalparametereigenschaften aus `SemanticContext.operators`.
+`operatorFormal()` ordnet den Operand anhand seiner AST-Position dem
+Formalparameter zu; die Deklarationsidentitaet stammt ausschliesslich aus
+OperatorBindingIndex.bindings und declarations. Geschlossene Klammern
+bleiben transparent. Es erfolgt weder eine Kandidatensuche noch eine
+erneute Typ- oder Operatoraufloesung.
+
+Die vorhandene gemeinsame Methode `formalAccess()` fuer PROC/ENTRY- und
+REF-PROC-Aufrufe wird unveraendert verwendet. Gewoehnliche Werte werden
+gelesen; IDENT (auch INV IDENT) wird konservativ als Address klassifiziert,
+REF per value liest einen vorhandenen Zeiger oder verwendet die Adresse
+des Aktualobjektes. Nicht-REF IDENT mit typisiertem REF-Aktualoperand liest
+den Zeiger; REF IDENT identifiziert die Referenzvariable selbst.
+Bereits durch Selektoren konsumierte REF-Grenzen haben wie in Paket 03
+Vorrang. Nur der unmittelbare Operand wird klassifiziert, nicht die
+untergeordneten Indexausdruecke oder sonstigen Berechnungen. Intrinsische
+und nicht gebundene Operatoren behalten ihre bisherige Klassifikation;
+insbesondere werden keine Eigenschaften verworfener Kandidaten uebernommen.
+Auch die Metadatenregeln fuer intrinsische Operatoren bleiben erhalten.
+
+Address bedeutet wie bei gewoehnlichen Aufrufen keine Vorhersage eines
+konkreten Lese- oder Schreibeffekts des Rumpfes. Keine interprozedurale
+Datenflussanalyse, keine Aenderung der Operatorrangfolge, keine neuen
+Zugriffskategorien oder Transportversionen. REF-RETURN innerhalb von
+Operatoren ist nicht Teil dieser operandbezogenen Erweiterung. Die noch
+nicht durch Originalproben abgesicherten monadischen Symboloperatoren
+werden nur entsprechend den bereits vorhandenen Bindungen behandelt.
+
+Vier neue Tests pruefen unterschiedliche ueberladene IDENT-/Wertparameter,
+Vergleichsaliasse, REF per value/IDENT, Selektoren und Indizes, intrinsische
+und mehrdeutige Anwendungen, monadische Bindung sowie einen
+SemanticGraph-Roundtrip. Am getrennten HTTP-Server bleiben 0 Fehler und
+195 Warnungen mit identischen Meldungen und Positionen erhalten.
+
+
+### Symbolverwendungsanalyse – Compilerkonstanten und Existenz (Paket 06)
+
+`SymbolAccessKind.CompilerConstantValue` und `SymbolAccessKind.Existence`
+trennen die compilerinterne Verwendung benannter Konstanten von einem
+Lesezugriff zur Laufzeit. Beide sind echte Symbolverwendungen und werden
+in `SymbolUsage.accesses` mit der vorhandenen Referenzidentitaet erfasst;
+sie setzen weder `read` noch `written`, `addressTaken` oder `uncertain`.
+Die bestehende UnusedSymbol-Entscheidung anhand der gebundenen Referenzen
+und die Regeln fuer einseitige Wertzugriffe bleiben unveraendert.
+
+Der SymbolAccessClassifier unterscheidet ausschliesslich anhand der
+bereits aufgeloesten Referenzen:
+
+- CompilerConstantExistence (#IFDEF, #IFUDEF): Existence, auch wenn die
+  Existenz der Konstanten zur Auswahl des ELSE-Zweigs fuehrt.
+- CompilerCommentSwitch (!:Name): CompilerConstantValue, auch bei einer
+  ausgewerteten Konstanten mit Wert null und damit inaktivem Kommentar.
+- Read innerhalb eines CompilerConstantExpressionNode: CompilerConstantValue
+  fuer die arithmetischen Ausdruecke von #IF und internem #DEFINE. Die
+  AST-Elternkette erkennt den gemeinsamen syntaktischen Kontext, auch bei
+  geklammerten Ausdruecken; kein erneuter Namenslookup und keine Auswertung.
+
+Der vorhandene SymbolReferenceCollector und SymbolReferenceResolver
+bestimmen weiterhin, welche Referenzen existieren und gebunden sind.
+Nicht ausgewertete Bedingungen/Schalter in inaktiven Bereichen erzeugen
+keine neuen Verwendungen. Ein fehlender oder nichtkonstanter Name bei
+#IFDEF/#IFUDEF wird nicht kuenstlich an ein Symbol gebunden. Externe Makros
+und ihre eigenstaendige Verwendungsanalyse bleiben unberuehrt. Gewoehnliche
+PEARL-Konstantenausdruecke in Typen, Dimensionen und INIT sowie Verwendungen
+in Laufzeitausdruecken behalten ihre bisherige Klassifikation; deren
+allgemeine Unterscheidung ist nicht Teil dieses direktivenbezogenen Pakets.
+
+Die beiden neuen Enum-Werte werden im vorhandenen SemanticGraph-Transport
+uebertragen; dessen Version steigt von 6 auf 7, die AnalysisResult-Version
+von 7 auf 8. AST-Transport und Referenzmodell bleiben unveraendert.
+Zwei neue Validator-Tests und die erweiterte bestehende Schalterprobe
+pruefen #IF/#DEFINE, Existenzpruefungen, nicht ausgewertete Bereiche,
+fehlende/nichtkonstante Namen, deaktivierte Schalter mit Nullwert,
+parallel vorhandene Laufzeitzugriffe sowie Identitaet der Referenzen im
+AnalysisResult-Roundtrip. Am getrennten HTTP-Server bleiben 0 Fehler und
+195 Warnungen mit identischen Meldungen und Positionen erhalten.
+Keine neuen Originalcompiler- oder Laufzeitproben; keine Aenderung der
+Compilerbedingungsauswertung oder des Sprachumfangs.
+
+### Symbolverwendungsanalyse – Abschluss der Warnungsanalyse (Paket 07)
+
+Die sieben Arbeitspakete erweitern bzw. korrigieren die Verwendungsdaten,
+aber aendern nicht die grundlegende Diagnosepolitik. Der getrennte
+HTTP-Server dient ausschliesslich als Referenz fuer den Validator. Die
+Bestandsaufnahme betrifft das Hauptmodul mit seinen Includes in der
+aktiven PowerPC-Konfiguration (READINI=1, IEP_SOCKET=1, SICOPWD=1,
+SICOLOG=1, MAXILOG=MINILOG=0). Andere Konfigurationen und die projektweite
+LSP-Diagnoseveroeffentlichung sind nicht mit diesem Einzelresultat
+gleichzusetzen. Der HTTP-Quelltext wird nicht ins Repository uebernommen.
+
+Der Vergleich mit dem Ausgangsstand ergibt 0 Fehler und 195 statt 204
+Warnungen: sechs entfallen durch SIZEOF (Paket 01), zwei durch die
+REF-Grenzen (Paket 03), eine durch Ressourcenfelder (Paket 04).
+Die verbleibenden Warnungen verteilen sich auf:
+
+- 145 UnusedSymbol (82 im Hauptmodul, 63 in Includes): 108 Datenobjekte
+  (68 INV, 40 nicht INV), 25 IDENT- und 5 Wertparameter, 4 PROC, 2 TYPE,
+  1 Label. Alle sind konkreten SymbolUsage-Deklarationen zugeordnet.
+- 14 WrittenButNeverRead, keine ReadButNeverWritten. Sechs dieser
+  Variablen werden in der aktiven Konfiguration beschrieben und nur in
+  anderen Compilerzweigen gelesen; eine weitere wird im INI-Zweig
+  beschrieben, im alternativen FRM-Zweig dagegen gelesen. Sieben weitere
+  betreffen nicht weiterverwendete Zuweisungen (davon fuenf ignorierte
+  Funktionsrueckgaben). Die zugeordneten gebundenen Vorkommen bestaetigen
+  jeweils Write ohne Read, Address oder Unknown. Dies ist ein Befund
+  ueber die aktive Uebersetzungseinheit, keine Aussage ueber jeden
+  Laufzeitpfad oder alle denkbaren Konfigurationen.
+- 16 ueberfluessige Semikolons, 13 moegliche CHAR-Kuerzungen,
+  6 INV-Schutzverluste und 1 ALT-Ueberschneidung. Diese Diagnosen gehoeren
+  nicht zur Symbolverwendungsanalyse; keine Aenderung ihrer Regeln.
+
+Keine pauschale Ausnahme fuer Includes, unbenutzte Formalparameter,
+INV-Konstanten, Variablennamen wie Dummy oder deaktivierte Loggingzweige.
+Die bestehende kontextuebergreifende Unused-Reduktion (Abschnitt 0.3.6)
+bleibt eine Aufgabe des DiagnosticPublicationManager; sie setzt einen
+Verwendungsnachweis in einem anderen gueltigen committed Kontext voraus.
+Eine Konfiguration, in der ein Vorkommen lediglich lexikalisch vorhanden
+ist, ist noch kein semantischer Verwendungsnachweis. Einseitige
+Wertzugriffswarnungen werden nicht kontextuebergreifend unterdrueckt.
+
+Ein neuer Validator-Regressionstest analysiert dieselbe synthetische
+Uebersetzungseinheit mit deaktiviertem und aktiviertem internen
+Logging-Schalter. Er prueft den Wechsel von Write zu Write+Read, den
+Wegfall der zugehoerigen einseitigen Warnung und Unused-Warnung, eine
+unveraendert berechtigte Schreibwarnung und die CompilerConstantValue-
+Verwendung des Schalters. Kein produktiver Code und kein Transportformat
+werden in diesem Abschlusspaket geaendert. Keine neuen Originalcompiler-
+oder Laufzeitproben. Offene Aufgaben wie allgemeine PEARL-
+Konstantenausdruecke, komplexe Metadatenoperanden, REF-RETURN in
+Operatorruempfen sowie interprozedurale Effekte und Kontrollfluss sind
+nicht als durch diese Runde geloest anzusehen.

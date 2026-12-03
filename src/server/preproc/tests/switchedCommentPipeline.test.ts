@@ -13,6 +13,7 @@ import { defaultSettings } from '../../settings/pearlSettings';
 import { preprocessCompilerInput, runCompilerFirstPass } from '../../validation/compilerFirstPass';
 import { Validator } from '../../validation/validator';
 import { SymbolReferenceKind } from '../../semantic/symbolReference';
+import { SymbolAccessKind } from '../../semantic/symbolUsageIndex';
 import { encodeAnalysisResult, decodeAnalysisResult } from '../../utility/transport/analysisResultTransport';
 import type { Logger } from '../../utility/logging/logger';
 
@@ -146,7 +147,7 @@ MODEND; !:Missing @`);
     assert.equal(f.switchedComments[0]?.result.active,false);
 });
 
-test('productive validator counts evaluated switches as reads, including disabled zero, and transports reference identity', async () => {
+test('productive validator counts evaluated switches as compiler constant value uses, including disabled zero, and transports reference identity', async () => {
     const text=header + `#DEFINE On = 1;
 #DEFINE Off = 0;
 #DEFINE Unused = 1;
@@ -166,6 +167,8 @@ MODEND;`;
         const usage=a.semanticContext!.symbolUsages.all.find(u=>u.declaration.value===name)!;
         assert.equal(usage.unused,name==='Unused');
         assert.equal(usage.references.length,name==='Unused'?0:1);
+        assert.equal(usage.read,false);
+        assert.deepEqual(usage.accesses.map(a=>a.kind),name==='Unused'?[]:[SymbolAccessKind.CompilerConstantValue]);
         for (const reference of usage.references) {
             assert.equal(reference.kind,SymbolReferenceKind.CompilerCommentSwitch);
             assert.equal(reference.node,undefined);

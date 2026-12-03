@@ -1,0 +1,38 @@
+! P23: Other comparison aliases
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPQ23;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR ==(A INV Pair IDENT, B FIXED(15)) RETURNS(BIT);
+    RETURN('1'B);
+END;
+OPERATOR <(A INV Pair IDENT, B FIXED(15)) RETURNS(BIT);
+    RETURN('1'B);
+END;
+OPERATOR <=(A INV Pair IDENT, B FIXED(15)) RETURNS(BIT);
+    RETURN('1'B);
+END;
+OPERATOR >(A INV Pair IDENT, B FIXED(15)) RETURNS(BIT);
+    RETURN('1'B);
+END;
+OPERATOR >=(A INV Pair IDENT, B FIXED(15)) RETURNS(BIT);
+    RETURN('1'B);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    Flag=X == 1(15);
+    Flag=X EQ 1(15);
+    Flag=X < 1(15);
+    Flag=X LT 1(15);
+    Flag=X <= 1(15);
+    Flag=X LE 1(15);
+    Flag=X > 1(15);
+    Flag=X GT 1(15);
+    Flag=X >= 1(15);
+    Flag=X GE 1(15);
+END;
+MODEND;

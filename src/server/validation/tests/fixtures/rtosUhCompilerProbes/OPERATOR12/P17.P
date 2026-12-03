@@ -1,0 +1,22 @@
+! P17: Both IDENT and VALUE applicable reversed
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPQ17;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT, B FIXED(15)) RETURNS(BIT);
+    RETURN('1'B);
+END;
+OPERATOR +(A INV Pair IDENT, B FIXED(15) IDENT) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL Flag BIT;
+    DCL N FIXED(15);
+    X=X+N;
+    Flag=X+N;
+END;
+MODEND;

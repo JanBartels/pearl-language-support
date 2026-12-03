@@ -341,6 +341,18 @@ export class SemanticAnalysisState implements
         return this.operatorBindings.has(source);
     }
 
+    reportUnsupportedOperatorDeclaration(source: SourceValue<string>, named: boolean): void {
+        if (!source.location) return;
+        this.addDiagnostic({
+            code: SemanticDiagnosticCode.UnsupportedOperatorDeclaration,
+            severity: SemanticDiagnosticSeverity.Error,
+            location: source.location,
+            message: named
+                ? `Frei benannte Operatoren ('${source.value}') werden von RTOS-UH nicht unterstützt.`
+                : 'Die Deklaration eines monadischen Minusoperators wird von RTOS-UH nicht unterstützt.'
+        });
+    }
+
     reportAmbiguousOperator(source: SourceValue<string>, candidates: readonly OperatorOverload[]): void {
         this.addDiagnostic({
             code: SemanticDiagnosticCode.AmbiguousOperator,
@@ -468,11 +480,10 @@ export class SemanticAnalysisState implements
         if (!source.location) return;
         this.addDiagnostic({
             code: SemanticDiagnosticCode.MutableReferenceToCharacterLiteral,
-            severity: SemanticDiagnosticSeverity.Warning,
+            severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
             message: `Aktualparameter ${position} von '${target.value}': `
-                + 'Ein CHARACTER-Literal wird als veränderliche REF STRUCT[] übergeben; '
-                + 'ein Schreibzugriff auf den Literalspeicher ist nicht sicher.'
+                + 'Ein CHARACTER-Literal darf in RTOS-UH nicht als veränderbare REF STRUCT[] übergeben werden.'
         });
     }
 
@@ -834,7 +845,7 @@ export class SemanticAnalysisState implements
             code: SemanticDiagnosticCode.InvariantReferenceResult,
             severity: SemanticDiagnosticSeverity.Error,
             location: source.location,
-            message: 'REF INV ist als Prozedurrückgabetyp in RTOS-UH nicht zulässig.'
+            message: 'REF INV ist als Ergebnistyp einer Prozedur oder eines Operators in RTOS-UH nicht zulässig.'
         });
     }
 

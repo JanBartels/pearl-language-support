@@ -251,10 +251,25 @@ export class SemanticAnalyzer {
             const operator = node as OperatorDeclarationNode;
             const scope = state.scopes.get(operator);
             if (!scope) throw new Error('OPERATOR declaration without semantic scope.');
-            const resultType = operator.resultType ? state.typeResolver.resolve(operator.resultType, environment) : undefined;
+            const resultType = operator.resultType
+                ? state.typeResolver.resolveProcedureResultType(operator.resultType, environment)
+                : undefined;
             const parameterTypes = this.resolveFormalParameterTypes(operator.parameters, environment, state);
-            const outerEnvironment = state.operatorDeclarations.introduce(environment, operator,
-                this.callableParameterSignature(operator.parameters, parameterTypes), resultType);
+            // The parser deliberately accepts the language-report grammar. RTOS-UH
+            // rejects named operators and (as measured in OPERATOR11/O28) unary minus.
+            // Other unary symbols have not yet been isolated in compiler probes.
+            const signature = this.callableParameterSignature(operator.parameters, parameterTypes);
+            const name = operator.operator;
+            const named = name !== undefined && /^[A-Za-z]/.test(name.value);
+            const unaryMinus = name?.value === '-' && signature.length === 1;
+            const unsupported = named || unaryMinus;
+            if (unsupported && name && operator.returnsKeyword && operator.resultType) {
+                state.reportUnsupportedOperatorDeclaration(name, named);
+            }
+            // Keep the AST, operand scope and body analysis for editor recovery,
+            // but never introduce an unsupported declaration into overload lookup.
+            const outerEnvironment = unsupported ? environment
+                : state.operatorDeclarations.introduce(environment, operator, signature, resultType);
             this.analyzeCallableBody(operator, scope, outerEnvironment, parameterTypes, resultType, state);
             return outerEnvironment;
         }

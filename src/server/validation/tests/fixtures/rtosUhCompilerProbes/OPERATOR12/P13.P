@@ -1,0 +1,21 @@
+! P13: Equal types IDENT versus VALUE reversed
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPQ13;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT, B FIXED(15)) RETURNS(Pair);
+    RETURN(A);
+END;
+OPERATOR +(A INV Pair IDENT, B FIXED(15) IDENT) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL N FIXED(15);
+    X=X+N;
+    X=X+1(15);
+END;
+MODEND;

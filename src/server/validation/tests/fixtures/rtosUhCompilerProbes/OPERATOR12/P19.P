@@ -1,0 +1,30 @@
+! P19: CHAR and BIT length classes
+/*+L*/
+MAXERR=20; MODE=NOLSTOP;
+P=MPC604;
+SC=2000;
+MODULE PPQ19;
+PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT, B CHAR(3)) RETURNS(Pair);
+    RETURN(A);
+END;
+OPERATOR -(A INV Pair IDENT, B BIT(8)) RETURNS(Pair);
+    RETURN(A);
+END;
+ProbeProc: PROC;
+    DCL X Pair;
+    DCL C2 CHAR(2);
+    DCL C3 CHAR(3);
+    DCL C4 CHAR(4);
+    DCL B7 BIT(7);
+    DCL B8 BIT(8);
+    DCL B9 BIT(9);
+    X=X+C2;
+    X=X+C3;
+    X=X+C4;
+    X=X-B7;
+    X=X-B8;
+    X=X-B9;
+END;
+MODEND;

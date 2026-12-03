@@ -69,6 +69,8 @@ export class UnusedSymbolAnalyzer {
             const implicitlyUsed = definitionSymbol.kind === SymbolKind.Task && definitionSymbol.main === true;
             if (implicitlyUsed) accesses.push({ kind: SymbolAccessKind.Implicit });
 
+            // Metadata, compiler constant values and existence checks count as
+            // references, but not as reads of the runtime stored value.
             const read = accesses.some(access => access.kind === SymbolAccessKind.Read);
             const written = accesses.some(access => access.kind === SymbolAccessKind.Write);
             const addressTaken = accesses.some(access => access.kind === SymbolAccessKind.Address);
@@ -172,15 +174,25 @@ export class UnusedSymbolAnalyzer {
         }
     }
 
-    /** Ordinary data objects only: not SEMA/BOLT/DATION/INTERRUPT handles. */
+    /** Ordinary data objects only: not resource handles or fields of handles. */
     private isAccessDiagnosticCandidate(symbol: SemanticSymbol, semantic: SemanticContext): boolean {
         if (symbol.kind !== SymbolKind.DataObject || symbol.systemDationSpecification) return false;
         let type: SemanticType | undefined = symbol.type;
         const visited = new Set<object>();
-        while (type?.kind === SemanticTypeKind.Named) {
-            if (visited.has(type.symbol)) return false;
-            visited.add(type.symbol);
-            type = semantic.typeDefinitions.get(type.symbol);
+        // Field storage has the same access-warning policy as its elements.
+        // Resolve aliases at each level, but never cross REF or STRUCT
+        // boundaries: a pointer or a mixed aggregate remains a data object.
+        while (type) {
+            if (type.kind === SemanticTypeKind.Named) {
+                if (visited.has(type.symbol)) return false;
+                visited.add(type.symbol);
+                type = semantic.typeDefinitions.get(type.symbol);
+            } else if (type.kind === SemanticTypeKind.Array
+                || type.kind === SemanticTypeKind.VirtualArray) {
+                type = type.elementType;
+            } else {
+                break;
+            }
         }
         if (!type) return false;
         return type.kind !== SemanticTypeKind.Sema

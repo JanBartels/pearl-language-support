@@ -73,6 +73,21 @@ export class OperatorDeclarationIndex {
     }
 }
 
+/** Semantic lookup equivalence only. The original declaration and application
+ * SourceValues remain the identities used for diagnostics, bindings and LSP.
+ * Do not use the lexer's canonicalOperator(), which handles bracket syntax. */
+function operatorLookupKey(name: string): string {
+    switch (name) {
+        case 'EQ': return '==';
+        case 'NE': return '/=';
+        case 'LT': return '<';
+        case 'LE': return '<=';
+        case 'GT': return '>';
+        case 'GE': return '>=';
+        default: return name;
+    }
+}
+
 /** Collect candidates without changing the environment or selecting a winner.
  * Nearest/recent entries come first; that ordering is NOT a ranking rule.
  * An incomplete signature is retained for later error recovery. */
@@ -81,10 +96,11 @@ export function visibleOperatorOverloads(
     name: string,
     arity: 1 | 2
 ): readonly OperatorOverload[] {
+    const key = operatorLookupKey(name);
     const candidates: OperatorOverload[] = [];
     for (let current = environment; current; current = current.previous ?? current.outer) {
         const overload = current.introducedOperator;
-        if (overload?.name.value === name && overload.parameters.length === arity) {
+        if (overload && operatorLookupKey(overload.name.value) === key && overload.parameters.length === arity) {
             candidates.push(overload);
         }
     }

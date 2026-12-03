@@ -141,7 +141,7 @@ export class SemanticTypeResolver {
         }
     }
 
-    /** RTOS-UH K12-K19: REF INV is not a valid procedure result type.
+    /** RTOS-UH K12-K19 and TEST11: REF INV is not a valid callable result type.
      * Resolve the declared type (and its bindings) first, then validate the
      * result position. An invalid result stays unknown for body/call checks. */
     resolveProcedureResultType(
