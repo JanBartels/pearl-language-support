@@ -7,12 +7,12 @@ import type { BinaryTransferSFormatNode } from '../../../ast/problem/statements/
 import { DocumentationProvider } from '../../documentationProvider';
 
 const help: Readonly<Record<string, string>> = {
-    READ: 'Liest die Objekte der Liste in ihrer internen (binären) Darstellung von einer DATION. Das Lesen erfolgt mit WAIT. Ein Fehlerstatus kann anschließend über ST(DATION) abgefragt werden.',
-    WRITE: 'Schreibt die Werte der Liste in ihrer internen (binären) Darstellung auf eine DATION. Das Schreiben erfolgt mit WAIT. Ein Fehlerstatus kann anschließend über ST(DATION) abgefragt werden.',
-    FROM: 'Bezeichnet die DATION, aus der READ seine Daten liest.',
-    TO: 'Bezeichnet die DATION, auf die WRITE seine Daten schreibt.',
-    BY: 'Leitet die optionalen S-Formate für die Längensteuerung der einzelnen Listenobjekte ein.',
-    S: 'S(FIXED(31)-Variable) begrenzt anhand des aktuellen Variablenwerts die Anzahl der zu übertragenden Bytes und schreibt anschließend die tatsächliche Anzahl zurück. Die S-Formate werden den Datenobjekten der Reihe nach zugeordnet; fehlende S-Formate bedeuten ungesteuerte Übertragung.'
+    READ: 'Reads data objects in their internal binary representation from a DATION, with WAIT. The error status can be obtained using ST(DATION).',
+    WRITE: 'Writes values in their internal binary representation to a DATION, with WAIT. The error status can be obtained using ST(DATION).',
+    FROM: 'Specifies the source DATION for READ.',
+    TO: 'Specifies the destination DATION for WRITE.',
+    BY: 'Introduces optional S formats controlling the transfer length of individual data objects.',
+    S: '`S(Length)` uses a writable FIXED(31) variable to limit the number of bytes transferred and then stores the actual byte count in that variable. S formats correspond to data objects in order; objects without an S format have no explicit length limit.'
 };
 
 export class BinaryTransferDocumentationProvider extends DocumentationProvider<

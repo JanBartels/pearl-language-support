@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { inlineCode } from '../markdownUtils';
 import { DocumentationProvider } from '../documentationProvider';
 import type { DefineDeclarationNode } from '../../ast/preproc/defineDeclarationNode';
 import type { AstLookupResult } from '../../ast/astLookupResult';
@@ -15,11 +16,11 @@ export class DefineDeclarationDocumentationProvider extends DocumentationProvide
             return '# #DEFINE\n\nDefines a named compiler constant.\n\n```pearl\n#DEFINE Limit = 100;\n```';
         }
         if (lookup.element === node.name) {
-            const documentation = `Named constant \`${node.name.value}\`.`;
+            const documentation = `# ${inlineCode(node.name.value)}`;
             const symbol = semanticContext && lookupBoundSymbol(semanticContext.bindings, node.name);
             return symbol && semanticContext
                 ? appendSemanticSymbolDocumentation(documentation, symbol, semanticContext)
-                : documentation;
+                : `${documentation}\n\nNamed compiler constant.`;
         }
         return undefined;
     }

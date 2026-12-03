@@ -8,7 +8,7 @@ import type { DocumentRegistry } from '../utility/documentRegistry';
 import type { AnalysisResult } from '../validation/analysisResult';
 import type { SemanticCallable, SemanticCall, CallableIdentity } from '../semantic/semanticCallModel';
 import { mapToOriginalLocation } from '../core/sourceOffset';
-import { formatSemanticType } from '../documentation/semanticTypeDocumentation';
+import { formatSemanticType, formatProcedureParameter } from '../documentation/semanticTypeDocumentation';
 import { mapLspLocation } from './lspLocationMapper';
 import { comparePositions, lookupOccurrenceGroup, AMBIGUOUS_OCCURRENCE } from './occurrenceGroupLookup';
 import { lookupMacroOccurrence } from './findMacroReferences';
@@ -128,7 +128,7 @@ export class CallHierarchyProvider {
         const label = callable.kind === 'operator' ? `OPERATOR ${name.value}` : name.value;
         let detail = callable.kind === 'task' ? 'TASK' : callable.implementation === 'interface' ? 'External interface' : 'PROC';
         if (signature) {
-            detail = `(${signature.parameters.map(p => `${p.assignmentProtected ? 'INV ' : ''}${p.type ? formatSemanticType(p.type) : '?'}${p.byIdentification ? ' IDENT' : ''}`).join(', ')}) RETURNS(${signature.resultType ? formatSemanticType(signature.resultType) : '?'})`;
+            detail = `(${signature.parameters.map(p => formatProcedureParameter(p)).join(', ')}) RETURNS(${signature.resultType ? formatSemanticType(signature.resultType) : '?'})`;
         }
         const context = definitionNavigationContext(result, name, selection.uri);
         if (context) {

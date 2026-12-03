@@ -360,8 +360,8 @@ MODEND;`;
     }
     const before = probe(original);
     assert.deepEqual(probe(restored), before);
-    assert.match(JSON.stringify(before[0]), /Bedingung nicht erfüllt/);
-    assert.match(JSON.stringify(before[1]), /Bedingung erfüllt/);
+    assert.match(JSON.stringify(before[0]), /Condition not satisfied/);
+    assert.match(JSON.stringify(before[1]), /Condition satisfied/);
 });
 
 
@@ -610,7 +610,7 @@ MODEND;`;
             const position = registry.getSourceLookupPosition(headerUri, 1, offset);
             assert.equal(position.occurrenceSource, occurrence.source);
             const doc = compilerMacroDocumentation(result, position, true)!;
-            assert.match(doc, i === 0 ? /#define NAME Flag[\s\S]*Bedingung nicht erfüllt/ : /#define NAME Other[\s\S]*Bedingung erfüllt/);
+            assert.match(doc, i === 0 ? /#define NAME Flag[\s\S]*Condition not satisfied/ : /#define NAME Other[\s\S]*Condition satisfied/);
             for (const cursor of [offset, offset + 'NAME'.length]) {
                 const target = navigation(registry, headerUri, cursor);
                 assert.ok(target?.kind === 'macro');

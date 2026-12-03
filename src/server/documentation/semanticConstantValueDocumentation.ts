@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { appendCodeField } from './markdownUtils';
 import type { DecimalTimeValue } from '../semantic/decimalTimeValue';
 import { decimalTimeScaleFactor } from '../semantic/decimalTimeValue';
 import {
@@ -18,10 +19,7 @@ export function appendSemanticConstantValue(
         return documentation;
     }
 
-    return `${documentation.trimEnd()}
-
-**Evaluated value:** \`${formatSemanticConstantValue(value)}\`
-`;
+    return appendCodeField(documentation, 'Evaluated value', formatSemanticConstantValue(value));
 }
 
 export function appendSemanticInitialValue(
@@ -36,17 +34,7 @@ export function appendSemanticInitialValue(
         ? formatRepeatedValues(value.values, value.elementCount)
         : formatRepeatedReferenceValues(value.values, value.elementCount);
 
-    if (value.elementCount === BigInt(1)) {
-        return `${documentation.trimEnd()}
-
-**Initial value:** \`${formatted}\`
-`;
-    }
-
-    return `${documentation.trimEnd()}
-
-**Initial values:** \`${formatted}\`
-`;
+    return appendCodeField(documentation, value.elementCount === BigInt(1) ? 'Initial value' : 'Initial values', formatted);
 }
 
 export function appendSemanticPresetValues(
@@ -57,17 +45,8 @@ export function appendSemanticPresetValues(
         return documentation;
     }
 
-    if (values.length === 1) {
-        return `${documentation.trimEnd()}
-
-**PRESET value:** \`${formatSemanticConstantValue(values[0])}\`
-`;
-    }
-
-    return `${documentation.trimEnd()}
-
-**PRESET values:** \`${formatValues(values)}\`
-`;
+    return appendCodeField(documentation, values.length === 1 ? 'PRESET value' : 'PRESET values',
+        values.length === 1 ? formatSemanticConstantValue(values[0]!) : formatValues(values));
 }
 
 function formatRepeatedValues(
@@ -93,17 +72,18 @@ function formatRepeatedSequence<T>(
 
     if (elementCount <= BigInt(maximumExpandedValues)) {
         const count = Number(elementCount);
-        const last = values[values.length - 1];
+        // Both callers require a nonempty initializer sequence.
+        const last = values[values.length - 1]!;
         const expanded = Array.from(
             { length: count },
-            (_, index) => index < values.length ? values[index] : last
+            (_, index) => index < values.length ? values[index]! : last
         );
 
         return expanded.map(formatValue).join(', ');
     }
 
     if (values.length === 1) {
-        return `${formatValue(values[0])} (repeated ${elementCount} times)`;
+        return `${formatValue(values[0]!)} (repeated ${elementCount} times)`;
     }
 
     const displayed = values.slice(0, maximumExpandedValues).map(formatValue).join(', ');

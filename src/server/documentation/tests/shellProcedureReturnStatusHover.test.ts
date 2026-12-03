@@ -48,8 +48,8 @@ function make(text: string) {
 }
 
 function assertShellStatus(documentation: string): void {
-    assert.match(documentation, /'1'B[^\n]*Erfolg/);
-    assert.match(documentation, /'0'B[^\n]*Fehler/);
+    assert.match(documentation, /'1'B[^\n]*success/);
+    assert.match(documentation, /'0'B[^\n]*failure/);
     assert.match(documentation, /WAIT/);
     assert.match(documentation, /--/);
 }
@@ -79,13 +79,13 @@ Ordinary: PROC RETURNS(BIT(1));
     RETURN('1'B);
 END;
 MODEND;`);
-    assert.doesNotMatch(p.hoverAt('Ordinary'), /Shell-Rückgabecode/);
-    assert.doesNotMatch(p.hoverAt('RETURNS'), /Shell-Rückgabecode/);
+    assert.doesNotMatch(p.hoverAt('Ordinary'), /Shell return status/);
+    assert.doesNotMatch(p.hoverAt('RETURNS'), /Shell return status/);
 });
 
 test('unmapped PROC within SHELLMODULE has no shell return status explanation', () => {
     const p = make(`SHELLMODULE Test; PROBLEM;
 Other: PROC RETURNS(BIT(1)); RETURN('1'B); END;
 MODEND;`);
-    assert.doesNotMatch(p.hoverAt('Other'), /Shell-Rückgabecode/);
+    assert.doesNotMatch(p.hoverAt('Other'), /Shell return status/);
 });

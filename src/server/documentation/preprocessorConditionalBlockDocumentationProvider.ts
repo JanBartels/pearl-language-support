@@ -4,88 +4,30 @@
 import {
     PreprocessorConditionalLookupResult,
     PreprocessorDirectiveKind
-} from "../preproc/preprocessorConditionalLookupResult";
-
-import { conditionalEvaluationDocumentation } from "./conditionalEvaluationDocumentation";
-import { md } from "./markdownUtils";
+} from '../preproc/preprocessorConditionalLookupResult';
+import { conditionalEvaluationDocumentation } from './conditionalEvaluationDocumentation';
+import { pearlCode } from './markdownUtils';
 
 export class PreprocessorConditionalBlockDocumentationProvider {
-
-    static getDocumentation(
-        result: PreprocessorConditionalLookupResult
-    ): string {
-
-        const block = result.block;
-
-        const directive =
-            block.ifdef ? "#ifdef" : "#ifndef";
-
-        const evaluation =
-            conditionalEvaluationDocumentation(block.conditionSatisfied);
-
-        const macroDefinition =
-            block.macroDefinition
-                ? md`
-\`\`\`pearl
-#define ${block.macroDefinition.name}${block.macroDefinition.replacement === null
-    ? ""
-    : " " + block.macroDefinition.replacement}
-\`\`\`
-`
-                : "Makro ist nicht definiert.";
-
-        switch (result.directive) {
-
+    static getDocumentation(result: PreprocessorConditionalLookupResult): string {
+        const {block, directive: kind} = result;
+        const directive = block.ifdef ? '#ifdef' : '#ifndef';
+        const opening = pearlCode(`${directive} ${block.macro}`);
+        const evaluation = conditionalEvaluationDocumentation(block.conditionSatisfied);
+        const definition = block.macroDefinition;
+        const macro = definition
+            ? pearlCode(`#define ${definition.name}${definition.replacement === null ? '' : ' ' + definition.replacement}`)
+            : 'Macro is not defined.';
+        switch (kind) {
             case PreprocessorDirectiveKind.Ifdef:
             case PreprocessorDirectiveKind.Ifndef:
-
-                return md`
-# ${directive}
-
-\`\`\`pearl
-${directive} ${block.macro}
-\`\`\`
-
-${evaluation}
-
-${macroDefinition}
-`;
-
+                return [`# ${directive}`, opening, evaluation, macro].join('\n\n');
             case PreprocessorDirectiveKind.Else:
-
-                return md`
-# #else
-
-Gehört zu
-
-\`\`\`pearl
-${directive} ${block.macro}
-\`\`\`
-
-${evaluation}
-
-${macroDefinition}
-`;
-
+                return ['# #else', 'Corresponds to:', opening, evaluation, macro].join('\n\n');
             case PreprocessorDirectiveKind.Endif:
-
-                return md`
-# #endif
-
-Schließt
-
-\`\`\`pearl
-${directive} ${block.macro}
-\`\`\`
-
-${evaluation}
-
-${block.elseLocation
-    ? "Der Block enthält einen `#else`-Zweig."
-    : "Der Block besitzt keinen `#else`-Zweig."}
-
-${macroDefinition}
-`;
+                return ['# #endif', 'Closes:', opening, evaluation,
+                    block.elseLocation ? 'The block contains an `#else` branch.' : 'The block has no `#else` branch.',
+                    macro].join('\n\n');
         }
     }
 }

@@ -5,6 +5,7 @@ import type { AstLookupResult } from '../../../ast/astLookupResult';
 import type { FormatReferenceNode } from '../../../ast/problem/statements/formatReferenceNode';
 import type { SemanticContext } from '../../../semantic/semanticContext';
 import { SymbolKind } from '../../../semantic/symbolKind';
+import { inlineCode } from '../../markdownUtils';
 import { DocumentationProvider } from '../../documentationProvider';
 
 /** FORMAT names are navigable symbols, not ordinary value expressions. */
@@ -15,7 +16,7 @@ export class FormatReferenceDocumentationProvider extends DocumentationProvider<
         const bound = semanticContext?.bindings.get(node.identifier);
         const name = node.identifier.value;
         return bound?.kind === SymbolKind.Format
-            ? `# ${name}\n\nReferenz auf die FORMAT-Deklaration \`${name}\` (R-Format).`
-            : `# R(${name})\n\nReferenz auf eine FORMAT-Deklaration.`;
+            ? `# ${inlineCode(name)}\n\nReference to a FORMAT declaration.`
+            : `# ${inlineCode(`R(${name})`)}\n\nReference to a FORMAT declaration.`;
     }
 }

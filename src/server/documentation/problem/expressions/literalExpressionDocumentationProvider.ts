@@ -5,7 +5,7 @@ import type { AstLookupResult } from '../../../ast/astLookupResult';
 import type { LiteralExpressionNode } from '../../../ast/problem/expressions/literalExpressionNode';
 import type { SemanticContext } from '../../../semantic/semanticContext';
 import { DocumentationProvider } from '../../documentationProvider';
-import { md } from '../../markdownUtils';
+import { inlineCode, md } from '../../markdownUtils';
 import { appendExpressionTypeDocumentation } from './expressionTypeDocumentation';
 
 export class LiteralExpressionDocumentationProvider extends DocumentationProvider<LiteralExpressionNode> {
@@ -16,9 +16,7 @@ export class LiteralExpressionDocumentationProvider extends DocumentationProvide
     ): string | undefined {
         let documentation: string;
         if (lookup.element === node.literal) {
-            documentation = md`# Literal
-
-Literal \`${node.literal.value}\` in an expression.`;
+            documentation = '# Literal\n\n' + inlineCode(node.literal.value);
         } else if (lookup.element === node.precision) {
             documentation = md`# Literal precision
 

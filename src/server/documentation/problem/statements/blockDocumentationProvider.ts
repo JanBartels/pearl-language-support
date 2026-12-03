@@ -29,7 +29,7 @@ Closes the matching BEGIN block.
             return md`
 # Block identifier
 
-Names this block for EXIT statements. Label resolution is not yet implemented.
+Names this block for EXIT statements.
 `;
         }
 

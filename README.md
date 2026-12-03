@@ -53,6 +53,17 @@ Die Farbgebung orientiert sich an clangd und VS Code Dark+.
 
 Die Farbgebung kann über die VS-Code-Einstellungen angepasst werden.
 
+### Hover-Dokumentation und Signature Help
+
+Wenn du mit der Maus auf einen Bezeichner, ein Schlüsselwort, einen Operator oder eine Präprozessordirektive zeigst, erhältst du kontextbezogene Informationen in englischer Sprache. Der Hover zeigt je nach Sprachelement den Typ, die Signatur, den ausgewerteten Konstantenwert, den Initialwert oder andere relevante Eigenschaften an. Quelltextnamen, Literale und Makroersetzungen bleiben unverändert.
+
+- Bei einem Aufruf oder einer Operatoranwendung wird die tatsächlich gebundene Signatur verwendet, sofern sie bekannt ist. Signature Help benutzt dieselbe Signaturformatierung.
+- Bei `RETURN` zeigt **Expected result type** den deklarierten Rückgabetyp der umgebenden Funktion bzw. Operatorüberladung, nicht den Typ des RETURN-Ausdrucks.
+- Bei `#INCLUDE` und `#include` zeigt **Included file** die tatsächlich aufgelöste Datei im gewählten Include-Kontext an, sofern das Ziel eindeutig bekannt ist.
+- Bei bedingter Übersetzung zeigt der Hover das vorhandene Auswertungsresultat und den aktiven Zweig. Bei nicht aufgelösten oder unvollständigen Konstruktionen werden keine semantischen Fakten erfunden.
+
+Die Hover-Ausgaben beschreiben die Sprache und nicht den Entwicklungsstand des Language Servers. Die Diagnosemeldungen werden unabhängig davon behandelt.
+
 ### Symbolvorkommen hervorheben (Document Highlights)
 
 Wenn du den Cursor auf einen Bezeichner, ein Makro oder einen benutzerdefinierten Operator setzt, hebt der Language Server die semantisch zusammengehörigen Vorkommen in der aktuellen Datei hervor. Du musst dazu weder Text markieren noch eine Referenzsuche starten.

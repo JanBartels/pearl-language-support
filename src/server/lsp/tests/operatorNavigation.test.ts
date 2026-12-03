@@ -91,7 +91,7 @@ X=X+W; X=X+N; X=X-W; X=X+W; W=W+W; END;`);
         assert.ok(markdown.includes(signature));
         assert.ok(markdown.includes('A INV Pair IDENT'));
         assert.ok(markdown.includes('RETURNS(Pair)'));
-        assert.ok(markdown.includes('Expression type:** `Pair`'));
+        assert.doesNotMatch(markdown, /\*\*Expression type:\*\*/);
     }
     assert.equal(definition(result,standard),undefined);
     assert.equal(lookupDefinitionTarget(result,standard,{uri,offset:standard.offset-1},undefined,false),undefined);

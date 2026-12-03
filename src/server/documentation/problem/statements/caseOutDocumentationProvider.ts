@@ -4,7 +4,7 @@
 import { AstLookupResult } from "../../../ast/astLookupResult";
 import { CaseOutNode } from "../../../ast/problem/statements/caseOutNode";
 import { DocumentationProvider } from "../../documentationProvider";
-import { md } from "../../markdownUtils";
+import { md, pearlCode } from "../../markdownUtils";
 
 export class CaseOutDocumentationProvider extends DocumentationProvider<CaseOutNode> {
 
@@ -17,7 +17,7 @@ export class CaseOutDocumentationProvider extends DocumentationProvider<CaseOutN
 Optional default branch when none of the CASE alternatives matches.
 ` + (selector === undefined
                 ? ""
-                : `\n\nZugehöriger CASE-Selektor:\n\n\`\`\`pearl\nCASE ${selector}\n\`\`\`\n`);
+                : `\n\nCorresponding CASE selector:\n\n${pearlCode(`CASE ${selector}`)}\n`);
         }
         return undefined;
     }

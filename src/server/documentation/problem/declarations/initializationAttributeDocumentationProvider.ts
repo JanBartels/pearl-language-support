@@ -22,9 +22,7 @@ export class InitializationAttributeDocumentationProvider
         return md`
 # ${node.keyword.value}
 
-Initialization attribute of a declaration.
-
-The values in the initialization list are assigned when the declared object is initialized.
+Specifies the initial values of the declared object.
 `;
     }
 }

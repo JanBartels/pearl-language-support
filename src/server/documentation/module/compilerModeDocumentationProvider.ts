@@ -13,12 +13,12 @@ export class CompilerModeDocumentationProvider
         lookup: AstLookupResult
     ): string | undefined {
         if (lookup.element === node.keyword) {
-            return '# MODE — modulglobale Compilereinstellung\n\n'
-                + 'Schreibweise: `MODE=<Name>[,<Name>...];` vor `MODULE`.\n\n'
-                + '**Mögliche Modi:** `CLOCK50`, `FULLCC`, `NOLSTOP`, `PAD`, `NOPAD` und '
+            return '# MODE — module compiler mode\n\n'
+                + 'Syntax: `MODE=<Name>[,<Name>...];` before `MODULE`.\n\n'
+                + '**Available modes:** `CLOCK50`, `FULLCC`, `NOLSTOP`, `PAD`, `NOPAD` and '
                 + '`DEBUG`.\n\n'
-                + 'Zu `MODE=DEBUG;` gehört `MODEND DEBUG;` am Modulende. '
-                + 'Mehrere `MODE`-Anweisungen sind zulässig; `PAD` und `NOPAD` wirken in Quelltextreihenfolge.';
+                + 'Use `MODEND DEBUG;` with `MODE=DEBUG;`. '
+                + 'Multiple `MODE` statements are allowed; `PAD` and `NOPAD` take effect in source order.';
         }
 
         const mode = node.modes.find(mode => lookup.element === mode);
@@ -27,41 +27,41 @@ export class CompilerModeDocumentationProvider
         switch (mode.value) {
             case 'DEBUG':
                 return '# DEBUG\n\n'
-                    + '`MODE=DEBUG;` fordert beim RTOS-UH-Compiler Debug-Informationen an. '
-                    + 'Das Modul muss mit `MODEND DEBUG;` abgeschlossen werden, '
-                    + 'damit die Debug-Informationen an den erzeugten Code angehängt werden. ';
+                    + 'Requests debug information. '
+                    + 'Terminate the module with `MODEND DEBUG;` '
+                    + 'to append the debug information to the generated code.';
 
             case 'CLOCK50':
                 return '# CLOCK50\n\n'
-                    + '`MODE=CLOCK50;` verwendet für CLOCK und DURATION die RTOS-UH-Zeitauflösung '
-                    + 'von 50 us anstelle der normalen 1 ms.';
+                    + 'Uses a time resolution of '
+                    + '50 µs instead of 1 ms for CLOCK and DURATION.';
 
             case 'FULLCC':
                 return '# FULLCC\n\n'
-                    + '`MODE=FULLCC;` aktiviert den vollständigen Vergleich unterschiedlich langer '
-                    + 'CHAR-Werte. Der kürzere Wert wird dazu mit Leerzeichen auf die Länge des längeren '
-                    + 'Wertes erweitert.';
+                    + 'Enables full comparison of CHAR values of different lengths. '
+                    + 'The shorter value is padded with spaces '
+                    + 'to the length of the longer value.';
 
             case 'NOLSTOP':
                 return '# NOLSTOP\n\n'
-                    + '`MODE=NOLSTOP;` verwendet bei eingeschalteter Markierungsoption `/*+M*/` die '
-                    + 'schnellere RTOS-UH-Zeilenmarkierung. Dadurch sinkt der Laufzeitaufwand deutlich, '
-                    + 'der Zeilenstop beim Tracen ist dann jedoch nicht möglich.';
+                    + 'Uses faster line marking when `/*+M*/` is enabled. '
+                    + 'This reduces runtime overhead, '
+                    + 'but disables stopping at individual lines during tracing.';
 
             case 'PAD':
                 return '# PAD\n\n'
-                    + '`MODE=PAD;` aktiviert zusätzliches Padding innerhalb von STRUCT-Werten. '
-                    + 'FLOAT- und STRUCT-Komponenten werden dabei auf durch 4 teilbare relative Ablagen '
-                    + 'ausgerichtet.';
+                    + 'Enables additional padding within structures. '
+                    + 'FLOAT and STRUCT components are aligned to '
+                    + 'relative offsets divisible by four.';
 
             case 'NOPAD':
                 return '# NOPAD\n\n'
-                    + '`MODE=NOPAD;` schaltet das zusätzliche Padding innerhalb von STRUCT-Werten aus. '
-                    + 'Die allgemeine Ausrichtung von FLOAT- und STRUCT-Objekten auf durch 4 teilbare '
-                    + 'Adressen bleibt davon unberührt.';
+                    + 'Disables additional padding within structures. '
+                    + 'The general alignment of FLOAT and STRUCT objects to '
+                    + 'addresses divisible by four is unaffected.';
 
             default:
-                return '# Unbekannter Compilermodus\n\n`MODE=' + mode.value + ';`';
+                return '# Unknown compiler mode\n\n`MODE=' + mode.value + ';`';
         }
     }
 }

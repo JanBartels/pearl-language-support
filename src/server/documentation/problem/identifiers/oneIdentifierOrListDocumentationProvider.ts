@@ -9,6 +9,10 @@ import { DocumentationProvider } from '../../documentationProvider';
 import { appendSemanticSymbolDocumentation } from '../../semanticSymbolDocumentation';
 import type { CallSignatureIndex } from '../../../semantic/callSignatureIndex';
 import { formatCallSignatures } from '../../callSignatureFormatting';
+import { inlineCode } from '../../markdownUtils';
+import { appendParameterAttributes } from '../../parameterDocumentation';
+import { AstKind } from '../../../ast/astKind';
+import type { ProcedureSpecificationParameterNode } from '../../../ast/problem/procedures/procedureSpecificationParameterNode';
 
 export class OneIdentifierOrListDocumentationProvider extends DocumentationProvider<OneIdentifierOrListNode> {
     override getDocumentation(
@@ -22,15 +26,12 @@ export class OneIdentifierOrListDocumentationProvider extends DocumentationProvi
                 continue;
             }
 
-            const documentation = `
-# Identifier
-
-Identifier \`${identifier.value}\`.
-
-${node.parenthesized
-    ? 'This identifier is part of a parenthesized identifier list.'
-    : 'This identifier is specified without parentheses.'}
-`;
+            const documentation = `# ${inlineCode(identifier.value)}`;
+            if (node.parent?.kind === AstKind.ProcedureSpecificationParameter) {
+                const parameter = node.parent as ProcedureSpecificationParameterNode;
+                return appendParameterAttributes(`${documentation}\n\nParameter name in a procedure signature.`,
+                    !!parameter.ident, !!parameter.invKeyword);
+            }
 
             if (!semanticContext) {
                 return documentation;

@@ -4,7 +4,7 @@
 import { AstLookupResult } from "../../../ast/astLookupResult";
 import { CaseStatementNode } from "../../../ast/problem/statements/caseStatementNode";
 import { DocumentationProvider } from "../../documentationProvider";
-import { md } from "../../markdownUtils";
+import { md, pearlCode } from "../../markdownUtils";
 
 export class CaseStatementDocumentationProvider extends DocumentationProvider<CaseStatementNode> {
 
@@ -14,7 +14,7 @@ export class CaseStatementDocumentationProvider extends DocumentationProvider<Ca
 # CASE
 
 Selects an ALT branch using either its position or an explicit list of selection values.
-The selector is analyzed as an expression. Positional CASE requires FIXED; indexed CASE permits FIXED or CHAR(1).
+Positional CASE requires FIXED; indexed CASE permits FIXED or CHAR(1).
 `;
         }
 
@@ -22,7 +22,7 @@ The selector is analyzed as an expression. Positional CASE requires FIXED; index
             return md`
 # CASE selector
 
-The selector is analyzed whenever the expression grammar supports its syntax.
+Positional CASE requires FIXED; indexed CASE permits FIXED or CHAR(1).
 `;
         }
 
@@ -31,7 +31,7 @@ The selector is analyzed whenever the expression grammar supports its syntax.
 # FIN – CASE
 
 Closes the CASE selection introduced by:
-` + `\n\n\`\`\`pearl\nCASE ${node.selectorText()}\n\`\`\`\n`;
+` + `\n\n${pearlCode(`CASE ${node.selectorText()}`)}\n`;
         }
 
         return undefined;

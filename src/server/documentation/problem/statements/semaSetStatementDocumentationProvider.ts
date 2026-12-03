@@ -8,6 +8,6 @@ import type { SemaSetStatementNode } from '../../../ast/problem/statements/semaS
 export class SemaSetStatementDocumentationProvider extends DocumentationProvider<SemaSetStatementNode> {
     override getDocumentation(node: SemaSetStatementNode, lookup: AstLookupResult): string | undefined {
         if (lookup.element !== node.keyword) return undefined;
-        return '# SEMASET\n\nSetzt den Zähler einer SEMA-Variablen zur Laufzeit.\n\nSyntax: `SEMASET Ausdruck, SEMA-Objekt;`\n\nDer Ausdruck muss mit `FIXED(15)` verträglich sein.';
+        return '# SEMASET\n\nSets the counter of a SEMA variable at runtime.\n\nSyntax: `SEMASET Expression, SemaObject;`\n\nThe expression must be compatible with `FIXED(15)`.';
     }
 }

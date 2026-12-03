@@ -9,6 +9,6 @@
  * ordinary procedures returning BIT(1).
  */
 export const shellProcedureReturnStatusDocumentation =
-    "**Shell-Rückgabecode (`BIT(1)`):** `'1'B` bedeutet Erfolg, "
-    + "`'0'B` bedeutet Fehler. Die Shell berücksichtigt den Status "
-    + "bei `WAIT` und bei mit `--` verketteten Folgebefehlen.";
+    "**Shell return status (`BIT(1)`):** `'1'B` indicates success, "
+    + "`'0'B` indicates failure. The shell uses the status "
+    + "for `WAIT` and subsequent commands chained with `--`.";

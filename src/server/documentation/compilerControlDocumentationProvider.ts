@@ -4,13 +4,7 @@
 import type { CompilerControlLookupResult } from '../preproc/compilerControlLookup';
 import { conditionalEvaluationDocumentation } from './conditionalEvaluationDocumentation';
 
-function pearlCode(text: string): string {
-    // Even malformed inactive input may contain arbitrary backticks.
-    let length = 3;
-    for (const match of text.matchAll(/`+/g)) length = Math.max(length, match[0].length + 1);
-    const fence = '`'.repeat(length);
-    return `${fence}pearl\n${text}\n${fence}`;
-}
+import { pearlCode } from './markdownUtils';
 
 export class CompilerControlDocumentationProvider {
     static getDocumentation({control, directive}: CompilerControlLookupResult): string {
@@ -20,25 +14,25 @@ export class CompilerControlDocumentationProvider {
             const explanation = (() => {
                 switch (result.kind) {
                     case 'evaluated': return conditionalEvaluationDocumentation(result.active);
-                    case 'unknown': return 'Schalter nicht definiert.';
-                    case 'not-constant': return 'Schalter ist keine benannte Konstante.';
-                    case 'unsupported-type': return 'Schalter besitzt keinen unterstützten 16-Bit-Konstantentyp.';
-                    case 'deferred': return 'Schalterkonstante noch nicht auswertbar.';
+                    case 'unknown': return 'Switch is not defined.';
+                    case 'not-constant': return 'Switch is not a named constant.';
+                    case 'unsupported-type': return 'Switch must have a supported 16-bit constant type.';
+                    case 'deferred': return 'Switch value is unavailable.';
                 }
             })();
-            return ['# Schaltbarer Kommentar', pearlCode(opening.text), explanation,
-                result.active ? 'Der Zeilenrest ist aktiv.' : 'Der Zeilenrest ist inaktiv.'].join('\n\n');
+            return ['# Switched comment', pearlCode(opening.text), explanation,
+                result.active ? 'The rest of the line is active.' : 'The rest of the line is inactive.'].join('\n\n');
         }
         const {result} = control;
         const evaluation = result.kind === 'evaluated' ? conditionalEvaluationDocumentation(result.active)
-            : result.kind === 'skipped' ? 'Bedingung nicht ausgewertet (übergeordneter Zweig inaktiv).'
-                : 'Bedingung konnte nicht ausgewertet werden (Fehler). Der erste Zweig bleibt zur Fehlererholung aktiv.';
+            : result.kind === 'skipped' ? 'Condition not evaluated (enclosing branch is inactive).'
+                : 'Condition could not be evaluated. The first branch is treated as active.';
         const heading = directive === 'else' ? '# #ELSE' : directive === 'fin' ? '# #FIN' : `# ${opening.keyword}`;
-        const branch = directive === 'else' ? `Der ELSE-Zweig ist ${result.kind !== 'skipped' && !result.active ? 'aktiv' : 'inaktiv'}.`
-            : directive === 'fin' ? (control.elseDirective ? 'Der Block enthält einen `#ELSE`-Zweig.' : 'Der Block besitzt keinen `#ELSE`-Zweig.')
-                : `Der erste Zweig ist ${result.active ? 'aktiv' : 'inaktiv'}.`;
-        return [heading, ...(directive === 'else' ? ['Gehört zu'] : directive === 'fin' ? ['Schließt'] : []),
+        const branch = directive === 'else' ? `The ELSE branch is ${result.kind !== 'skipped' && !result.active ? 'active' : 'inactive'}.`
+            : directive === 'fin' ? (control.elseDirective ? 'The block contains an `#ELSE` branch.' : 'The block has no `#ELSE` branch.')
+                : `The first branch is ${result.active ? 'active' : 'inactive'}.`;
+        return [heading, ...(directive === 'else' ? ['Corresponds to:'] : directive === 'fin' ? ['Closes:'] : []),
             pearlCode(opening.text), evaluation, branch,
-            ...(!control.finDirective ? ['Der Block ist nicht durch `#FIN` abgeschlossen.'] : [])].join('\n\n');
+            ...(!control.finDirective ? ['The block has no closing `#FIN`.'] : [])].join('\n\n');
     }
 }

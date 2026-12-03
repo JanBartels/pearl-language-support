@@ -4,7 +4,8 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { lookupBuiltin } from '../builtins/builtinCatalog';
-import { formatBuiltinSignature, matchBuiltinSignature } from '../builtins/builtinSignature';
+import { matchBuiltinSignature } from '../builtins/builtinSignature';
+import { formatBuiltinSignature } from '../../documentation/callSignatureFormatting';
 import { SemanticTypeKind } from '../semanticType';
 import type { SemanticType } from '../semanticType';
 import { SemanticAnalyzer } from '../semanticAnalyzer';

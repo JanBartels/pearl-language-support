@@ -4,7 +4,7 @@
 import { AstLookupResult } from "../../../ast/astLookupResult";
 import { RepetitionNode } from "../../../ast/problem/statements/repetitionNode";
 import { DocumentationProvider } from "../../documentationProvider";
-import { md } from "../../markdownUtils";
+import { md, pearlCode } from "../../markdownUtils";
 
 export class RepetitionDocumentationProvider extends DocumentationProvider<RepetitionNode> {
 
@@ -13,7 +13,7 @@ export class RepetitionDocumentationProvider extends DocumentationProvider<Repet
             return md`
 # REPEAT
 
-Starts a repetition body with its own scope. Expression semantics are not yet implemented.
+Starts a repetition body with its own scope.
 `;
         }
 
@@ -22,14 +22,14 @@ Starts a repetition body with its own scope. Expression semantics are not yet im
 # END – Repetition
 
 Closes the repetition introduced by:
-` + `\n\n\`\`\`pearl\n${node.headerText()}\n\`\`\`\n`;
+` + `\n\n${pearlCode(node.headerText())}\n`;
         }
 
         if (lookup.element === node.endIdentifier) {
             return md`
 # Repetition identifier
 
-Names this repetition for EXIT statements. Label resolution is not yet implemented.
+Names this repetition for EXIT statements.
 `;
         }
 

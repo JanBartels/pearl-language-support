@@ -64,7 +64,7 @@ test('RETURN arithmetic shows operand and operator types via AST hover', () => {
     const name = hoverAt(source, ast, semantic, 'A', fragment, 0);
     assert.match(name!, /\*\*Symbol:\*\* parameter/);
     assert.match(name!, /\*\*Type:\*\* `FIXED`/);
-    assert.match(name!, /\*\*Expression type:\*\* `FIXED`/);
+    assert.doesNotMatch(name!, /\*\*Expression type:\*\*/);
     const plus = hoverAt(source, ast, semantic, '+', fragment, 2);
     assert.match(plus!, /# Dyadic operator/);
     assert.match(plus!, /\*\*Expression type:\*\* `FIXED\(15\)`/);
@@ -81,7 +81,7 @@ test('Hover distinguishes declared FIXED operand from FLOAT expression result', 
     assert.deepEqual(semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
     const name = hoverAt(source, ast, semantic, 'A', 'A + 1.5', 0);
     const operator = hoverAt(source, ast, semantic, '+', 'A + 1.5', 2);
-    assert.match(name!, /\*\*Expression type:\*\* `FIXED`/);
+    assert.doesNotMatch(name!, /\*\*Expression type:\*\*/);
     assert.match(operator!, /\*\*Expression type:\*\* `FLOAT\(23\)`/);
 });
 
@@ -223,5 +223,61 @@ test('DEFINE and compiler constants share semantic value documentation after gra
             assertValueOnce(hoverAt(source, root, context, fragment, fragment, offset), 'Evaluated value', value);
         }
         assert.doesNotMatch(hoverAt(source, root, context, '#DEFINE', '#DEFINE', 0)!, /\*\*Evaluated value/);
+    }
+});
+
+test('expression hover removes identical declared types but keeps array element and dynamic builtin types after transport', () => {
+    const { source, ast, semantic } = build(`DCL A(4) FIXED(31);
+        F: PROC(V FIXED(31)) RETURNS(FIXED(31)); RETURN(A(2) + V); END;
+        G: PROC RETURNS(FLOAT(55)); RETURN(SIN(1.0(55))); END;`);
+    assert.deepEqual(semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
+    const restored = decodeSemanticGraph(structuredClone(encodeSemanticGraph(ast, semantic, [source])));
+    for (const [root, context] of [[ast, semantic], [restored.ast.root, restored.context]] as const) {
+        const array = hoverAt(source, root, context, 'A', 'A(2) + V', 0)!;
+        assert.match(array, /\*\*Type:\*\* `ARRAY\(4\) OF FIXED\(31\)`/);
+        assert.match(array, /\*\*Expression type:\*\* `FIXED\(31\)`/);
+        const param = hoverAt(source, root, context, 'V', 'A(2) + V', 7)!;
+        assert.match(param, /\*\*Type:\*\* `FIXED\(31\)`/);
+        assert.doesNotMatch(param, /\*\*Expression type:\*\*/);
+        const builtin = hoverAt(source, root, context, 'SIN', 'SIN(1.0(55))', 0)!;
+        assert.match(builtin, /\*\*Expression type:\*\* `FLOAT\(55\)`/);
+        const plus = hoverAt(source, root, context, '+', 'A(2) + V', 5)!;
+        assert.match(plus, /Addition\./);
+    }
+});
+
+test('literal hover preserves backticks in a character literal', () => {
+    const { source, ast, semantic } = build("F: PROC RETURNS(CHAR(3)); RETURN('a`b'); END;");
+    const literal = hoverAt(source, ast, semantic, 'a`b', "'a`b'", 1)!;
+    assert.ok(literal.includes("``'a`b'``"), literal);
+    assert.match(literal, /\*\*Expression type:\*\* `CHAR\(3\)`/);
+});
+
+
+test('RETURN hover shows the declared result type, not the actual expression type', () => {
+    const { source, ast, semantic } = build(`F: PROC RETURNS(FIXED(31)); RETURN(1); END;
+        RefResult: PROC RETURNS(REF CHAR(3)); RETURN(NIL); END;
+        H: PROC RETURNS(FIXED(31)); RETURN('bad'); END;
+        P: PROC; RETURN; END;`);
+    const restored = decodeSemanticGraph(structuredClone(encodeSemanticGraph(ast, semantic, [source])));
+    for (const [root, context] of [[ast, semantic], [restored.ast.root, restored.context]] as const) {
+        for (const [fragment, type] of [['RETURN(1)', 'FIXED(31)'],
+            ['RETURN(NIL)', 'REF CHAR(3)'], ["RETURN('bad')", 'FIXED(31)']] as const) {
+            assertValueOnce(hoverAt(source, root, context, 'RETURN', fragment, 0), 'Expected result type', type);
+        }
+        assert.doesNotMatch(hoverAt(source, root, context, 'RETURN', 'RETURN;', 0)!, /Expected result type/);
+    }
+    assert.doesNotMatch(hoverAt(source, ast, undefined, 'RETURN', 'RETURN(1)', 0)!, /Expected result type/);
+});
+
+test('RETURN hover uses the exact enclosing operator signature after transport', () => {
+    const { source, ast, semantic } = build(`OPERATOR +(A FIXED(31), B FIXED(31)) RETURNS(FIXED(31));
+        RETURN(A); END;
+        OPERATOR +(A FLOAT(55), B FLOAT(55)) RETURNS(FLOAT(55)); RETURN(B); END;`);
+    assert.deepEqual(semantic.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error), []);
+    const restored = decodeSemanticGraph(structuredClone(encodeSemanticGraph(ast, semantic, [source])));
+    for (const [root, context] of [[ast, semantic], [restored.ast.root, restored.context]] as const) {
+        assertValueOnce(hoverAt(source, root, context, 'RETURN', 'RETURN(A)', 0), 'Expected result type', 'FIXED(31)');
+        assertValueOnce(hoverAt(source, root, context, 'RETURN', 'RETURN(B)', 0), 'Expected result type', 'FLOAT(55)');
     }
 });

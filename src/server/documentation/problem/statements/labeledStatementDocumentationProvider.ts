@@ -5,6 +5,7 @@ import { AstLookupResult } from '../../../ast/astLookupResult';
 import { LabeledStatementNode } from '../../../ast/problem/statements/labeledStatementNode';
 import { SemanticContext } from '../../../semantic/semanticContext';
 import { lookupBoundSymbol } from '../../../semantic/bindingIndex';
+import { inlineCode } from '../../markdownUtils';
 import { DocumentationProvider } from '../../documentationProvider';
 import { appendSemanticSymbolDocumentation } from '../../semanticSymbolDocumentation';
 
@@ -17,10 +18,10 @@ export class LabeledStatementDocumentationProvider extends DocumentationProvider
         const label = node.labels.find(value => value === lookup.element);
         if (!label) return undefined;
 
-        const text = `# Sprungmarke ${label.value}\n\nKennzeichnet die unmittelbar folgende Anweisung. `
-            + 'Mehrere Marken können dieselbe Anweisung kennzeichnen. '
-            + 'Die Marke kann von GOTO-Anweisungen derselben Task oder Prozedur erreicht werden, '
-            + 'sofern der Sprung nicht in einen inneren Block führt.';
+        const text = `# ${inlineCode(label.value)}\n\nLabels the following statement. `
+            + 'Multiple labels may identify the same statement. '
+            + 'GOTO statements in the same task or procedure may jump to this label, '
+            + 'provided the jump does not enter an inner block.';
         const symbol = semanticContext && lookupBoundSymbol(semanticContext.bindings, label);
         return symbol && semanticContext
             ? appendSemanticSymbolDocumentation(text, symbol, semanticContext)

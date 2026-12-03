@@ -3,7 +3,7 @@
 
 import { DocumentationProvider } from '../../documentationProvider';
 import { AstLookupResult } from '../../../ast/astLookupResult';
-import { md } from '../../markdownUtils';
+import { md, inlineCode } from '../../markdownUtils';
 import { AlphicDationSystemDeclarationNode } from '../../../ast/system/declarations/alphicDationSystemDeclationNode';
 
 export class AlphicDationDocumentationProvider
@@ -15,20 +15,14 @@ export class AlphicDationDocumentationProvider
     ): string | undefined {
 
         if (lookup.element===node.name) {
-            return md`
-# Dation name
-
-The name of this system dation is **\`${node.name.value}\`**.
-
-This identifier can be referenced by problem dations.
-`;
+            return `# ${inlineCode(node.name.value)}\n\n**Symbol:** ALPHIC system dation`;
         }
 
         if (lookup.element===node.systemName) {
             return md`
 # System device
 
-The referenced system device is **\`${node.systemName.value}\`**.
+**Device:** \`${node.systemName.value}\`
 `;
         }
 
@@ -36,9 +30,9 @@ The referenced system device is **\`${node.systemName.value}\`**.
             return md`
 # Transfer direction
 
-The transfer direction is **\`${node.direction.value}\`**.
+**Direction:** \`${node.direction.value}\`
 
-Allowed values are:
+Allowed directions:
 
 - \`->\`  output
 - \`<-\`  input
@@ -50,7 +44,7 @@ Allowed values are:
             return md`
 # TFU
 
-The TFU parameter is set to **\`${node.tfu.value}\`**.
+**Value:** \`${node.tfu.value}\`
 
 Its interpretation depends on the selected device.
 `;
@@ -68,7 +62,7 @@ The **NE** option is **${node.neFlag.value ? "enabled" : "disabled"}**.
             return md`
 # MB
 
-The MB parameter is **\`${node.mb.value}\`**.
+**Value:** \`${node.mb.value}\`
 
 Its interpretation depends on the selected device.
 `;
@@ -78,7 +72,7 @@ Its interpretation depends on the selected device.
             return md`
 # AI
 
-The AI parameter is **\`${node.ai.value}\`**.
+**Value:** \`${node.ai.value}\`
 
 Its interpretation depends on the selected device.
 `;

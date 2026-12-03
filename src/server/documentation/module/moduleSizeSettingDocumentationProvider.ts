@@ -7,7 +7,7 @@ import { DocumentationProvider } from '../documentationProvider';
 import { md } from '../markdownUtils';
 
 const OPTIONS = md`
-**Zulässige Formen** (RTOS-UH 5.3.2):
+**Syntax:**
 
 \`\`\`pearl
 S=$6500;
@@ -18,50 +18,46 @@ S=$6500,CODE=$100000,VAR=$200000;
 SC=$6500,CODE=$100000,VAR=$200000;
 \`\`\`
 
-Alle Größen und Adressen sind **hexadezimal**, auch ohne \`$\`.
-\`6500\` und \`$6500\` bedeuten also denselben Wert (25856 dezimal).
-Fehlt \`S\`/\`SC\`, verwendet RTOS-UH den Ersatzwert \`$2000\`.
+All sizes and addresses are **hexadecimal**, even without \`$\`.
+\`6500\` and \`$6500\` denote the same value (25856 decimal).
+The default without \`S\` or \`SC\` is \`$2000\`.
 
-\`CODE\` und \`VAR\` müssen **gemeinsam** in dieser Reihenfolge stehen.
-Sie legen für ROM-Code die EPROM-Adresse und die RAM-Adresse der Modulvariablen fest.
+\`CODE\` and \`VAR\` must appear together in this order.
+For ROM code, they specify the EPROM code address and the RAM address of module variables.
 `;
 
 export class ModuleSizeSettingDocumentationProvider extends DocumentationProvider<ModuleSizeSettingNode> {
     override getDocumentation(node: ModuleSizeSettingNode, lookup: AstLookupResult): string | undefined {
         if (lookup.element === node.keyword) {
-            return md`# ${node.keyword.value} — reservierte Modulgröße
+            return md`# ${node.keyword.value} — reserved module size
 
-\`S\` übergibt dem RTOS-UH-Lader die reservierte Modulgröße.
-\`SC\` lässt den zugehörigen Speicher beim Laden zusätzlich auf Null setzen,
-**nicht vor jedem Start** des Programms.
+\`S\` specifies the reserved module size for the RTOS-UH loader.
+\`SC\` also clears the reserved memory on loading, **not before every program start**.
 
 ` + '\n\n' + OPTIONS;
         }
         if (lookup.element === node.size) {
-            return md`# Modulgröße (Hexzahl)
+            return md`# Module size (hexadecimal)
 
-Geschrieben: \`${node.size.value}\`.
+**Value:** \`${node.size.value}\`
 
-Die Größe ist eine Hexzahl; ein vorangestelltes \`$\` ist optional.
-Sie begrenzt beim RTOS-UH-Compiler die Modulbilanz.
-
-` + '\n\n' + OPTIONS;
+The hexadecimal size limits the module size calculated by the compiler.
+A leading \`$\` is optional.
+`;
         }
         if (lookup.element === node.codeKeyword || lookup.element === node.codeAddress) {
-            return md`# CODE — ROM-Codeadresse
+            return md`# CODE — ROM code address
 
-\`CODE\` gibt die Startadresse des Codes im EPROM an.
-Nur zusammen mit \`VAR\` in einer \`S\`- oder \`SC\`-Anweisung verwendbar.
-
-` + '\n\n' + OPTIONS;
+\`CODE\` specifies the starting address of code in EPROM.
+Requires \`VAR\` in an \`S\` or \`SC\` statement.
+`;
         }
         if (lookup.element === node.varKeyword || lookup.element === node.varAddress) {
-            return md`# VAR — RAM-Variablenadresse
+            return md`# VAR — RAM variable address
 
-\`VAR\` gibt die Startadresse der Modulvariablen im RAM an.
-Nur gemeinsam mit \`CODE\` zu verwenden.
-
-` + '\n\n' + OPTIONS;
+\`VAR\` specifies the starting address of module variables in RAM.
+Requires \`CODE\`.
+`;
         }
         return undefined;
     }

@@ -65,6 +65,7 @@ import { SemanticTokenService } from './semanticTokens/semanticTokenService';
 import { TokenLegend } from './semanticTokens/tokenLegend';
 import { CompilerOptionLookup } from './lexer/compilerOptionLookup';
 import { compilerMacroDocumentation } from './documentation/compilerMacroDocumentation';
+import { IncludeDocumentationProvider } from './documentation/includeDocumentationProvider';
 import { PreprocessorConditionalBlockLookup } from './preproc/preprocessorConditionalBlockLookup';
 import { AnalysisResult } from './validation/analysisResult';
 import { CompilerOptionDocumentationProvider } from './documentation/compilerOptionDocumentProvider';
@@ -538,7 +539,15 @@ connection.onHover(params => {
 
     // A macro invocation can also have an effective compiler-control result.
     const compilerOrMacro = compilerMacroDocumentation(analysisResult, position, repeatedInclude);
-    if (compilerOrMacro) return createHover(compilerOrMacro);
+    // INCLUDE directives are consumed before AST construction. Reuse the
+    // selected execution metadata and preserve any macro documentation.
+    const include = IncludeDocumentationProvider.getDocumentation(analysisResult, position,
+        documentRegistry.getSelectedIncludeContextOption(
+            params.textDocument.uri, document.version
+        )?.occurrence?.id);
+    if (include || compilerOrMacro) {
+        return createHover([compilerOrMacro, include].filter(Boolean).join('\n\n---\n\n'));
+    }
 
     //
     // AST hover

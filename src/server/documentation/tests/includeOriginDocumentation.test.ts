@@ -13,7 +13,7 @@ const at = (source: FileSource, end: number) => ({ source, span: { start: 0, end
 
 test('hover: bound symbol declared in include shows only the include filename', () => {
     const result = appendIncludeOriginDocumentation('**Type**', at(include, 4), root.uri, root.uri);
-    assert.match(result, /Deklariert in Include-Datei/);
+    assert.match(result, /Declared in/);
     assert.match(result, /`definitions_file\.inc`/);
     assert.ok(!result.includes('definitions\\_file'));
 });

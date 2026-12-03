@@ -12,8 +12,15 @@ const charAny: BuiltinTypePattern = { kind: 'character' };
 const dation: BuiltinTypePattern = { kind: 'dation' };
 const any: BuiltinTypePattern = { kind: 'any' };
 const clock: BuiltinTypePattern = { kind: 'exact', type: { kind: SemanticTypeKind.Clock } };
-const p = (name: string, type: BuiltinTypePattern, byIdentification = false): BuiltinParameter =>
-    ({ name, type, byIdentification });
+// Only synthetic names receive a display alias. Documented interface names
+// (including anf/end for string routines) retain their original spelling.
+const displayNames: Readonly<Record<string, string>> = {
+    Wert: 'Value', Farbe: 'Color', Objekt: 'Object', Zeiger: 'Pointer', Versatz: 'Offset'
+};
+const p = (name: string, type: BuiltinTypePattern, byIdentification = false): BuiltinParameter => {
+    const displayName = displayNames[name];
+    return { name, type, byIdentification, ...(displayName ? { displayName } : {}) };
+};
 const returns = (type: BuiltinTypePattern) => ({ kind: 'type' as const, type });
 const sameArg = (index: number) => ({ kind: 'argument' as const, index });
 const function1 = (name: string, description: string, source: string,
@@ -40,34 +47,34 @@ const stringFunction = (name: string, description: string,
  */
 export const RTOS_UH_BUILTINS: readonly BuiltinDefinition[] = [
     ...['ACOS', 'ASIN', 'ATAN', 'COS', 'EXP', 'LD', 'LG', 'LN', 'PI', 'SIN', 'SQRT', 'TAN']
-        .map(name => function1(name, 'Mathematische Funktion; FLOAT-Präzision wird übernommen.', 'RTOS-UH 5.7.1')),
+        .map(name => function1(name, 'Mathematical function. The result has the same FLOAT precision as the argument.', 'RTOS-UH 5.7.1')),
     ...['ATANH', 'COSH', 'EXPM1', 'INT', 'INTRZ', 'LNP1', 'NEG', 'SINH', 'TANH', 'TENTOX', 'TWOTOX']
-        .map(name => function1(name, 'FPU-Funktion (FPU-Modus erforderlich).', 'RTOS-UH 5.7.1', 'fpu')),
+        .map(name => function1(name, 'Floating-point function.', 'RTOS-UH 5.7.1', 'fpu')),
     {
         name: 'ST', category: 'function', availability: 'standard',
-        source: 'RTOS-UH 5.7.2', description: 'Status einer Datenstation.',
+        source: 'RTOS-UH 5.7.2', description: 'Returns the status of a dation.',
         signatures: [{ parameters: [p('Station', dation)], result: returns(fixed15) }]
     },
-    ...['SETPIX', 'GETPIX'].map(name => procedure(name, 'Basisgrafik-Pixeloperation.', 'RTOS-UH 5.7.3',
+    ...['SETPIX', 'GETPIX'].map(name => procedure(name, 'Basic graphics pixel operation.', 'RTOS-UH 5.7.3',
         [p('X', fixed15), p('Y', fixed15), p('Farbe', fixed15, name === 'GETPIX')])),
-    procedure('LINE', 'Basisgrafik-Linie.', 'RTOS-UH 5.7.3',
+    procedure('LINE', 'Draws a line.', 'RTOS-UH 5.7.3',
         [p('X1', fixed15), p('Y1', fixed15), p('X2', fixed15), p('Y2', fixed15), p('Farbe', fixed15)]),
-    ...['REWIND', 'SYNC', 'APPEND'].map(name => procedure(name, 'Dateistation-Operation.',
+    ...['REWIND', 'SYNC', 'APPEND'].map(name => procedure(name, 'File dation operation.',
         'RTOS-UH 5.7.4', [p('Station', dation)])),
-    procedure('SEEK', 'Dateiposition setzen.', 'RTOS-UH 5.7.4',
+    procedure('SEEK', 'Sets the file position.', 'RTOS-UH 5.7.4',
         [p('Station', dation), p('Position', fixed31)]),
-    procedure('SAVEP', 'Aktuelle Dateiposition speichern.', 'RTOS-UH 5.7.4',
+    procedure('SAVEP', 'Stores the current file position.', 'RTOS-UH 5.7.4',
         [p('Station', dation), p('Position', fixed31, true)]),
-    procedure('READ', 'Kompatibilitätsaufruf für binäre Eingabe.', 'RTOS-UH 5.7.5',
+    procedure('READ', 'Compatibility routine for binary input.', 'RTOS-UH 5.7.5',
         [p('Station', dation), p('Objekt', any, true)], p('Objekt', any, true)),
-    procedure('WRITE', 'Kompatibilitätsaufruf für binäre Ausgabe.', 'RTOS-UH 5.7.5',
+    procedure('WRITE', 'Compatibility routine for binary output.', 'RTOS-UH 5.7.5',
         [p('Station', dation), p('Objekt', any)], p('Objekt', any)),
     {
         name: 'NOW', category: 'value', availability: 'standard',
-        source: 'RTOS-UH 5.7.7', description: 'Aktuelle Zeit ohne Funktionsaufruf.',
+        source: 'RTOS-UH 5.7.7', description: 'Current time, without a function call.',
         signatures: [{ parameters: [], result: returns(clock) }]
     },
-    procedure('REFADD', 'Zeigerarithmetik, keine gewöhnliche Prozedur.', 'RTOS-UH 5.7.9',
+    procedure('REFADD', 'Performs reference arithmetic.', 'RTOS-UH 5.7.9',
         [p('Zeiger', { kind: 'reference' }, true), p('Versatz', fixedEither)]),
     // Virtual, implementation-oriented type signatures for the PEARL90 compiler.
     // These are NOT valid SPC declarations for PEARL90: the runtime library uses
@@ -77,23 +84,23 @@ export const RTOS_UH_BUILTINS: readonly BuiltinDefinition[] = [
     // The successful RTOS-UH HTTP server listing confirms FIXED(31) indices
     // for MID, INSTR and KON. Apply the same index pattern provisionally to
     // INSER and CMPW; their FIXED(31) acceptance still needs compiler probes.
-    stringFunction('BEG', 'Erste Nicht-Leerstelle im String.', [p('string', charAny)], fixed15),
-    stringFunction('INSTR', 'Teilstringsuche.', [
+    stringFunction('BEG', 'Returns the position of the first non-space character in a string.', [p('string', charAny)], fixed15),
+    stringFunction('INSTR', 'Searches for a substring.', [
         p('string1', charAny), p('anf1', fixedEither), p('end1', fixedEither),
         p('string2', charAny), p('anf2', fixedEither), p('end2', fixedEither)
     ], fixed15),
-    stringFunction('LEN', 'Letzte Nicht-Leerstelle im String.', [p('string', charAny)], fixed15),
-    stringFunction('MID', 'Teilstring extrahieren.',
+    stringFunction('LEN', 'Returns the position of the last non-space character in a string.', [p('string', charAny)], fixed15),
+    stringFunction('MID', 'Extracts a substring.',
         [p('string', charAny), p('anf', fixedEither), p('end', fixedEither)], charAny),
-    stringFunction('KON', 'Teilstrings verbinden.', [
+    stringFunction('KON', 'Concatenates substrings.', [
         p('string1', charAny), p('anf1', fixedEither), p('end1', fixedEither),
         p('string2', charAny), p('anf2', fixedEither), p('end2', fixedEither)
     ], charAny),
-    stringFunction('INSER', 'Teilstring einfügen.', [
+    stringFunction('INSER', 'Inserts a substring.', [
         p('string1', charAny), p('anf1', fixedEither), p('end1', fixedEither),
         p('string2', charAny), p('anf2', fixedEither), p('end2', fixedEither)
     ], charAny),
-    stringFunction('CMPW', 'Strings mit Wildcards vergleichen.', [
+    stringFunction('CMPW', 'Compares strings using wildcards.', [
         p('string1', charAny), p('anf1', fixedEither), p('end1', fixedEither),
         p('string2', charAny), p('anf2', fixedEither), p('end2', fixedEither)
     ], fixed15),

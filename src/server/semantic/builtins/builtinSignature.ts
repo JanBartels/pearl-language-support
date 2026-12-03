@@ -20,6 +20,8 @@ export type BuiltinTypePattern =
 
 export interface BuiltinParameter {
     readonly name: string;
+    /** Optional presentation name; name remains the diagnostic/interface name. */
+    readonly displayName?: string;
     readonly type: BuiltinTypePattern;
     readonly byIdentification?: boolean;
 }
@@ -140,43 +142,5 @@ function resolveResult(
             : undefined;
         case 'character': return { kind: SemanticTypeKind.Character, length: result.type.length };
         default: return undefined; // A polymorphic result is resolved by the expression analyzer later.
-    }
-}
-
-export function formatBuiltinSignature(builtin: BuiltinDefinition, signature: BuiltinSignature): string {
-    if (builtin.category === 'value') {
-        return `${builtin.name}: ${formatBuiltinPattern(signature.result?.kind === 'type'
-            ? signature.result.type : { kind: 'any' })}`;
-    }
-    const parameters = signature.parameters.map(formatParameter);
-    if (signature.repeatedParameter) parameters.push(`${formatParameter(signature.repeatedParameter)}...`);
-    const returns = signature.result ? ` RETURNS(${signature.result.kind === 'argument'
-        ? `Typ von ${signature.parameters[signature.result.index]?.name ?? 'Argument'}`
-        : formatBuiltinPattern(signature.result.type)})` : '';
-    return `${builtin.name}(${parameters.join(', ')})${returns}`;
-}
-
-function formatParameter(parameter: BuiltinParameter): string {
-    return `${parameter.name} ${formatBuiltinPattern(parameter.type)}`
-        + (parameter.byIdentification ? ' IDENT' : '');
-}
-
-export function formatBuiltinPattern(pattern: BuiltinTypePattern): string {
-    switch (pattern.kind) {
-        case 'any': return 'ANY';
-        case 'reference': return 'REF (beliebiger Typ)';
-        case 'dation': return 'DATION';
-        case 'character': return pattern.length === undefined ? 'CHAR(*)' : `CHAR(${pattern.length})`;
-        case 'fixed': return `FIXED(${pattern.precisions.join('|')})`;
-        case 'float': return `FLOAT(${pattern.precisions.join('|')})`;
-        case 'exact': {
-            const type = pattern.type;
-            switch (type.kind) {
-                case SemanticTypeKind.Clock: return 'CLOCK';
-                case SemanticTypeKind.Bit: return `BIT(${type.length ?? 1})`;
-                case SemanticTypeKind.Fixed: return `FIXED(${type.precision ?? 15})`;
-                default: return SemanticTypeKind[type.kind];
-            }
-        }
     }
 }

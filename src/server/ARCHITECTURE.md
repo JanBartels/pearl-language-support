@@ -7182,3 +7182,388 @@ Keine produktiven Aenderungen, keine Aenderung der Transportversionen
 oder der package.json, keine Aufnahme des HTTP-Quelltexts in das Repository.
 Die noch ausstehenden Originalcompilerproben der Runde 12 bleiben eine
 unabhaengige Aufgabe.
+
+
+## V0.5.5 – Überarbeitung der Hover-Dokumentation
+
+### Paket 01 – Bestandsaufnahme und Gestaltungsregeln
+
+Ziel ist eine kompakte, konsistente, englischsprachige Dokumentation für
+PEARL-Programmierer. Die Dokumentation beschreibt die Sprache, ihre
+RTOS-UH-spezifischen Eigenschaften und die tatsächlich vorliegenden
+semantischen Informationen, nicht die interne Implementierung des LSP.
+V0.5.5 verändert keine Sprachregeln, Diagnosen, Analyseergebnisse oder
+Navigationsentscheidungen. Die Überarbeitung der Diagnosetexte ist V0.5.6,
+die Unterdrückung von Diagnosen V0.5.7 vorbehalten.
+
+**Bestandsaufnahme (Stand V0.5.4):** Der Dokumentationsbereich enthält 98
+produktive TypeScript-Dateien und elf Testdateien. `server.ts` unterscheidet
+in `onHover` Compileroptionen, externe bedingte Übersetzung, Makros bzw.
+interne Compilersteuerung und den AST-Hover. Die bestehende Reihenfolge,
+Vorkommensidentität und Behandlung mehrfach ausgeführter Includes bleiben
+unverändert. `AstLookupResultDocumentationProvider` delegiert an den
+DocumentationProvider des gefundenen Knotens. Die gemeinsame semantische
+Darstellung erfolgt u.a. in `semanticSymbolDocumentation.ts`,
+`semanticTypeDocumentation.ts`, `semanticConstantValueDocumentation.ts`,
+`operatorSignatureDocumentation.ts`, `callSignatureFormatting.ts` und
+`problem/expressions/expressionTypeDocumentation.ts`. Die Textquellen
+umfassen außerdem `semantic/builtins/builtinCatalog.ts` und
+`semantic/builtins/builtinSignature.ts` sowie gemeinsam genutzte Hilfetexte
+(z.B. `formattedIoHelp.ts`). Eine bloße Übersetzung der Provider wäre daher
+nicht ausreichend. Signature Help benutzt `formatCallSignature`, Call
+Hierarchy `formatSemanticType`; Änderungen gemeinsamer Formatierer sind
+auch für diese Verbraucher abzusichern.
+
+Konkrete Befunde:
+
+- `oneIdentifierOrListDocumentationProvider.ts` beschreibt, ob ein Name
+  in einer geklammerten Liste stand. Diese Information ist für den AST,
+  nicht für die Benutzerdokumentation erforderlich.
+- `repetitionDocumentationProvider.ts`, `blockDocumentationProvider.ts`
+  und `repetitionExpressionDocumentationProvider.ts` enthalten Hinweise
+  auf nicht implementierte Analyseschritte oder darauf, wie der Parser
+  arbeitet. Sie sind unabhängig von der aktuellen Implementierung durch
+  fachliche Erklärungen zu ersetzen.
+- Modulsteuerung (P, S/SC, MAXERR, SETLINE), Compileroptionen, I/O-Hilfe,
+  Compilersteuerung und verschiedene Statement-Provider enthalten deutsche
+  Texte. Bei `/*+G*/` sind die Unabhängigkeit von GLOBAL und die Position
+  vor der ersten TASK nützliche Informationen; der Handbuchverweis und
+  die Begründung aus der internen Laderstruktur sind keine notwendigen
+  Bestandteile eines Hovers. Der alte Hover verlangte fälschlich GLOBAL;
+  dies wurde in Paket 05 entsprechend der bestehenden Semantik korrigiert.
+- Builtin-Beschreibungen, synthetische Parameternamen und generische
+  Ergebnistypangaben sind teilweise deutsch. CALL- und NameSegment-Provider
+  ergänzen zudem eine Quellenangabe. Quellen- und Verfügbarkeitsmetadaten
+  dürfen erhalten bleiben; reine Quellenangaben werden nicht angezeigt.
+- `semanticSymbolDocumentation.ts` kombiniert teilweise doppelte Angaben
+  (z.B. global variable und Global object). Deklarations-, Verwendungs- und
+  Parameter-Hover müssen dieselben fachlichen Informationen konsistent
+  darstellen, ohne gleichartige Aussagen mehrfach auszugeben.
+
+**Verbindliche Darstellungsregeln:**
+
+1. Alle vom LSP erzeugten Hover-Texte in Englisch. PEARL-Schlüsselwörter,
+   Quelltextnamen, Dateinamen, Literale, Makroersetzungen und übernommene
+   dokumentarische Parameternamen bzw. XHELP-Texte bleiben unverändert.
+2. Auf Namen: aussagekräftige Überschrift mit dem Namen, fachliche Art
+   des Symbols, Typ bzw. Signatur und nur relevante zusätzliche Fakten.
+   Auf Schlüsselwörtern und Operatoren: Schlüsselwort bzw. Operator in der
+   Überschrift, kurze Erklärung der Bedeutung und nötigenfalls Bedingungen,
+   Einschränkungen oder ein kurzes Beispiel. Keine künstliche Mindestlänge.
+3. Englische Fachbegriffe konsistent verwenden: variable, constant,
+   structure component, parameter, argument, procedure, function, task,
+   type, reference, passed by value, passed by identification. PEARL-Formen
+   wie INV, IDENT, REF, PROC, RETURNS, GLOBAL, INIT, PRESET unverändert.
+   Satzförmige Erläuterungen enden mit einem Punkt. Kurze Feldwerte nicht.
+4. Markdown: ein Haupttitel pro Dokumentationseinheit, kurze Absätze,
+   fett gesetzte Feldbezeichnungen mit Doppelpunkt, Inline-Code für Namen,
+   Typen und kurze Signaturen, PEARL-Codeblöcke für längere Beispiele.
+   Bestehende gemeinsame Markdown-Helfer nutzen und Quelltext-Escaping
+   testen. Zusammengesetzter Makro-/Compilersteuerungs-Hover darf mehrere
+   getrennte Dokumentationseinheiten enthalten.
+5. Relevante Fakten bleiben erhalten: Typ, Ausdruckstyp (wenn er vom
+   Deklarationstyp abweicht oder für das Verständnis nötig ist), tatsächlich
+   gewählte Überladung, Parameterübergabe und Zuweisungsschutz, INIT-Wert,
+   ausgewerteter Konstantenwert, PRESET, Include-Herkunft, Shell-Schnittstelle,
+   bedingte Übersetzung und wirksame Compilersteuerung. Initialwerte sind
+   keine aktuellen Laufzeitwerte. Unterscheidbare Signaturen und echte
+   RTOS-UH-spezifische Voraussetzungen (z.B. FPU-Modus) nicht entfernen.
+6. Keine Parser-/AST-Details, Test- oder Implementierungsstände, Aussagen
+   über fehlende empirische Absicherung, Kapitel-/Seitenverweise oder
+   Begründungen aus der Compilerimplementierung im Benutzertext. Solche
+   Erkenntnisse bleiben in Architektur, Tests, Katalogmetadaten und
+   Quelltextkommentaren. Keine ungesicherte Behauptung durch das Entfernen
+   eines Vorbehalts zur vermeintlich gesicherten Sprachregel machen: im
+   Zweifel nur die tatsächlich bekannte fachliche Aussage darstellen.
+7. Fehlende semantische Fakten weglassen; ein sinnvoller syntaktischer
+   Fallback bleibt möglich. Unaufgelöste bzw. unvollständige Eingabe nicht
+   mit einem erfundenen Typ oder Wert versehen. Bei bedingter Übersetzung
+   nicht ausgewertet, fehlgeschlagen und tatsächlich false unterscheiden;
+   der aktive Zweig bleibt eine fachlich relevante Information.
+
+**Architekturgrenzen:** DocumentationProvider und gemeinsame Helfer
+bleiben zuständig. Kein zweiter AST-Lookup, keine neue Typauflösung und
+kein globaler String-Filter im LSP-Handler. Keine Übersetzung nachträglich
+am gerenderten Markdown. Gemeinsame Präsentationslogik kann zusammengeführt
+werden, ohne Compilersemantik in den Dokumentationsbereich zu verlagern.
+Bei Builtins unterscheiden wir fachliche Signaturdaten von synthetischen
+Anzeigenamen. Diagnose-relevante Daten und Texte werden nicht nebenbei
+verändert. Das Formatieren der vorhandenen Fakten bleibt unabhängig vom
+Vorhandensein einer vollständigen Analyse. Die Transportversionen bleiben
+unverändert, sofern keine neue fachliche Information transportiert wird;
+für dieses Vorhaben ist keine solche Änderung vorgesehen.
+
+**Paketplanung:**
+
+- 01: Bestandsaufnahme, Gestaltungsregeln und Abgrenzung (dieses Paket).
+- 02: Gemeinsame Darstellung von Symbolen, Typen, Werten und Signaturen;
+  Builtins und deren gemeinsam genutzte Anzeige, Markdown-Regressionsfälle.
+- 03: PROBLEM-Deklarationen, Spezifikationen, Typen, Parameter, Dimensionen
+  und Identifikatoren; konsistente Deklarations- und Verwendungs-Hover.
+- 04: PROBLEM-Ausdrücke und Anweisungen einschließlich I/O, Synchronisation,
+  Tasking, Kontrollstrukturen und Operatoren.
+- 05: MODULE, SYSTEM, Compileroptionen, Präprozessor und interne
+  Compilersteuerung; einheitliche englische Zustandsangaben und Herkunft.
+- 06: Gesamtprüfung, lokale/transportierte Provider-Parität, Signature
+  Help, Call Hierarchy und Diagnose-Regressionsvergleich am getrennten
+  HTTP-Server; praktische Erprobung und Abschluss.
+
+Die Überarbeitung überprüft in jedem Paket auch bereits englische Texte,
+nicht nur die deutschen. Tests sollen fachlich relevante Inhalte,
+Auswahlentscheidungen und Markdown-Struktur absichern und nicht unnötig
+an reine Satzformulierungen gebunden sein. Alte Tests mit deutschen
+Solltexten werden gezielt auf englische Ausgaben umgestellt. Die
+Originalcompilerproben bleiben unabhängig. Paket 01 dokumentiert nur die
+Entwurfsentscheidung; keine produktive Änderung und kein Testlauf.
+
+#### V0.5.5, Paket 02: Gemeinsame Präsentationslogik und Builtins
+
+- `semanticSymbolDocumentation.ts` bezeichnet ausgewertete benannte
+  Konstanten als constants und Prozeduren mit Ergebnis als functions.
+  GLOBAL wird nicht doppelt dargestellt. Parameter werden einheitlich
+  als parameter bezeichnet; passing mode und INV sind eigene Fakten.
+  Der Ergebnistyp steht in der Signatur; ein separates Result-type-Feld
+  ist nur ein Fallback bei fehlender Signatur. INIT und ausgewerteter
+  Konstantenwert bleiben unterschiedliche Informationen.
+- `formatProcedureParameter` stellt die gemeinsame PEARL-Notation für
+  Typen, benannte Call-Signaturen, Operator-Hover und die bisher namenlose
+  Operator-Signatur in Call Hierarchy bereit. Die Form der fachlichen
+  Typdarstellung (einschließlich REF INV, IDENT, PROC_C und Dimensionen)
+  bleibt unverändert. Keine erneute Typauflösung.
+- Die Builtin-Signaturformatierung liegt vollständig in
+  `documentation/callSignatureFormatting.ts`. Hover und Signature Help
+  benutzen dieselbe Formatierung einschließlich der UTF-16-Parameter-
+  bereiche, wiederholbarer Parameter und argumentabhängiger Ergebnistypen.
+  Ein value-Builtin wie NOW erscheint als Wert mit Typ, nicht als Aufruf.
+  `builtinDocumentation.ts` wird von CALL und NameSegment gemeinsam benutzt.
+  Englische Katalogbeschreibungen, Verfügbarkeit und echte FPU-Voraussetzungen
+  werden angezeigt; Quellenmetadaten bleiben im Katalog und werden nicht
+  ausgegeben. Synthetische Parameternamen erhalten bei Bedarf `displayName`;
+  der bisherige `name` bleibt Diagnose- und Schnittstellenmetadatum.
+  Dokumentierte Schnittstellennamen (z.B. anf/end der Stringfunktionen)
+  bleiben unverändert. Keine Änderung der Builtin-Typmuster, Argumentprüfung
+  oder Diagnosemeldungen. Der Transport referenziert den Katalog weiterhin
+  ausschließlich über den Builtin-Namen und benötigt keine neue Version.
+- `inlineCode` und `appendCodeField` ergänzen die bestehenden Markdown-
+  Helfer für dynamische Feldwerte. Code-Spans verwenden einen ausreichend
+  langen Backtick-Begrenzer und erforderlichenfalls Abstand; dadurch bleiben
+  u.a. Zeichenliterale mit Backticks, Signaturen und Dateinamen unverfälscht.
+  Symbol-, Wert-, Ausdruckstyp- und Include-Herkunftsfelder verwenden diese
+  Helfer. Include-Herkunft heißt jetzt `Declared in`; die Auswahl des
+  physischen Ursprungs bleibt unverändert.
+- Die angebundenen CALL-, NameSegment- und Formalparameter-Provider nutzen
+  bereits die neue Darstellung. Der vollständige Abgleich der übrigen
+  Deklarationsprovider folgt in Paket 03, der Ausdrucks- und Anweisungs-
+  provider in Paket 04. Insbesondere wird in Paket 04 die bisher zusätzlich
+  angezeigte Expression type-Angabe auf fachlich notwendige Fälle geprüft.
+
+Regression: Katalogweite Prüfung der Darstellung und Parameterbereiche,
+CALL-/Ausdrucks-Hover einschließlich realem AnalysisResult-Roundtrip,
+Konstanten-, GLOBAL-, Parameter- und Markdown-Tests. Der getrennte
+HTTP-Server ergibt vor/nach der Änderung dieselben vollständigen Diagnosen
+(einschließlich Codes, Positionen, Hinweisen und verwandten Positionen):
+0 Fehler, 195 Warnungen und 150 Hinweise im Hauptmodul mit seinen Includes.
+Die Compilersemantik und Transportversionen sind unverändert.
+
+#### V0.5.5, Paket 03: PROBLEM-Deklarationen, Spezifikationen und Typen
+
+- Deklarationsnamen erscheinen als eigene Überschrift mit den vorhandenen
+  Symbol-, Typ-, Signatur- und Wertinformationen. Die Form einer
+  Bezeichnerliste (mit/ohne Klammern) ist kein Benutzermerkmal. TYPE-
+  Definition und Typverwendung nutzen denselben Symbolformatierer;
+  insbesondere wird der tatsächlich aufgelöste Typ auch am Definitionsnamen
+  angezeigt. Ohne semantischen Kontext werden keine Typen erfunden.
+- PROC- und TASK-Namen benötigen keine zusätzliche Beschreibung der
+  Deklarationssyntax. Die vorhandene Signatur ersetzt die redundante
+  Parameteranzahl und RETURNS-Angabe. Die englische Beschreibung des
+  Shell-Rückgabestatus bleibt ausschließlich an Shell-Einstiegspunkte und
+  deren Zuordnungen gebunden.
+- `parameterDocumentation.ts` ist die gemeinsame Präsentation der
+  Übergabeart und des Zuweisungsschutzes für semantisch gebundene Parameter
+  sowie syntaktische Fallbacks. Optionale Parameternamen in SPC-/REF-PROC-
+  Signaturen sind keine Symboldeklarationen. Sie werden als Namen in einer
+  Signatur angezeigt. IDENT und INV in diesen Signaturen sowie besondere
+  Parametertypen (u.a. DATION und ihre Qualifikatoren) erhalten eigene
+  DocumentationProvider. Die beiden betreffenden AST-Klassen ändern
+  ausschließlich ihre Provider-Zuordnung, nicht ihre Lookup-Regeln,
+  SourceValue-Identitäten, Struktur oder Semantik. Keine zusätzliche Bindung.
+- INIT-Bezeichner verwenden die bereits vorhandenen Symbolbindungen und
+  `referenceInitializerIdentifiers`. Ein bestätigtes REF-Initialisierungsziel
+  wird als solches gekennzeichnet; es wird weder als Funktionsaufruf noch
+  als Laufzeitwert interpretiert. Konstantenwert, Typ und Signatur stammen
+  aus den gemeinsamen Formatierern. Ohne Bindung bleibt eine knappe
+  syntaktische Beschreibung.
+- Die englischen Texte für SPC, Prozedursignaturen einschließlich der
+  C-Aufrufkonvention, Synchronisationstypen, Dimensionen und Initialisierung
+  sind fachlich auf die vorhandenen Sprachinformationen beschränkt. Beispiele
+  für Arraydimensionen zeigen die tatsächliche DCL-Syntax statt eines
+  vermeintlichen DIM-Schlüsselwortes. Bereits geeignete englische Provider
+  bleiben unverändert. Ausdrucks- und Anweisungs-Hover folgen in Paket 04.
+
+Regression: 207 Tests bestanden (einschließlich neuer Tests für gruppierte
+und einzelne Deklarationen, TYPE, INIT-Ziele und SPC-Parameter; jeweils
+lokal und nach AnalysisResult-Transport). Die vollständigen HTTP-Diagnosen
+sind bytegenau unverändert (0 Fehler, 195 Warnungen, 150 Hinweise im
+Hauptmodul einschließlich seiner Includes). Der vergleichende TypeScript-
+Typecheck enthält keine zusätzlichen Meldungen; der reguläre Build ist
+hier wegen fehlender npm-Abhängigkeiten nicht überprüfbar. Keine Änderung
+an Grammatik, semantischer Analyse, Diagnose- oder Transportformaten.
+
+#### V0.5.5, Paket 04: PROBLEM-Ausdruecke und Anweisungen
+
+- Die DocumentationProvider fuer Ausdruecke, Kontrollstrukturen,
+  Zuweisungen, Labels, Tasking, Interrupts, Synchronisation, DATION-Steuerung
+  und E/A verwenden englische Benutzertexte. Hinweise auf Parser- oder
+  Semantikimplementierung, den Originalcompiler als Testinstanz sowie
+  Handbuchabschnitte entfallen aus der Anzeige. Die bereits dokumentierten
+  RTOS-UH-Sprachbeschraenkungen bleiben fachliche Hinweise (z.B. ganze
+  Arrays bei TAKE, nicht bei SEND/GET/PUT/CONVERT). Keine neuen Sprachregeln
+  oder Messungen zum Laufzeitverhalten.
+- `intrinsicOperatorDocumentation.ts` liefert kurze Beschreibungen der
+  eingebauten Bedeutung monadischer und dyadischer Operatoren, auch fuer
+  die gebundene monadische Klammerform. Die vorhandene Operatorbindung
+  hat Vorrang: bei einer gebundenen Ueberladung erscheint ausschliesslich
+  ihre Signatur. Der Helfer entscheidet nicht ueber Anwendbarkeit,
+  Prioritaet oder Ergebnis eines Operators. Ohne aufgeloesten Typ wird
+  kein Typ erfunden.
+- `appendExpressionTypeDocumentation` kann einen bereits dargestellten
+  Typ erhalten. Nur wenn dessen formatierte Anzeige exakt der Anzeige des
+  vorhandenen Ausdruckstyps entspricht, entfaellt das zusaetzliche Feld.
+  Deklarierte Typen und Resultattypen werden aus den vorhandenen Fakten
+  uebergeben; keine Textanalyse des fertigen Markdown, keine Aufloesung
+  von Typaliasen fuer diese Praesentationsentscheidung. Abweichende
+  Elementtypen, Selektortypen und konkrete polymorphe Builtin-Resultate
+  bleiben sichtbar. Bei einem Builtin wird ein identisches, bereits
+  angezeigtes Resultat nur bei einer einzelnen Signatur mit exaktem
+  Ergebnismuster weggelassen. TRY beschreibt den festen Sprachresultattyp
+  BIT(1) ohne ein zweites identisches Feld.
+- Zeichenliterale verwenden den gemeinsamen inlineCode-Helfer. RETURN
+  nutzt die vorhandene strukturelle Callable-Body-Zuordnung statt einer
+  Suche nach dem naechsten PROC-Vorfahren; so wird auch ein OPERATOR-Rumpf
+  korrekt bezeichnet. Die semantischen RETURN-Regeln bleiben unveraendert.
+  Syntaktische Kontextangaben zu ELSE/FIN/ALT und REPEAT/END bleiben erhalten.
+
+Regression: 112 Tests im Hauptlauf bestanden; die zwei zusaetzlichen
+Ausdruckstests (Arrayelement, polymorphes Builtin-Ergebnis, lokale und
+transportierte Analyse sowie Zeichenliteral mit Backtick) bestehen
+zusammen mit den bisherigen 12 Ausdrucks-Hover-Tests separat. Die
+vollstaendigen HTTP-Diagnosen sind bytegenau identisch (0 Fehler,
+195 Warnungen, 150 Hinweise im Hauptmodul mit Includes). Der vergleichende
+TypeScript-Typecheck ist unveraendert; der regulaere Build bleibt wegen
+fehlender npm-Abhaengigkeiten ungeprueft. Keine Aenderung an AST, Grammatik,
+Compilersemantik, Diagnose- oder Transportformaten. MODULE, SYSTEM und
+Praeprozessor folgen in Paket 05.
+
+Ergaenzung zu Paket 04: RETURN zeigt den semantisch aufgeloesten
+RETURNS-Typ als `Expected result type`. Der Provider verwendet die
+Bindung der umgebenden PROC-Deklaration bzw. die exakte Identitaet der
+OPERATOR-Deklaration, nicht den Typ des zurueckgegebenen Ausdrucks.
+Ohne bekannten Ergebnistyp entfaellt das Feld. Keine erneute Typaufloesung.
+
+### V0.5.5 Paket 05: MODULE, SYSTEM, Praeprozessor und Compilersteuerung
+
+- Die Provider fuer MODE, P, S/SC, MAXERR, SETLINE, Compileroptionen,
+  externe bedingte Uebersetzung und interne Compilersteuerung verwenden
+  englische Benutzertexte. Handbuchverweise und interne Begruendungen
+  entfallen; fachliche Voraussetzungen, Grenzwerte und Wirkungen bleiben.
+  Umfangreiche Syntaxuebersichten stehen am jeweiligen Schluesselwort,
+  nicht nochmals bei jedem Argument. MAXERR begrenzt die Editor-Diagnostik
+  nicht; SETLINE aendert keine physischen Editorpositionen.
+- `/*+G*/` ist unabhaengig von GLOBAL. Die alte gegenteilige Hover-Aussage
+  widersprach dem bestehenden CompilerControlAnalyzer und den Tests
+  compilerControlGOption.test.ts. Die Platzierung direkt hinter PROC bzw.
+  PROCEDURE und vor der ersten TASK bleibt dokumentiert. Keine Aenderung
+  der Compilerregel. Optionsargumente und Vorzeichen werden unveraendert
+  angezeigt, auch fuer -R. Die R-Dokumentation beschreibt die Reservation
+  ohne eine neue Aussage ueber die Wirkung der einzelnen Vorzeichen.
+- SYSTEM-Deklarationsnamen benutzen die kompakte Namensdarstellung;
+  Geraetepfade, Adressen, Masken, Transferpfeile und Geraeteparameter
+  bleiben unveraendert. Keine zusaetzliche Interpretation von Treiberdaten.
+- Externe und interne bedingte Uebersetzung behalten die gemeinsame
+  Formulierung `Condition satisfied` / `Condition not satisfied`.
+  Nicht ausgewertete, fehlerhafte und fehlende Bedingungen bzw.
+  Schalterwerte bleiben unterscheidbar. Keine neue Evaluierung im Hover.
+  Der vorhandene Helfer fuer dynamisch lange PEARL-Codeblockbegrenzungen
+  liegt jetzt in markdownUtils und wird auch fuer Makroersetzungen
+  verwendet. Bereits formatiertes Markdown wird beim Zusammensetzen nicht
+  erneut escaped; Quelltext, auch nichtenglischer, bleibt unveraendert.
+  Die Include- und Lookup-Identitaeten bleiben unveraendert.
+
+Regression: 152 Tests bestanden, eine bestehende Testsuite
+(analysisResultProviderParity) startet wegen fehlender npm-Abhaengigkeit
+nicht. Die drei neuen Tests pruefen Modul-/SYSTEM-Hover einschliesslich
+AnalysisResult-Roundtrip, Compileroptionen sowie Makroersetzungen mit
+Backticks und Umlauten. Vergleichender TypeScript-Typecheck bytegenau
+unveraendert; regulaerer Build nicht nachgewiesen. HTTP-Referenz separat
+analysiert: 0 Fehler, 195 Warnungen, 150 Hinweise; Diagnosevergleich
+bytegenau identisch. Keine Aenderungen an AST, Grammatik, Semantik,
+Diagnoseformat, LSP-Handlern oder Transportversionen. Die Gesamtpruefung
+aller Hover-Ausgaben und die praktische Erprobung folgen in Paket 06.
+Ergaenzung zu Paket 05: INCLUDE-Hover
+
+INCLUDE-Direktiven werden vor dem AST verarbeitet. Der neue
+IncludeDocumentationProvider verwendet daher die vorhandenen
+IncludeOccurrence-Daten und denselben lookupIncludeTarget wie F12.
+Interne #INCLUDE- und externe #include-Direktiven zeigen den tatsaechlich
+aufgeloesten Dateipfad am Schluesselwort und Pfad. Verschachtelte Includes
+werden nur im eindeutig ausgewaehlten Elternkontext aufgeloest. Leere,
+erfolgreich eingebundene Dateien sind eingeschlossen. Fuer nicht ausgefuehrte,
+fehlende oder mehrdeutige Includes wird kein Ziel erfunden. Der Hover-Handler
+kombiniert vorhandene Makro-/Compilersteuerungsdokumentation mit dem
+Include-Hover, ohne einen neuen Dateisystemzugriff auszufuehren.
+Keine neuen Metadaten, keine Aenderung der Semantik oder Transportversion.
+Drei neue Tests mit AnalysisResult-Roundtrip und 44 bestehende Tests bestehen.
+Der vergleichende TypeScript-Typecheck zeigt nur verschobene Zeilennummern
+im Server; der regulaere Build bleibt wegen fehlender npm-Abhaengigkeiten offen.
+
+### V0.5.5 Paket 06: Gesamtprüfung und Abschluss
+
+Die Schlussprüfung umfasst die 104 produktiven TypeScript-Dateien im
+Dokumentationsbereich sowie die Builtin-Anzeigenamen und gemeinsamen
+Signaturformatierer. Im generierten Benutzertext wurden keine weiteren
+deutschen Beschreibungen, Handbuchverweise oder Entwicklungsstandhinweise
+gefunden. Deutsche Diagnose-relevante Builtin-Parameternamen bleiben intern
+bewusst erhalten; Quelltext und Benutzerdokumentation werden nicht übersetzt.
+
+Die Überschriften gebundener Namen in Ausdrücken und CALL, bei Labels,
+GOTO, FORMAT/R und #DEFINE verwenden dieselbe Inline-Code-Notation wie
+Deklarationen. Damit bleiben auch Unterstriche unverändert sichtbar.
+Für die dynamischen PEARL-Ausschnitte bei ELSE, FIN, ALT, OUT und END
+von Wiederholungen wird der vorhandene `pearlCode`-Helfer genutzt; auch
+fehlerhafte Eingaben mit Backtick-Sequenzen zerstören den Codeblock nicht.
+Keine neue semantische Analyse und kein nachgelagerter Textfilter.
+Das README beschreibt die englische Hover-Ausgabe, den erwarteten
+RETURN-Typ, die Include-Ziele und die gemeinsame Signaturformatierung.
+
+Die 83 Documentation-Tests einschließlich der zwei neuen Tests bestehen.
+Die erweiterten Namens- und FORMAT-Fälle wurden danach separat zusammen
+mit den bisherigen Tests der beiden betroffenen Dateien geprüft (9/9).
+Der vergleichende TypeScript-Typecheck zeigt exakt dieselben Meldungen
+wie nach der INCLUDE-Ergänzung; der reguläre Build bleibt wegen fehlender
+npm-Abhängigkeiten ungeprüft. Der HTTP-Server wird getrennt analysiert:
+0 Fehler, 195 Warnungen, 150 Hinweise im Hauptmodul mit Includes.
+Der vollständige Diagnosevergleich ist bytegenau identisch.
+
+Die praktische Erprobung im Editor und der reguläre lokale Build/Testlauf
+sind noch zu bestätigen. Compilersemantik, AST, Navigation, Diagnosecodes,
+Diagnosemeldungen und Transportversionen werden nicht verändert. Die
+Überarbeitung der Diagnosemeldungen folgt getrennt in V0.5.6.
+
+Zusätzlicher HTTP-Hover-Roundtrip: 35.521 AST-Knoten wurden besucht,
+34.393 zuordenbare eigene SourceValues geprüft und 26.711 nichtleere
+Provider-Ausgaben aus 66 AST-Knotenklassen verglichen. Alle Ausgaben sind
+vor/nach AnalysisResult-Transport identisch. Die Suche nach den
+Entwicklungsstandhinweisen ergab nur das originale HTTP-Zeichenliteral
+`501 Not Implemented`, das absichtlich unverändert bleibt. Dieser Test
+prüft AST-Provider, nicht die tatsächliche VS-Code-Clientdarstellung oder
+sämtliche nicht AST-basierten Präprozessor-Hover; letztere werden durch die
+gezielten Documentation-Tests abgedeckt.
+
+Der repositoryweite Regressionstestlauf über alle 220 Testdateien mit
+lokalem TypeScript-Transpile-Hook wurde auf dem Stand einschließlich
+INCLUDE-Ergänzung (vor den letzten reinen Formatierungskorrekturen)
+ausgeführt: 1.845 bestandene und 30 durch die fehlenden regulären
+VS-Code-/Worker-Abhängigkeiten blockierte Testfälle bzw. Testsuiten.
+Die betroffenen Documentation-Tests wurden auf dem Schlussstand erneut
+vollständig geprüft. Der Transpile-Hook ersetzt nicht den regulären
+Build oder `run-tests.sh` in der vollständigen Entwicklungsumgebung.

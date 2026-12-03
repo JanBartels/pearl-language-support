@@ -3,7 +3,9 @@
 
 import { DocumentationProvider } from "../../documentationProvider";
 import { AstLookupResult } from "../../../ast/astLookupResult";
-import { md } from "../../markdownUtils";
+import { md, inlineCode, appendCodeField } from "../../markdownUtils";
+import { lookupBoundSymbol } from '../../../semantic/bindingIndex';
+import { appendSemanticSymbolDocumentation } from '../../semanticSymbolDocumentation';
 
 import type { CallSignatureIndex } from '../../../semantic/callSignatureIndex';
 import type { SemanticContext } from '../../../semantic/semanticContext';
@@ -17,7 +19,7 @@ export class TypeDeclarationDocumentationProvider
     override getDocumentation(
         node: TypeDeclarationNode,
         lookup: AstLookupResult,
-        _semanticContext?: SemanticContext,
+        semanticContext?: SemanticContext,
         callSignatures?: CallSignatureIndex
     ): string | undefined {
 
@@ -36,13 +38,14 @@ TYPE Counter FIXED(31);
         }
 
         if (lookup.element === node.name) {
-            const documentation = md`
-# Type definition
-
-Defines the data type \`${node.name.value}\`.
-`;
+            const documentation = `# ${inlineCode(node.name.value)}`;
             const signature = formatCallSignatures(callSignatures?.getForElement(node.name));
-            return signature ? `${documentation}\n\n**Signature:** \`${signature}\`` : documentation;
+            const symbol = semanticContext && lookupBoundSymbol(semanticContext.bindings, node.name);
+            if (symbol && semanticContext) {
+                return appendSemanticSymbolDocumentation(documentation, symbol, semanticContext, signature);
+            }
+            const fallback = `${documentation}\n\nNamed type.`;
+            return signature ? appendCodeField(fallback, 'Signature', signature) : fallback;
         }
 
         return undefined;

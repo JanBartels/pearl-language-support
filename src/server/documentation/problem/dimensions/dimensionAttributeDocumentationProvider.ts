@@ -22,18 +22,15 @@ export class DimensionAttributeDocumentationProvider
         }
 
         return md`
-# DIM
+# Array dimensions
 
-Declares the dimensions of an array.
-
-Each dimension is specified by one set of dimension boundaries.
+Each dimension specifies an upper bound and optionally a lower bound (default: 1).
 
 Examples:
 
 \`\`\`pearl
-DIM(10)
-DIM(1:10)
-DIM(1:10, 0:9)
+DCL A(10) FIXED;
+DCL B(1:10, 0:9) FIXED;
 \`\`\`
 `;
     }

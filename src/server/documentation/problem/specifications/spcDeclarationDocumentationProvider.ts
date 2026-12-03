@@ -15,16 +15,13 @@ export class SpcDeclarationDocumentationProvider extends DocumentationProvider<S
         return md`
 # ${node.keyword.value}
 
-Beschreibt ein Objekt beziehungsweise eine Prozedur für die Übersetzung.
+Specifies an object or a procedure without defining it.
 
-- \`SPC Name ENTRY(...) RETURNS(...) GLOBAL;\` beschreibt eine extern aufrufbare Prozedur.
-- \`SPC Name PROC(...) GLOBAL;\` beschreibt ebenfalls eine Prozedursignatur.
-- \`SPC Name REF PROC(...) GLOBAL;\` beschreibt einen externen Prozedurzeiger.
+Use GLOBAL to access objects or procedures defined in another module.
+A local procedure can be specified before its definition. A system dation
+or a task can also be specified without GLOBAL.
 
-In RTOS-UH benötigen gewöhnliche Daten- und Prozedurspezifikationen \`GLOBAL\`.
-\`SPC Name TASK;\` ist ein eigener Sonderfall und kann ohne \`GLOBAL\` verwendet werden.
-
-Beispiel:
+Examples:
 
 \`\`\`pearl
 SPC Output ENTRY(FIXED, FLOAT IDENT) GLOBAL;

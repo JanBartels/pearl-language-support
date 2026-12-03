@@ -9,35 +9,34 @@ import { md } from '../markdownUtils';
 export class SetLineSettingDocumentationProvider extends DocumentationProvider<SetLineSettingNode> {
     override getDocumentation(node: SetLineSettingNode, lookup: AstLookupResult): string | undefined {
         if (lookup.element === node.keyword) {
-            return md`# SETLINE — Zeilennummer und Modul-ID
+            return md`# SETLINE — line number and module ID
 
-Globale RTOS-UH-Compilersteueranweisung vor \`MODULE\` (Handbuch 5.3.1).
+Sets the compiler listing line number and optionally the module ID before \`MODULE\`.
 
 \`\`\`pearl
-SETLINE=1000;  ! Compilerprotokoll startet bei Zeile 1000
-SETLINE=1,453; ! Compilerprotokoll startet bei 1; Modul-ID ist 453
+SETLINE=1000;  ! Start listing at line 1000
+SETLINE=1,453; ! Start listing at line 1; module ID is 453
 \`\`\`
 
-Zeilenmarker sind nur bis ungefähr 32000 vorgesehen; Modul-IDs oberhalb
-29999 sind laut RTOS-UH für bestimmte Softwarepakete reserviert.
+Line markers are limited to approximately 32000. Module IDs above 29999
+are reserved for certain software packages.
 
-Diese Werte verändern **nicht** die tatsächlichen LSP-Quelltextpositionen.`;
+Editor source positions are unaffected.`;
         }
         if (lookup.element === node.firstLine) {
-            return md`# SETLINE — Anfangszeile
+            return md`# SETLINE — initial line number
 
-\`${node.firstLine.value}\` ist die Startnummer der Zeilenzählung im
-RTOS-UH-Compilerprotokoll bzw. des Linemarkers (ungefähre Grenze: 32000).
+\`${node.firstLine.value}\` is the starting line number for the compiler listing and line markers
+(approximate limit: 32000).
 
-Die Positionen im Editor bleiben unverändert.`;
+Editor source positions are unaffected.`;
         }
         if (lookup.element === node.moduleId) {
-            return md`# SETLINE — Modul-ID
+            return md`# SETLINE — module ID
 
-Modul-ID \`${node.moduleId.value}\`. RTOS-UH benutzt sie bei
-aktivierter Markierungsoption für die Laufzeitdiagnose.
+Module ID \`${node.moduleId.value}\`. Used for runtime diagnostics when line marking is enabled.
 
-IDs über 29999 sind laut Handbuch reserviert; ihre Verwendung wird nicht empfohlen.`;
+IDs above 29999 are reserved; avoid using them.`;
         }
         return undefined;
     }

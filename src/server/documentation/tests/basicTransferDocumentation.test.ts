@@ -17,13 +17,13 @@ function hover(keyword: 'TAKE' | 'SEND'): string {
 
 test('TAKE hover documents whole ARRAY acceptance and STRUCT/slice restrictions', () => {
     const text = hover('TAKE');
-    assert.match(text, /vollständige Felder/);
-    assert.match(text, /mehrdimensionaler Felder/);
-    assert.match(text, /nicht jedoch einzelne vollständige Strukturen/);
+    assert.match(text, /whole arrays/);
+    assert.match(text, /multidimensional arrays/);
+    assert.match(text, /but not individual whole structures/);
 });
 
 test('SEND hover explains whole ARRAY rejection and scalar element acceptance', () => {
     const text = hover('SEND');
-    assert.match(text, /Vollständige Felder, Strukturen und Feld-Ausschnitte/);
-    assert.match(text, /einzelne Feldelemente/);
+    assert.match(text, /not whole arrays, structures or array slices/);
+    assert.match(text, /individual array elements/);
 });

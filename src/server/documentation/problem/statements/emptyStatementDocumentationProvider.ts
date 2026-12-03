@@ -8,7 +8,7 @@ import { DocumentationProvider } from '../../documentationProvider';
 export class EmptyStatementDocumentationProvider extends DocumentationProvider<EmptyStatementNode> {
     override getDocumentation(node: EmptyStatementNode, lookup: AstLookupResult): string | undefined {
         return lookup.element === node.semicolon
-            ? '# Leeranweisung\n\n`;` ist eine ausführbare Anweisung ohne Wirkung und kann als Sprungziel markiert werden.'
+            ? '# Empty statement\n\n`;` is an executable statement with no effect and can be labeled as a jump target.'
             : undefined;
     }
 }

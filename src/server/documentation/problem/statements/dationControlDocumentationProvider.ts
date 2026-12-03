@@ -7,16 +7,16 @@ import type { DationControlOptionNode } from '../../../ast/problem/statements/da
 import { DocumentationProvider } from '../../documentationProvider';
 
 const help: Readonly<Record<string, string>> = {
-    OPEN: 'Öffnet eine DATION. Mit BY können Dateiname, Existenzbedingungen und exklusiver Zugriff angegeben werden.',
-    CLOSE: 'Schließt eine DATION. BY PRM erhält, BY CAN löscht die zugehörige Datei.',
-    BY: 'Leitet die Optionen der OPEN- oder CLOSE-Anweisung ein.',
-    IDF: 'IDF(CHARACTER-Ausdruck) legt den Dateinamen beziehungsweise die Pathlist der DATION fest.',
-    NEW: 'Die zu öffnende Datei darf noch nicht existieren.',
-    OLD: 'Die zu öffnende Datei muss bereits existieren.',
-    ANY: 'Die Datei wird geöffnet oder neu angelegt.',
-    EXCLUSIVE: 'Öffnet die Datei für exklusiven Zugriff der aufrufenden Task (nach NEW, OLD oder ANY).',
-    CAN: 'Schließt die DATION und löscht die zugehörige Datei.',
-    PRM: 'Schließt die DATION unter Erhaltung der Datei.'
+    OPEN: 'Opens a DATION. BY can specify the file name, existence conditions and exclusive access.',
+    CLOSE: 'Closes a DATION. BY PRM preserves the file; BY CAN deletes it.',
+    BY: 'Introduces OPEN or CLOSE options.',
+    IDF: '`IDF(Name)` specifies the file name or pathlist using a CHARACTER expression.',
+    NEW: 'The file must not already exist.',
+    OLD: 'The file must already exist.',
+    ANY: 'Opens an existing file or creates a new file.',
+    EXCLUSIVE: 'Opens the file for exclusive access by the calling task (after NEW, OLD or ANY).',
+    CAN: 'Closes the DATION and deletes the associated file.',
+    PRM: 'Closes the DATION and preserves the associated file.'
 };
 
 /** Shared keyword documentation; referenced operands use their existing symbol hover. */

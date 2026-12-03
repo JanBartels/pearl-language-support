@@ -81,8 +81,8 @@ test('include-guard hover follows the selected execution, including #endif', () 
     assert.ok(second);
     assert.equal(first.block.conditionSatisfied, true);
     assert.equal(second.block.conditionSatisfied, false);
-    assert.match(PreprocessorConditionalBlockDocumentationProvider.getDocumentation(first), /Bedingung erfuellt|Bedingung erfüllt/);
-    assert.match(PreprocessorConditionalBlockDocumentationProvider.getDocumentation(second), /Bedingung nicht erfuellt|Bedingung nicht erfüllt/);
+    assert.match(PreprocessorConditionalBlockDocumentationProvider.getDocumentation(first), /Condition satisfied/);
+    assert.match(PreprocessorConditionalBlockDocumentationProvider.getDocumentation(second), /Condition not satisfied/);
 
     const endif = { uri: headerUri, offset: headerText.indexOf('#endif') + 2 };
     assert.equal(PreprocessorConditionalBlockLookup.lookup(blocks, endif, occurrences[0]!.id)?.block.conditionSatisfied, true);
@@ -138,7 +138,7 @@ test('conditional hover on #ifndef operand uses the selected include execution',
             assert.equal(name.directive, directive.directive);
             assert.match(
                 PreprocessorConditionalBlockDocumentationProvider.getDocumentation(name),
-                expected ? /Bedingung erfüllt/ : /Bedingung nicht erfüllt/
+                expected ? /Condition satisfied/ : /Condition not satisfied/
             );
         }
     }
@@ -189,7 +189,7 @@ MODULE Hover; PROBLEM; MODEND;`;
         assert.equal(macro.block, directive.block);
         assert.equal(macro.block.conditionSatisfied, isDefined);
         assert.match(PreprocessorConditionalBlockDocumentationProvider.getDocumentation(macro),
-            isDefined ? /Bedingung erfüllt/ : /Bedingung nicht erfüllt/);
+            isDefined ? /Condition satisfied/ : /Condition not satisfied/);
         assert.equal(PreprocessorConditionalBlockLookup.lookup(blocks,
             { uri, offset: nameOffset + name.length }), undefined);
     }

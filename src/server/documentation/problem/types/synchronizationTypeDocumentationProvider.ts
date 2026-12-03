@@ -9,8 +9,8 @@ export class SynchronizationTypeDocumentationProvider extends DocumentationProvi
     override getDocumentation(node: SynchronizationTypeNode, lookup: AstLookupResult): string | undefined {
         if (lookup.element !== node.keyword) return undefined;
         const kind = node.keyword.value;
-        if (kind === 'SEMA') return '# SEMA\n\nSynchronisationsobjekt zur Koordination von Tasks. Kann auch als Strukturkomponententyp verwendet werden.';
-        if (kind === 'BOLT') return '# BOLT\n\nSynchronisationsobjekt zur gemeinsamen oder exklusiven Nutzung durch Tasks. Kann auch als Strukturkomponententyp verwendet werden.';
+        if (kind === 'SEMA') return '# SEMA\n\nSemaphore used to coordinate tasks. May also be used as a structure component type.';
+        if (kind === 'BOLT') return '# BOLT\n\nSynchronization object for shared or exclusive access by tasks. May also be used as a structure component type.';
         return undefined;
     }
 }

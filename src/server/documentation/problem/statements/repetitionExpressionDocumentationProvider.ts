@@ -31,11 +31,9 @@ export class RepetitionExpressionDocumentationProvider
 
 ${DESCRIPTIONS[node.keyword.value] ?? "Repetition control clause."}
 
-${node.expression
-    ? node.keyword.value === "WHILE"
-        ? "The condition is parsed and checked as a BIT(1) expression."
-        : "The expression is parsed and checked as a FIXED expression."
-    : "Expression syntax is not yet fully supported."}
+${node.keyword.value === "WHILE"
+    ? "Requires a BIT(1) expression."
+    : "Requires a FIXED expression."}
 `;
     }
 }

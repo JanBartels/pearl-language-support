@@ -13,12 +13,12 @@ import type { TaskingFrequencyLimitNode } from '../../../ast/problem/statements/
  * NameExpression children retain their usual symbol/type hover providers.
  */
 const operations: Record<string, string> = {
-    ACTIVATE: 'Aktiviert eine Task, sofort oder zu einer angegebenen Startbedingung. Ein Taskname ist erforderlich.',
-    TERMINATE: 'Beendet die bezeichnete Task, ohne Tasknamen die aktuell laufende Task.',
-    SUSPEND: 'Suspendiert die bezeichnete Task, ohne Tasknamen die aktuell laufende Task.',
-    CONTINUE: 'Setzt eine Task fort; ohne Tasknamen die aktuelle Task. Eine einfache Startbedingung ist optional; eine PRIO-Angabe ist bei CONTINUE nicht zulässig.',
-    RESUME: 'Suspendiert die aktuelle Task bis zur angegebenen AT-, AFTER- oder WHEN-Bedingung.',
-    PREVENT: 'Hebt die Einplanung einer Task auf, ohne Tasknamen die der aktuellen Task.'
+    ACTIVATE: 'Activates a task immediately or according to a specified start condition. A task name is required.',
+    TERMINATE: 'Terminates the specified task, or the current task if no name is given.',
+    SUSPEND: 'Suspends the specified task, or the current task if no name is given.',
+    CONTINUE: 'Continues the specified task, or the current task if no name is given. A simple start condition is optional; PRIO is not allowed.',
+    RESUME: 'Suspends the current task until the specified AT, AFTER or WHEN condition is met.',
+    PREVENT: 'Cancels the schedule of the specified task, or the current task if no name is given.'
 };
 
 export class TaskingStatementDocumentationProvider extends DocumentationProvider<TaskingStatementNode> {
@@ -29,7 +29,7 @@ export class TaskingStatementDocumentationProvider extends DocumentationProvider
             return description ? `# ${operation}\n\n${description}` : undefined;
         }
         if (lookup.element === node.priorityKeyword) {
-            return '# PRIO\n\nOptionale Priorität nur für ACTIVATE. Erwartet einen konstanten FIXED-Ausdruck (1 bis 32767), z. B. eine INV FIXED-Konstante.';
+            return '# PRIO\n\nOptional priority for ACTIVATE only. Requires a constant FIXED expression (1 to 32767), such as an INV FIXED constant.';
         }
         return undefined;
     }
@@ -38,7 +38,7 @@ export class TaskingStatementDocumentationProvider extends DocumentationProvider
 export class TaskingInterruptStartDocumentationProvider extends DocumentationProvider<TaskingInterruptStartNode> {
     override getDocumentation(node: TaskingInterruptStartNode, lookup: AstLookupResult): string | undefined {
         return lookup.element === node.keyword
-            ? '# WHEN\n\nInterruptgesteuerte Einplanung. Erwartet einen INTERRUPT-Namen; eine Kombination mit zeitlichen Startbedingungen ist in RTOS-UH nicht zulässig.'
+            ? '# WHEN\n\nSchedules execution on an interrupt. Requires an INTERRUPT name. RTOS-UH does not permit combining WHEN with time-based start conditions.'
             : undefined;
     }
 }
@@ -47,10 +47,10 @@ export class TaskingTimeClauseDocumentationProvider extends DocumentationProvide
     override getDocumentation(node: TaskingTimeClauseNode, lookup: AstLookupResult): string | undefined {
         if (lookup.element !== node.keyword) return undefined;
         if (node.keyword.value === 'AT') {
-            return '# AT\n\nZeitgesteuerte Einplanung zu einem CLOCK-Ausdruck.';
+            return '# AT\n\nSchedules execution at the time specified by a CLOCK expression.';
         }
         if (node.keyword.value === 'AFTER') {
-            return '# AFTER\n\nZeitgesteuerte Einplanung nach einem nichtnegativen DURATION-Ausdruck. 0 SEC bezeichnet den nächsten Timertick.';
+            return '# AFTER\n\nSchedules execution after a non-negative DURATION. `0 SEC` denotes the next timer tick.';
         }
         return undefined;
     }
@@ -62,7 +62,7 @@ export class TaskingFrequencyDocumentationProvider extends DocumentationProvider
             || (node.keyword.value !== 'ALL' && node.keyword.value !== 'EVERY')) {
             return undefined;
         }
-        return `# ${node.keyword.value}\n\nZyklische Einplanung im Abstand eines nichtnegativen DURATION-Ausdrucks. Optional wird der Zyklus durch UNTIL oder DURING begrenzt.`;
+        return `# ${node.keyword.value}\n\nSchedules repeated execution at intervals specified by a non-negative DURATION. UNTIL or DURING can limit the schedule.`;
     }
 }
 
@@ -70,10 +70,10 @@ export class TaskingFrequencyLimitDocumentationProvider extends DocumentationPro
     override getDocumentation(node: TaskingFrequencyLimitNode, lookup: AstLookupResult): string | undefined {
         if (lookup.element !== node.keyword) return undefined;
         if (node.keyword.value === 'UNTIL') {
-            return '# UNTIL\n\nBegrenzt eine zyklische Einplanung bis zu einem CLOCK-Ausdruck. Nur zusammen mit ALL/EVERY.';
+            return '# UNTIL\n\nLimits repeated execution to the time specified by a CLOCK expression. Only with ALL or EVERY.';
         }
         if (node.keyword.value === 'DURING') {
-            return '# DURING\n\nBegrenzt eine zyklische Einplanung auf eine nichtnegative DURATION. Nur zusammen mit ALL/EVERY; 0 SEC ist zulässig.';
+            return '# DURING\n\nLimits repeated execution to a non-negative DURATION. Only with ALL or EVERY; `0 SEC` is permitted.';
         }
         return undefined;
     }

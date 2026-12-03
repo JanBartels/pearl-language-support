@@ -113,7 +113,7 @@ test('8.5.3: AT, AFTER, ALL, UNTIL, DURING and WHEN have independent hovers', ()
         assert.match(hoverAt(a, name === 'RESUME' ? 'RESUME;' : `${name} `)!, new RegExp(`^# ${name}`));
     }
     assert.match(hoverAt(a, 'AFTER 0 SEC')!, /0 SEC/);
-    assert.match(hoverAt(a, 'DURING Tick')!, /nichtnegative/);
+    assert.match(hoverAt(a, 'DURING Tick')!, /non-negative/);
 });
 
 test('8.5.3: TASK, REF TASK and INTERRUPT operands retain symbol and type hovers', () => {

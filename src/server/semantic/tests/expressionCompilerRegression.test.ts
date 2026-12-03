@@ -88,10 +88,10 @@ test('LEN and MID are typed through builtin catalog and documented in hover', ()
         { kind: SemanticTypeKind.Fixed, precision: 15 });
     assert.deepEqual(r.semantic.expressionTypes.get(r.returns[1].expression!),
         { kind: SemanticTypeKind.Character, length: undefined });
-    assert.match(r.hover('LEN(Text)')!, /RTOS-UH-Einbaufunktion/);
-    assert.match(r.hover('LEN(Text)')!, /Signatur.*`LEN\([^)]*CHAR\(\*\)(?! IDENT)/);
+    assert.match(r.hover('LEN(Text)')!, /RTOS-UH built-in function/);
+    assert.match(r.hover('LEN(Text)')!, /Signature.*`LEN\([^)]*CHAR\(\*\)(?! IDENT)/);
     assert.match(r.hover('LEN(Text)')!, /Expression type/);
-    assert.match(r.hover('MID(Text, Start, EndIndex)')!, /String.*Teilstring|Teilstring extrahieren/);
+    assert.match(r.hover('MID(Text, Start, EndIndex)')!, /Extracts a substring/);
     const name = r.returns[0].expression as NameExpressionNode;
     assert.ok(r.semantic.builtinBindings.get(name.segments[0].identifier));
     assert.equal(r.semantic.bindings.has(name.segments[0].identifier), false);
@@ -102,7 +102,7 @@ test('ST accesses DATION through the shared builtin catalog', () => {
         R: PROC RETURNS(FIXED); RETURN(ST(File)); END;`);
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.errors, []);
-    assert.match(r.hover('ST(File)')!, /Status einer Datenstation/);
+    assert.match(r.hover('ST(File)')!, /status of a dation/);
     assert.deepEqual(r.semantic.expressionTypes.get(r.returns[0].expression!),
         { kind: SemanticTypeKind.Fixed, precision: 15 });
 });
@@ -128,8 +128,8 @@ test('RTOS-UH: Pi variable and PI builtin remain distinct case-sensitive names',
         [source.value, builtin.name]), [['PI', 'PI']]);
     assert.deepEqual(r.semantic.expressionTypes.get(r.returns[0].expression!),
         { kind: SemanticTypeKind.Float, precision: 23 });
-    assert.doesNotMatch(r.hover('Pi + PI')!, /RTOS-UH-Einbaufunktion/);
-    assert.match(r.hover('PI(1.0)')!, /RTOS-UH-Einbaufunktion/);
+    assert.doesNotMatch(r.hover('Pi + PI')!, /RTOS-UH built-in function/);
+    assert.match(r.hover('PI(1.0)')!, /RTOS-UH built-in function/);
 });
 
 test('undeclared Pi is not silently reinterpreted as the builtin PI', () => {
@@ -146,7 +146,7 @@ test('user-defined function shadows intrinsic name', () => {
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.errors, []);
     assert.equal(r.semantic.builtinBindings.size, 0);
-    assert.doesNotMatch(r.hover('LEN(3)')!, /RTOS-UH-Einbaufunktion/);
+    assert.doesNotMatch(r.hover('LEN(3)')!, /RTOS-UH built-in function/);
 });
 
 test('IF expressions are explicitly unsupported in RETURN', () => {

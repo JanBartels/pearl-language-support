@@ -4,7 +4,7 @@
 import { AstLookupResult } from "../../../ast/astLookupResult";
 import { IfStatementNode } from "../../../ast/problem/statements/ifStatementNode";
 import { DocumentationProvider } from "../../documentationProvider";
-import { md } from "../../markdownUtils";
+import { md, pearlCode } from "../../markdownUtils";
 
 export class IfStatementDocumentationProvider extends DocumentationProvider<IfStatementNode> {
 
@@ -21,7 +21,7 @@ Conditional statement. The condition must have type BIT(1).
             return md`
 # IF condition
 
-The condition is analyzed as an expression whenever its syntax is supported.
+The condition must have type BIT(1).
 `;
         }
 
@@ -40,7 +40,7 @@ Statements executed when the IF condition is true.
 Optional statements executed when the IF condition is false.
 
 The corresponding IF condition is:
-` + `\n\n\`\`\`pearl\nIF ${node.conditionText()} THEN\n\`\`\`\n`;
+` + `\n\n${pearlCode(`IF ${node.conditionText()} THEN`)}\n`;
         }
 
         if (lookup.element === node.finKeyword) {
@@ -48,7 +48,7 @@ The corresponding IF condition is:
 # FIN – IF
 
 Closes the conditional statement with condition:
-` + `\n\n\`\`\`pearl\nIF ${node.conditionText()} THEN\n\`\`\`\n`;
+` + `\n\n${pearlCode(`IF ${node.conditionText()} THEN`)}\n`;
         }
 
         return undefined;

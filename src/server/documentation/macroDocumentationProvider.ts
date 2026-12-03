@@ -2,31 +2,12 @@
 // Copyright (C) 2026 Jan Bartels
 
 import { MacroReference } from '../preproc/macroReference';
-import { md } from '../documentation/markdownUtils';
+import { pearlCode } from './markdownUtils';
 
+/** Preserve the original macro replacement text, without translation. */
 export class MacroDocumentationProvider {
-
-    static getDocumentation(
-        macro: MacroReference
-    ): string {
-
-        if (macro.definition.replacement === null) {
-
-            return md`
-# Macro
-
-\`\`\`pearl
-#define ${macro.definition.name}
-\`\`\`
-`;
-        }
-
-        return md`
-# Macro
-
-\`\`\`pearl
-#define ${macro.definition.name} ${macro.definition.replacement}
-\`\`\`
-`;
+    static getDocumentation(macro: MacroReference): string {
+        const {name, replacement} = macro.definition;
+        return '# Macro\n\n' + pearlCode(`#define ${name}${replacement === null ? '' : ' ' + replacement}`);
     }
 }

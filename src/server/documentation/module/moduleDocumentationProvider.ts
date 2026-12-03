@@ -51,7 +51,7 @@ terminated by \`MODEND\`.
 The ${shellModule ? "shell module" : "module"} is named
 \`${node.name.value}\`.
 
-The name uniquely identifies the ${shellModule ? "shell module" : "module"}.
+
 `;
         }
 
@@ -71,7 +71,7 @@ Marks the end of the current module.
 
 Closes a module compiled with \`MODE=DEBUG;\`. In RTOS-UH this ensures that
 the debug information is appended to the generated code.
-The terminator is also accepted without \`MODE=DEBUG;\` (compiler listing).
+The terminator is also accepted without \`MODE=DEBUG;\`.
 `;
         }
 

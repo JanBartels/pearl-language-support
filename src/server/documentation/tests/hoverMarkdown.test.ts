@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { SourceValue } from '../../core/sourceValue';
 import { AlphicDationSystemDeclarationNode } from '../../ast/system/declarations/alphicDationSystemDeclationNode';
 import { MacroDocumentationProvider } from '../macroDocumentationProvider';
-import { md } from '../markdownUtils';
+import { md, inlineCode, appendCodeField } from '../markdownUtils';
 import { FileSource } from '../../source/fileSource';
 import { NamedTypeNode } from '../../ast/problem/types/namedTypeNode';
 import { CallStatementNode } from '../../ast/problem/statements/callStatementNode';
@@ -30,11 +30,11 @@ test('SYSTEM filename hover keeps source path and identifier intact', () => {
     );
     const provider = node.documentationProvider();
     const documentation = provider.getDocumentation(node, { node, element: node.systemName });
-    assert.ok(documentation?.includes(`**\`${path}\`**`));
+    assert.ok(documentation?.includes(`**Device:** \`${path}\``));
     assert.ok(!documentation?.includes('\\.'));
     assert.ok(!documentation?.includes('\\_'));
     const nameDocumentation = provider.getDocumentation(node, { node, element: node.name });
-    assert.ok(nameDocumentation?.includes('**`File_Device`**'));
+    assert.ok(nameDocumentation?.includes('# `File_Device`'));
 });
 
 test('Macro hover code block keeps underscores unescaped', () => {
@@ -62,5 +62,42 @@ test('CALL hover escapes the identifier in a heading without altering display', 
     const target = SourceValue.synthetic('My_Proc_1');
     const node = new CallStatementNode(SourceValue.synthetic('CALL'), target, undefined);
     const markdown = node.documentationProvider().getDocumentation(node, { node, element: target });
-    assert.ok(markdown?.startsWith('# Prozeduraufruf My\\_Proc\\_1'));
+    assert.ok(markdown?.startsWith('# Procedure call My\\_Proc\\_1'));
+});
+
+
+test('Dynamic code fields preserve backticks, spaces and PEARL character literals', () => {
+    assert.equal(inlineCode("'a`b'"), "``'a`b'``");
+    assert.equal(inlineCode('`name``'), '``` `name`` ```');
+    assert.equal(inlineCode(' x '), '`  x  `');
+    assert.equal(inlineCode('  '), '`  `');
+    assert.equal(appendCodeField('Title\n\n', 'Value', 'a_b'), 'Title\n\n**Value:** `a_b`');
+});
+
+test('control-flow source excerpts use a fence longer than backticks in a literal', async () => {
+    const { IfStatementNode } = await import('../../ast/problem/statements/ifStatementNode');
+    const { CaseStatementNode } = await import('../../ast/problem/statements/caseStatementNode');
+    const { CaseAlternativeNode } = await import('../../ast/problem/statements/caseAlternativeNode');
+    const { CaseOutNode } = await import('../../ast/problem/statements/caseOutNode');
+    const { RepetitionNode } = await import('../../ast/problem/statements/repetitionNode');
+    const sv = (value: string) => SourceValue.synthetic(value);
+    // Also cover incomplete/erroneous input: excerpts must remain literal
+    // even when a CASE selector or repetition header is not well typed.
+    const literal = "'```_Text'";
+    const ifNode = new IfStatementNode(sv('IF'), [sv(literal)], sv('THEN'), [], sv('ELSE'), [], sv('FIN'));
+    const alt = new CaseAlternativeNode(sv('ALT'), [sv(literal)], [], 1);
+    const out = new CaseOutNode(sv('OUT'), []);
+    const caseNode = new CaseStatementNode(sv('CASE'), [sv(literal)], [alt], out, sv('FIN'));
+    const repeat = new RepetitionNode([sv('WHILE'), sv(literal)], undefined, undefined,
+        undefined, undefined, undefined, sv('REPEAT'), [], sv('END'), undefined);
+    for (const [markdown, expected] of [
+        [ifNode.documentationProvider().getDocumentation(ifNode, {node: ifNode, element: ifNode.elseKeyword!}), `IF ${literal} THEN`],
+        [ifNode.documentationProvider().getDocumentation(ifNode, {node: ifNode, element: ifNode.finKeyword!}), `IF ${literal} THEN`],
+        [caseNode.documentationProvider().getDocumentation(caseNode, {node: caseNode, element: caseNode.finKeyword!}), `CASE ${literal}`],
+        [alt.documentationProvider().getDocumentation(alt, {node: alt, element: alt.altKeyword}), `ALT ${literal}`],
+        [out.documentationProvider().getDocumentation(out, {node: out, element: out.outKeyword}), `CASE ${literal}`],
+        [repeat.documentationProvider().getDocumentation(repeat, {node: repeat, element: repeat.endKeyword!}), `WHILE ${literal} REPEAT`]
+    ] as const) {
+        assert.ok(markdown?.includes('````pearl\n' + expected + '\n````'), markdown);
+    }
 });

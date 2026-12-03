@@ -8,7 +8,7 @@ import { lookupBoundSymbol } from "../../../semantic/bindingIndex";
 import type { SemanticContext } from "../../../semantic/semanticContext";
 
 import { DocumentationProvider } from "../../documentationProvider";
-import { md } from "../../markdownUtils";
+import { md, inlineCode } from "../../markdownUtils";
 import { appendSemanticConstantValue } from "../../semanticConstantValueDocumentation";
 import { appendSemanticSymbolDocumentation } from "../../semanticSymbolDocumentation";
 
@@ -39,14 +39,11 @@ END;
         }
 
         if (lookup.element === node.name) {
-            let documentation = md`
-# Task
-
-Declares the task \`${node.name.value}\`.
-`;
+            const documentation = `# ${inlineCode(node.name.value)}`;
+            const fallback = `${documentation}\n\nTask.`;
 
             if (!semanticContext) {
-                return documentation;
+                return fallback;
             }
 
             const symbol = lookupBoundSymbol(
@@ -56,7 +53,7 @@ Declares the task \`${node.name.value}\`.
 
             return symbol
                 ? appendSemanticSymbolDocumentation(documentation, symbol, semanticContext)
-                : documentation;
+                : fallback;
         }
 
         if (lookup.element === node.priorityKeyword) {

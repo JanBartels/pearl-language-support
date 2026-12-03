@@ -3,5 +3,5 @@
 
 /** Shared wording for external and internal evaluated conditions. */
 export function conditionalEvaluationDocumentation(satisfied: boolean): string {
-    return satisfied ? 'Bedingung erfüllt.' : 'Bedingung nicht erfüllt.';
+    return satisfied ? 'Condition satisfied.' : 'Condition not satisfied.';
 }

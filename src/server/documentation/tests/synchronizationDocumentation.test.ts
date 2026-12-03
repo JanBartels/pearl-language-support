@@ -33,6 +33,6 @@ test('SEMASET and TRY document their operands and result', () => {
 
 test('synchronization component types provide their own hover', () => {
     for (const kind of ['SEMA', 'BOLT']) {
-        assert.match(doc(new SynchronizationTypeNode(SourceValue.synthetic(kind))), /Strukturkomponententyp/);
+        assert.match(doc(new SynchronizationTypeNode(SourceValue.synthetic(kind))), /structure component type/);
     }
 });

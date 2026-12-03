@@ -8,13 +8,12 @@ import { DocumentationProvider } from '../../documentationProvider';
 export class ProcedureSignatureDocumentationProvider extends DocumentationProvider<ProcedureSignatureNode> {
     override getDocumentation(node: ProcedureSignatureNode, lookup: AstLookupResult): string | undefined {
         if (lookup.element === node.keyword) {
-            return `# ${node.keyword.value}\n\nProzedursignatur mit ${node.parameters.length} Parametern` +
-                (node.returnsKeyword ? ' und Ergebnistyp.' : ' ohne Ergebnistyp.')
+            return `# ${node.keyword.value}\n\nSpecifies a ${node.returnsKeyword ? 'function' : 'procedure'} signature.`
                 + (node.keyword.value.endsWith('_C')
-                    ? '\n\nRTOS-UH: Diese Variante verwendet die C-Aufrufkonvention.' : '');
+                    ? '\n\nUses the C calling convention (RTOS-UH).' : '');
         }
         if (lookup.element === node.returnsKeyword) {
-            return '# RETURNS\n\nErgebnistyp der Prozedursignatur.';
+            return '# RETURNS\n\nSpecifies the result type of the function.';
         }
         return undefined;
     }

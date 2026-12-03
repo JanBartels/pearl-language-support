@@ -1,167 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
-import { CompilerOption } from '../lexer';
-import { md } from '../documentation/markdownUtils';
+import type { CompilerOption } from '../lexer';
+import { inlineCode } from './markdownUtils';
 
 export class CompilerOptionDocumentationProvider {
-
-    static getDocumentation(
-        option: CompilerOption
-    ): string {
-
-        switch (option.option.charAt(0)) {
-
-            case 'L':
-                if (option.mode) {
-                    return md`
-# Compiler Option +L
-
-Übersetzungsprotokoll einschalten
-`;
-                } else {
-                    return md`
-# Compiler Option -L
-
-Übersetzungsprotokoll ausschalten
-`;
-                }
-
-            case 'P':
-                if (option.mode) {
-                    return md`
-# Compiler Option +P
-
-Codeprotokollierung einschalten
-`;
-                } else {
-                    return md`
-# Compiler Option -P
-
-Codeprotokollierung ausschalten
-`;
-                }
-
+    static getDocumentation(option: CompilerOption): string {
+        const sign = option.mode ? '+' : '-';
+        const letter = option.option.charAt(0);
+        const toggle = option.mode ? 'Enables' : 'Disables';
+        let description: string | undefined;
+        switch (letter) {
+            case 'L': description = `${toggle} the compiler listing.`; break;
+            case 'P': description = `${toggle} the generated-code listing.`; break;
             case 'M':
-                if (option.mode) {
-                    return md`
-# Compiler Option +M
-
-Markierungsoption einschalten. Ohne \`MODE=NOLSTOP;\` kann die Markierung die Laufzeit erheblich verlangsamen.
-
-Mit NOLSTOP ist der Aufwand deutlich geringer, der Zeilenstop beim Tracen ist dann jedoch nicht möglich.
-`;
-                } else {
-                    return md`
-# Compiler Option -M
-
-Markierungsoption ausschalten
-`;
-                }
-
-            case 'N':
-                if (option.mode) {
-                    return md`
-# Compiler Option +N
-
-Seitenvorschub im Protokoll erzeugen
-`;
-                }
-                // -N nicht erlaubt.
+                description = option.mode
+                    ? 'Enables line marking. Without `MODE=NOLSTOP;`, line marking may significantly slow execution. '
+                        + 'NOLSTOP reduces the overhead but disables stopping at individual lines during tracing.'
+                    : 'Disables line marking.';
                 break;
-
-            case 'T':
-                if (option.mode) {
-                    return md`
-# Compiler Option +T
-
-Index–, Selektor– und Parametertest einschalten
-`;
-                } else {
-                    return md`
-# Compiler Option -T
-
-Index–, Selektor– und Parametertest ausschalten
-`;
-                }
-
+            case 'N': if (option.mode) description = 'Inserts a page break in the compiler listing.'; break;
+            case 'T': description = `${toggle} index, selector and parameter checks.`; break;
             case 'G':
-                if (option.mode) {
-                    return md`
-# Compiler Option +G
-
-RTOS-UH: Erzeugt für eine Prozedur einen vom Lader auffindbaren Eintrag
-(17er-Scheibe) für EPROM- bzw. Boot-Bibliotheken.
-
-Die Option muss unmittelbar **hinter PROC oder PROCEDURE** stehen,
-beispielsweise \`P: PROC /*+G*/ (...) GLOBAL;\`.
-
-Die Option macht die Prozedur **nicht** im PEARL-Sinne global.
-Für eine \`/*+G*/\`-Prozedur ist deshalb zusätzlich \`GLOBAL\` erforderlich
-(RTOS-UH, Abschnitt 5.4.6). Ohne \`GLOBAL\` wird ein Fehler gemeldet.
-
-**Laderbedingung:** Die erzeugte 17er-Scheibe muss in einem Modulkopf
-auffindbar sein. Da die Speicherverkettung aus Modulen (MDLE) und TASKs
-besteht, müssen \`/*+G*/\`-Prozeduren im PROBLEM-Teil **vor der ersten
-TASK des Moduls** stehen. Diese Bedingung folgt aus dem Speicher- und
-Laderaufbau; sie wird im Handbuch nicht ausdrücklich als Positionsregel
-formuliert.
-`;
-                }
-                // -G nicht erlaubt.
+                if (option.mode) description = 'Creates a loader-visible procedure entry for EPROM or boot libraries.\n\n'
+                    + 'Place `/*+G*/` immediately after `PROC` or `PROCEDURE`, before the first TASK of the module.\n\n'
+                    + 'This option is independent of `GLOBAL` and does not make the procedure global in PEARL.';
                 break;
-
-            case 'S':
-                if (option.mode) {
-                    return md`
-# Compiler Option +S
-
-Prozedurparameterstrukturanalyse einschalten
-`;
-                } else {
-                    return md`
-# Compiler Option -S
-
-Prozedurparameterstrukturanalyse ausschalten
-`;
-                }
-
+            case 'S': description = `${toggle} procedure parameter structure analysis.`; break;
             case 'R':
-                return md`
-# Compiler Option +R
-
-Prozedurarbeitsspeicher reservieren
-/*+R=hexazahl ... */
-`;
-
-            case 'F':
-                if (option.mode) {
-                    return md`
-# Compiler Option +F
-
-Konstantenpool leeren
-`;
-                }
-                // -F nicht erlaubt.
+                description = 'Specifies the procedure workspace reservation in hexadecimal.';
                 break;
-
-            case 'D':
-                if (option.mode) {
-                    return md`
-# Compiler Option +D
-
-Default-PRIO setzen
-`;
-                }
-                // -D nicht erlaubt.
-                break;
-
+            case 'F': if (option.mode) description = 'Clears the constant pool.'; break;
+            case 'D': if (option.mode) description = 'Sets the default priority.'; break;
         }
-
-        return md`
-# Unknown compiler option
-
-\`${option.mode ? '+' : '-'}${option.option}\`
-`;
+        if (!description) return `# Unknown compiler option\n\n${inlineCode(sign + option.option)}`;
+        const title = `# Compiler option ${sign}${letter}`;
+        return [title, ...(option.option.length > 1 ? [`**Option:** ${inlineCode(sign + option.option)}`] : []), description].join('\n\n');
     }
 }

@@ -20,7 +20,7 @@ export class VirtualDimensionListDocumentationProvider
 
 Specifies only the number of dimensions of an array, not their bounds.
 
-The virtual dimension list has rank ${node.rank}.
+**Rank:** ${node.rank}
 
 Examples:
 

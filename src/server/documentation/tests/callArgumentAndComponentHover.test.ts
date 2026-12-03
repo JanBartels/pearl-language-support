@@ -60,7 +60,7 @@ test('CALL and implicit call provide semantic hover and references for a struct 
         const hover = f.at('HP(V)', 'V', occurrence);
         assert.match(hover.markdown ?? '', /\*\*Symbol:\*\* data object|\*\*Type:\*\* `HS`/);
         assert.match(hover.markdown ?? '', /\*\*Type:\*\* `HS`/);
-        assert.match(hover.markdown ?? '', /\*\*Expression type:\*\* `HS`/);
+        assert.doesNotMatch(hover.markdown ?? '', /\*\*Expression type:\*\*/);
         assert.equal(f.references.lookup(hover.lookup.element)?.kind, 'bound');
     }
 });

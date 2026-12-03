@@ -6,9 +6,9 @@ import type { AstLookupResult } from '../../../ast/astLookupResult';
 import type { InterruptStatementNode } from '../../../ast/problem/statements/interruptStatementNode';
 
 const descriptions: Record<string, string> = {
-    ENABLE: 'Gibt den bezeichneten Interrupt frei, sodass zugehörige WHEN-Einplanungen bei seinem Auftreten wirksam werden.',
-    DISABLE: 'Sperrt den bezeichneten Interrupt, bis er durch ENABLE wieder freigegeben wird.',
-    TRIGGER: 'Löst den bezeichneten Interrupt zu Test- oder Simulationszwecken softwareseitig aus.'
+    ENABLE: 'Enables the interrupt so that associated WHEN schedules can take effect.',
+    DISABLE: 'Disables the interrupt until it is enabled again.',
+    TRIGGER: 'Triggers the interrupt in software for testing or simulation.'
 };
 
 export class InterruptStatementDocumentationProvider extends DocumentationProvider<InterruptStatementNode> {
@@ -16,6 +16,6 @@ export class InterruptStatementDocumentationProvider extends DocumentationProvid
         if (lookup.element !== node.keyword) return undefined;
         const operation = node.keyword.value;
         const description = descriptions[operation];
-        return description ? `# ${operation}\n\n${description}\n\nErwartet einen INTERRUPT-Namen.` : undefined;
+        return description ? `# ${operation}\n\n${description}\n\nRequires an INTERRUPT name.` : undefined;
     }
 }

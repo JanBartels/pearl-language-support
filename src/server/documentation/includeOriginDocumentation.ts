@@ -5,7 +5,7 @@ import * as path from 'path';
 import type { Location } from '../core/location';
 import { mapToOriginalLocation } from '../core/sourceOffset';
 import { filePathFromUri } from '../utility/uriUtils';
-import { md } from './markdownUtils';
+import { appendCodeField } from './markdownUtils';
 
 /** Only annotate definitions from other physical include files. */
 export function appendIncludeOriginDocumentation(
@@ -19,5 +19,5 @@ export function appendIncludeOriginDocumentation(
     if (declarationUri === cursorUri || declarationUri === rootUri) return markdown;
 
     const filename = path.basename(filePathFromUri(declarationUri));
-    return markdown + md`\n\n**Deklariert in Include-Datei:** \`${filename}\``;
+    return appendCodeField(markdown, 'Declared in', filename);
 }

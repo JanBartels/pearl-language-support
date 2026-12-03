@@ -9,10 +9,10 @@ import { DocumentationProvider } from '../../documentationProvider';
 export class AssignmentDocumentationProvider extends DocumentationProvider<AssignmentNode> {
     override getDocumentation(node: AssignmentNode, lookup: AstLookupResult): string | undefined {
         if (lookup.element === node.contOperator) {
-            return '# CONT-Zuweisung\n\nDas referenzierte Objekt wird beschrieben, nicht die Referenzvariable selbst.';
+            return '# CONT assignment\n\nAssigns to the referenced object rather than to the reference variable itself.';
         }
         return lookup.element === node.operator
-            ? '# Zuweisung\n\nDer Ausdruck rechts wird dem Ziel links zugewiesen. Typkompatibilität und Beschreibbarkeit werden semantisch geprüft.'
+            ? '# Assignment\n\nAssigns the value of the right-hand expression to the target on the left. The target must be writable and the types must be assignment-compatible.'
             : undefined;
     }
 }

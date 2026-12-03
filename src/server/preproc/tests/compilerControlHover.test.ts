@@ -32,12 +32,12 @@ test('compiler conditional hover uses stored evaluation for IF, arguments, ELSE 
     const result = await analyze(text);
     assert.equal(result.hasErrors(), false);
     const at = (needle: string, delta = 0) => hover(result, {uri, offset: text.indexOf(needle) + delta});
-    assert.match(at('#IF Flag')!, /Bedingung nicht erfüllt/);
+    assert.match(at('#IF Flag')!, /Condition not satisfied/);
     assert.match(at('Flag >')!, /#IF Flag > 0/);
-    assert.match(at('#ELSE')!, /ELSE-Zweig ist aktiv/);
-    assert.match(at('#FIN')!, /Bedingung nicht erfüllt/);
-    assert.match(at('#IFDEF')!, /Bedingung erfüllt/);
-    assert.match(at('Missing')!, /Bedingung erfüllt/);
+    assert.match(at('#ELSE')!, /ELSE branch is active/);
+    assert.match(at('#FIN')!, /Condition not satisfied/);
+    assert.match(at('#IFDEF')!, /Condition satisfied/);
+    assert.match(at('Missing')!, /Condition satisfied/);
     assert.equal(at('#IF Flag', 3), undefined); // whitespace
     assert.equal(at('#IF Flag', 12), undefined); // semicolon
     assert.equal(at('DCL Live'), undefined);
@@ -48,24 +48,24 @@ test('skipped, erroneous and unclosed conditions are not reported as successfull
     const result = await analyze(text);
     const first = text.indexOf('#IF Unknown');
     const last = text.lastIndexOf('#IF Unknown');
-    assert.match(hover(result, {uri, offset:first})!, /Bedingung nicht ausgewertet/);
-    assert.match(hover(result, {uri, offset:text.indexOf('#ELSE')})!, /ELSE-Zweig ist inaktiv/);
+    assert.match(hover(result, {uri, offset:first})!, /Condition not evaluated/);
+    assert.match(hover(result, {uri, offset:text.indexOf('#ELSE')})!, /ELSE branch is inactive/);
     const error = hover(result, {uri, offset:last})!;
-    assert.match(error, /nicht ausgewertet werden \(Fehler\)/);
-    assert.match(error, /Fehlererholung/);
-    assert.match(error, /nicht durch `#FIN` abgeschlossen/);
-    assert.doesNotMatch(error, /Bedingung erfüllt/);
+    assert.match(error, /Condition could not be evaluated/);
+    assert.match(error, /first branch is treated as active/);
+    assert.match(error, /no closing `#FIN`/);
+    assert.doesNotMatch(error, /Condition satisfied/);
 });
 
 test('switched comment hover describes enabled, disabled and unavailable switches only on the prefix', async () => {
     const text = header + '#DEFINE On = 1;\n#DEFINE Off = 0;\nDCL Wide INV FIXED(31) INIT(1), Var FIXED;\n!:On DCL A FIXED;\n!:Off ignored\n!:Missing ignored\n!:Wide ignored\n!:Var ignored\n#IF 0;\n!:On ignored\n#FIN;\nMODEND;';
     const result = await analyze(text);
     const at = (needle: string, delta = 0) => hover(result, {uri, offset:text.indexOf(needle) + delta});
-    assert.match(at('!:On', 2)!, /Zeilenrest ist aktiv/);
-    assert.match(at('!:Off')!, /Bedingung nicht erfüllt/);
-    assert.match(at('!:Missing')!, /nicht definiert/);
-    assert.match(at('!:Wide')!, /16-Bit-Konstantentyp/);
-    assert.match(at('!:Var')!, /keine benannte Konstante/);
+    assert.match(at('!:On', 2)!, /rest of the line is active/);
+    assert.match(at('!:Off')!, /Condition not satisfied/);
+    assert.match(at('!:Missing')!, /not defined/);
+    assert.match(at('!:Wide')!, /16-bit constant type/);
+    assert.match(at('!:Var')!, /not a named constant/);
     assert.equal(at('ignored'), undefined);
     assert.equal(hover(result,{uri,offset:text.lastIndexOf('!:On')}), undefined);
 });
@@ -84,8 +84,8 @@ test('repeated include executions preserve conditional and switch hover after st
         occurrenceSpan: occurrence.expandedSpan, ...(occurrence.source ? {occurrenceSource: occurrence.source} : {})});
     for (const token of ['#IF', 'Flag', '#ELSE', '#FIN', '!:Flag']) {
         const offset = shared.indexOf(token);
-        assert.match(at(offset, first)!, /Bedingung nicht erfüllt/);
-        assert.match(at(offset, second)!, /Bedingung erfüllt/);
+        assert.match(at(offset, first)!, /Condition not satisfied/);
+        assert.match(at(offset, second)!, /Condition satisfied/);
         assert.equal(hover(result, {uri:first.sourceUri,offset}), undefined);
     }
 });
@@ -95,7 +95,7 @@ test('condition opening and closing may be in different physical files', async (
     const result = decodeAnalysisResult(encodeAnalysisResult(await analyze(text, {'Start.INC':'#IF 0;\n'})));
     assert.equal(result.hasErrors(), false);
     const occurrence = result.includeOccurrences[0]!;
-    assert.match(hover(result, {uri:occurrence.sourceUri, offset:1, occurrenceSpan:occurrence.expandedSpan})!, /Bedingung nicht erfüllt/);
+    assert.match(hover(result, {uri:occurrence.sourceUri, offset:1, occurrenceSpan:occurrence.expandedSpan})!, /Condition not satisfied/);
     assert.match(hover(result, {uri, offset:text.indexOf('#FIN')})!, /#IF 0/);
 });
 
@@ -106,8 +106,8 @@ test('generated macro arguments keep macro hover and supplement it with the effe
     assert.match(hover(result,{uri,offset:text.indexOf('#IF')})!, /#IF 1/);
     const position = {uri,offset:text.indexOf('FLAG;')};
     const combined = compilerMacroDocumentation(result, position, false)!;
-    assert.match(combined, /# Macro[\s\S]*#define FLAG[\s\S]*#IF 1[\s\S]*Bedingung erfüllt/);
-    assert.equal(compilerMacroDocumentation(result,{uri,offset:text.indexOf('FLAG')},false)?.includes('Bedingung'), false);
+    assert.match(combined, /# Macro[\s\S]*#define FLAG[\s\S]*#IF 1[\s\S]*Condition satisfied/);
+    assert.equal(compilerMacroDocumentation(result,{uri,offset:text.indexOf('FLAG')},false)?.includes('Condition'), false);
 });
 
 
@@ -121,7 +121,7 @@ test('macro-created directive and multi-token condition have one effective hover
     const position = {uri, offset:text.lastIndexOf('OPEN')};
     for (const r of [result, restored]) {
         const combined = compilerMacroDocumentation(r, position, false)!;
-        assert.match(combined, /# Macro[\s\S]*#IF Flag > 0[\s\S]*Bedingung erfüllt/);
+        assert.match(combined, /# Macro[\s\S]*#IF Flag > 0[\s\S]*Condition satisfied/);
         const match = CompilerControlLookup.lookup(r.rootAnalysis.compilerControls, position);
         assert.equal(match?.directive, 'opening');
         assert.ok(match!.control.opening.anchors.filter(a => a.contains(position)).length > 1);
@@ -136,5 +136,5 @@ test('a single macro producing multiple control sites does not select an arbitra
     assert.equal(hover(result, position), undefined);
     const combined = compilerMacroDocumentation(result, position, false)!;
     assert.match(combined, /# Macro/);
-    assert.doesNotMatch(combined, /Bedingung erfüllt/);
+    assert.doesNotMatch(combined, /Condition satisfied/);
 });

@@ -86,8 +86,6 @@ Explicit precision \`${node.operand.precision.value}\` of the FIXED constant.
 # Named constant
 
 Identifier \`${node.operand.identifier.value}\` used as an operand of a constant FIXED expression.
-
-Whether the identifier denotes a permitted named constant is checked semantically.
 `;
                 }
 

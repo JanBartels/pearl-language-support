@@ -5,10 +5,12 @@ import type { SourceValue } from "../../../core/sourceValue";
 import { AstLookupResult } from "../../../ast/astLookupResult";
 
 import { DocumentationProvider } from "../../documentationProvider";
-import { appendSemanticConstantValue } from "../../semanticConstantValueDocumentation";
+import { appendSemanticSymbolDocumentation } from "../../semanticSymbolDocumentation";
+import { inlineCode } from '../../markdownUtils';
+import type { CallSignatureIndex } from '../../../semantic/callSignatureIndex';
+import { formatCallSignatures } from '../../callSignatureFormatting';
 
 import type { SemanticContext } from "../../../semantic/semanticContext";
-import { SymbolKind } from "../../../semantic/symbolKind";
 
 import { InitElementNode } from "../../../ast/problem/declarations/initElementNode";
 
@@ -18,13 +20,14 @@ export class InitElementDocumentationProvider
     override getDocumentation(
         node: InitElementNode,
         lookup: AstLookupResult,
-        semanticContext?: SemanticContext
+        semanticContext?: SemanticContext,
+        callSignatures?: CallSignatureIndex
     ): string | undefined {
 
         switch (node.value.kind) {
             case 'nil':
                 return lookup.element === node.value.keyword
-                    ? '# NIL\n\nNull pointer constant. Valid for REF initializations.'
+                    ? '# NIL\n\nNull reference constant.'
                     : undefined;
 
 
@@ -35,7 +38,8 @@ export class InitElementDocumentationProvider
                 if (lookup.element === node.value.identifier) {
                     return this.getIdentifierDocumentation(
                         node.value.identifier,
-                        semanticContext
+                        semanticContext,
+                        callSignatures
                     );
                 }
 
@@ -47,7 +51,7 @@ export class InitElementDocumentationProvider
                     return `
 # FLOAT initialization value
 
-Floating-point constant \`${node.value.literal.value}\` in an initialization list.
+Floating-point constant ${inlineCode(node.value.literal.value)}.
 `;
                 }
 
@@ -71,7 +75,7 @@ Character string constant in an initialization list.
                     return `
 # BIT initialization value
 
-Bit string constant \`${node.value.literal.value}\` in an initialization list.
+Bit string constant ${inlineCode(node.value.literal.value)}.
 `;
                 }
 
@@ -88,25 +92,17 @@ Bit string constant \`${node.value.literal.value}\` in an initialization list.
 
     private getIdentifierDocumentation(
         identifier: SourceValue<string>,
-        semanticContext?: SemanticContext
+        semanticContext?: SemanticContext,
+        callSignatures?: CallSignatureIndex
     ): string {
-        const documentation = `
-# Initialization identifier
-
-Identifier \`${identifier.value}\` used in an initialization list.
-
-Its meaning depends on the type of the object being initialized and is resolved semantically.
-`;
-
+        const documentation = `# ${inlineCode(identifier.value)}`;
         const symbol = semanticContext?.bindings.get(identifier);
-
-        if (!symbol || symbol.kind !== SymbolKind.DataObject) {
-            return documentation;
+        if (!symbol || !semanticContext) {
+            return `${documentation}\n\nIdentifier used in an initialization list.`;
         }
-
-        return appendSemanticConstantValue(
-            documentation,
-            semanticContext?.namedConstantValues.get(symbol)
-        );
+        const text = appendSemanticSymbolDocumentation(documentation, symbol, semanticContext,
+            formatCallSignatures(callSignatures?.getForElement(identifier)));
+        return semanticContext.referenceInitializerIdentifiers.has(identifier)
+            ? `${text}\n\nUsed as a reference target.` : text;
     }
 }

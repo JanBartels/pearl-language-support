@@ -79,7 +79,7 @@ test('PROC accepts unnamed FLOAT IDENT parameter with a result type', () => {
     const documentation = proc.documentationProvider().getDocumentation(
         proc, { node: proc, element: proc.name }, result.semantic
     );
-    assert.ok(documentation?.includes('1\nformal parameter(s)'));
+    assert.match(documentation ?? '', /\*\*Signature:\*\* `PROC\(FLOAT IDENT\) RETURNS\(BIT\)`/);
 });
 
 test('Named and unnamed parameters keep correct arity and order in signature', () => {

@@ -124,7 +124,7 @@ test('function name in RETURN shows the named formal parameters and result type'
     const functionHover = p.hover('F', 1);
     assert.match(functionHover, /\*\*Signature:\*\* `F\(I FIXED, Scale FLOAT\) RETURNS\(FIXED\)`/);
     assert.equal((functionHover.match(/\*\*Signature:\*\*/g) ?? []).length, 1);
-    assert.match(functionHover, /\*\*Expression type:\*\* `FIXED`/);
+    assert.doesNotMatch(functionHover, /\*\*Expression type:\*\*/);
     const arrayHover = p.hover('A', 1);
     assert.doesNotMatch(arrayHover, /\*\*Signature:\*\*/);
 });
@@ -176,4 +176,32 @@ test('function REF PROC aliases preserve documentary argument names in expressio
         R: PROC(I FIXED) RETURNS(FIXED); RETURN(F(I)); END;`);
     assert.match(p.hover('F', 0), /F\(Input FIXED\) RETURNS\(FIXED\)/);
     assert.match(p.hover('F', 1), /F\(Input FIXED\) RETURNS\(FIXED\)/);
+});
+
+test('functions and parameters have consistent presentation without duplicate result or passing information', () => {
+    const p = make(`F: PROC(A INV FIXED IDENT) RETURNS(FIXED); RETURN(A); END;
+        Main: TASK; DCL N FIXED; N = F(N); END;`);
+    for (const i of [0, 1]) {
+        const doc = p.hover('F', i);
+        assert.match(doc, /\*\*Symbol:\*\* function/);
+        assert.match(doc, /F\(A INV FIXED IDENT\) RETURNS\(FIXED\)/);
+        assert.doesNotMatch(doc, /\*\*Result type:\*\*/);
+        const param = p.hover('A', i);
+        assert.match(param, /\*\*Symbol:\*\* parameter/);
+        assert.match(param, /\*\*Passing mode:\*\* by identification \(IDENT\)/);
+        assert.equal((param.match(/Assignment protection/g) ?? []).length, 1);
+    }
+});
+
+test('evaluated constants have their own symbol kind and no repeated GLOBAL label', () => {
+    const p = make(`DCL Limit INV FIXED GLOBAL INIT(32);
+        DCL N FIXED GLOBAL; Main: TASK; N = Limit; END;`);
+    for (const i of [0,1]) {
+        const doc = p.hover('Limit', i);
+        assert.match(doc, /\*\*Symbol:\*\* global constant/);
+        assert.match(doc, /\*\*Evaluated value:\*\* `32`/);
+        assert.doesNotMatch(doc, /Global object|\*\*Initial value/);
+    }
+    assert.match(p.hover('N', 1), /\*\*Symbol:\*\* global variable/);
+    assert.doesNotMatch(p.hover('N', 1), /Global object/);
 });

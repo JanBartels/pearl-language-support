@@ -3,7 +3,7 @@
 
 import { DocumentationProvider } from '../../documentationProvider';
 import { AstLookupResult } from '../../../ast/astLookupResult';
-import { md } from '../../markdownUtils';
+import { md, inlineCode } from '../../markdownUtils';
 import { InterruptSystemDeclarationNode } from '../../../ast/system/declarations/interruptSystemDeclarationNode';
 
 export class InterruptDocumentationProvider
@@ -23,11 +23,7 @@ Declares an interrupt system object.
         }
 
         if (lookup.element===node.name) {
-            return md`
-# Interrupt declaration
-
-Declares the interrupt system object \`${node.name.value}\`.
-`;
+            return `# ${inlineCode(node.name.value)}\n\n**Symbol:** system interrupt`;
         }
 
         if (lookup.element===node.mask) {

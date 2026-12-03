@@ -9,18 +9,17 @@ import { md } from '../markdownUtils';
 export class MaxErrorSettingDocumentationProvider extends DocumentationProvider<MaxErrorSettingNode> {
     override getDocumentation(node: MaxErrorSettingNode, lookup: AstLookupResult): string | undefined {
         if (lookup.element !== node.keyword && lookup.element !== node.maximum) return undefined;
-        return md`# MAXERR — maximale Compilerfehler
+        return md`# MAXERR — compiler error limit
 
-Modulglobale RTOS-UH-Einstellung vor \`MODULE\` (Handbuch 5.3.1).
+Sets the error limit for the RTOS-UH compiler before \`MODULE\`.
 
 \`\`\`pearl
-MAXERR=10; ! RTOS-UH bricht beim elften Compilerfehler ab
-MAXERR=0;  ! RTOS-UH bricht beim ersten Compilerfehler ab
+MAXERR=10; ! Stop at the eleventh compiler error
+MAXERR=0;  ! Stop at the first compiler error
 \`\`\`
 
-Aktueller Wert: \`${node.maximum.value}\`.
+**Value:** \`${node.maximum.value}\`
 
-Unser Analysecompiler erfasst diese Option, begrenzt damit aber **nicht** die
-fortlaufende Diagnostik des LSP.`;
+This setting does not limit editor diagnostics.`;
     }
 }

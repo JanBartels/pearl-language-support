@@ -6,7 +6,7 @@ import { AstLookupResult } from '../../../ast/astLookupResult';
 import { lookupBoundSymbol } from '../../../semantic/bindingIndex';
 import type { SemanticContext } from '../../../semantic/semanticContext';
 import { DocumentationProvider } from '../../documentationProvider';
-import { md } from '../../markdownUtils';
+import { inlineCode } from '../../markdownUtils';
 import { appendSemanticSymbolDocumentation } from '../../semanticSymbolDocumentation';
 import type { CallSignatureIndex } from '../../../semantic/callSignatureIndex';
 import { formatCallSignatures } from '../../callSignatureFormatting';
@@ -22,18 +22,15 @@ export class NamedTypeDocumentationProvider extends DocumentationProvider<NamedT
             return undefined;
         }
 
-        const documentation = md`
-# Named type
-
-Reference to the user-defined type \`${node.name.value}\`.
-`;
+        const documentation = `# ${inlineCode(node.name.value)}`;
+        const fallback = `${documentation}\n\nNamed type.`;
 
         if (!semanticContext) {
-            return documentation;
+            return fallback;
         }
 
         const symbol = lookupBoundSymbol(semanticContext.bindings, node.name);
         return symbol ? appendSemanticSymbolDocumentation(documentation, symbol, semanticContext,
-            formatCallSignatures(callSignatures?.getForElement(node.name))) : documentation;
+            formatCallSignatures(callSignatures?.getForElement(node.name))) : fallback;
     }
 }

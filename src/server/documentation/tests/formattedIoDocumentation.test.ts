@@ -32,12 +32,12 @@ test('GET, PUT, CONVERT and format item keywords provide contextual hover', () =
 });
 
 test('R reference and named FORMAT declaration have resolvable documentation', () => {
-    const result = analyzeFormattedIo('PUT A TO Disk BY R(Later);', '', 'Later: FORMAT (F(3));');
+    const result = analyzeFormattedIo('PUT A TO Disk BY R(Later_Format);', '', 'Later_Format: FORMAT (F(3));');
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.diagnostics, []);
     const reference = result.statements[0].formats!.items[0].reference!.identifier;
-    assert.match(documentationFor(result, reference) ?? '', /^# Later/);
-    assert.match(documentationFor(result, result.declarations[0].name) ?? '', /^# Later/);
+    assert.match(documentationFor(result, reference) ?? '', /^# `Later_Format`/);
+    assert.match(documentationFor(result, result.declarations[0].name) ?? '', /^# `Later_Format`/);
 });
 
 test('B1 format keyword provides the same binary-format semantics as B in hover', () => {
@@ -46,7 +46,7 @@ test('B1 format keyword provides the same binary-format semantics as B in hover'
     assert.deepEqual(result.diagnostics, []);
     const formats = result.statements[0].formats!.items;
     assert.match(documentationFor(result, formats[0].keyword!) ?? '', /^# B1\n/);
-    assert.match(documentationFor(result, formats[0].keyword!) ?? '', /identisch mit B/);
+    assert.match(documentationFor(result, formats[0].keyword!) ?? '', /equivalent to B/);
     assert.match(documentationFor(result, formats[1].keyword!) ?? '', /^# B\n/);
 });
 
@@ -59,6 +59,6 @@ test('formatted I/O hover explains the RTOS-UH restriction on field transfers', 
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.diagnostics, []);
     for (const statement of result.statements) {
-        assert.match(documentationFor(result, statement.keyword) ?? '', /keine ganzen Felder|Vollständige Felder/);
+        assert.match(documentationFor(result, statement.keyword) ?? '', /not (?:permit )?whole arrays/);
     }
 });

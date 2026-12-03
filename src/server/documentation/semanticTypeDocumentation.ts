@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
-import { SemanticType, SemanticTypeKind } from '../semantic/semanticType';
+import { ProcedureParameterType, SemanticType, SemanticTypeKind } from '../semantic/semanticType';
 
 export function formatSemanticType(type: SemanticType): string {
     switch (type.kind) {
@@ -52,9 +52,7 @@ export function formatSemanticType(type: SemanticType): string {
 
         case SemanticTypeKind.Procedure:
             const procedureKeyword = type.callingConvention === 'C' ? 'PROC_C' : 'PROC';
-            return `${procedureKeyword}${type.parameters.length ? `(${type.parameters.map(p =>
-                `${p.assignmentProtected ? 'INV ' : ''}${p.type ? formatSemanticType(p.type) : '?'}${p.byIdentification ? ' IDENT' : ''}`
-            ).join(', ')})` : ''}${type.hasResult
+            return `${procedureKeyword}${type.parameters.length ? `(${type.parameters.map(p => formatProcedureParameter(p)).join(', ')})` : ''}${type.hasResult
                 ? ` RETURNS(${type.resultType ? formatSemanticType(type.resultType) : '?'})` : ''}`;
 
         case SemanticTypeKind.Reference:
@@ -72,4 +70,10 @@ function formatArrayDimension(dimension: { readonly lowerBound: bigint; readonly
     return dimension.lowerBound === BigInt(1)
         ? dimension.upperBound.toString()
         : `${dimension.lowerBound}:${dimension.upperBound}`;
+}
+
+/** The same PEARL parameter notation for types, calls and operator signatures. */
+export function formatProcedureParameter(parameter: ProcedureParameterType, name?: string): string {
+    return `${name ? `${name} ` : ''}${parameter.assignmentProtected ? 'INV ' : ''}`
+        + `${parameter.type ? formatSemanticType(parameter.type) : '?'}${parameter.byIdentification ? ' IDENT' : ''}`;
 }

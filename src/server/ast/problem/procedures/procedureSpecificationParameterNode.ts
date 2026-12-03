@@ -6,6 +6,7 @@ import { SourceOffset } from '../../../core/sourceOffset';
 import { AstKind } from '../../astKind';
 import { AstLookupResult } from '../../astLookupResult';
 import { AstNode } from '../../astNode';
+import { ProcedureSpecificationParameterDocumentationProvider } from '../../../documentation/problem/procedures/procedureSpecificationParameterDocumentationProvider';
 import { VirtualDimensionListNode } from '../dimensions/virtualDimensionListNode';
 import { OneIdentifierOrListNode } from '../identifiers/oneIdentifierOrListNode';
 import { FormalParameterTypeNode } from '../declarations/formalParameterNode';
@@ -14,6 +15,8 @@ import { FormalParameterTypeNode } from '../declarations/formalParameterNode';
  * One syntactic group owns one type subtree, even if it denotes several parameters.
  */
 export class ProcedureSpecificationParameterNode extends AstNode {
+    private static readonly provider = new ProcedureSpecificationParameterDocumentationProvider();
+
     constructor(
         public readonly identifiers: OneIdentifierOrListNode | undefined,
         public readonly dimensions: VirtualDimensionListNode | undefined,
@@ -31,7 +34,9 @@ export class ProcedureSpecificationParameterNode extends AstNode {
     get name(): SourceValue<string> | undefined { return this.identifiers?.identifiers[0]; }
     get parameterCount(): number { return this.identifiers?.identifiers.length ?? 1; }
 
-    override documentationProvider(): undefined { return undefined; }
+    override documentationProvider(): ProcedureSpecificationParameterDocumentationProvider {
+        return ProcedureSpecificationParameterNode.provider;
+    }
     override lookupSourceValue(position: SourceOffset): AstLookupResult | undefined {
         return this.identifiers?.lookupSourceValue(position)
             ?? this.dimensions?.lookupSourceValue(position)
