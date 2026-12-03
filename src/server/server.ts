@@ -56,6 +56,8 @@ import { collectCrossUnitUnusedFacts } from './lsp/crossUnitUnusedFacts';
 import { mapLspLocation } from './lsp/lspLocationMapper';
 import { createHover } from './lsp/createHover';
 import { findReferences } from './lsp/findReferences';
+import { documentHighlightsForSource } from './lsp/createDocumentHighlights';
+import { CallHierarchyProvider } from './lsp/callHierarchy';
 import { findMacroReferences } from './lsp/findMacroReferences';
 import { identifierEndFallbackPosition } from './lsp/identifierEndFallback';
 import { ConnectionLogger } from './utility/logging/connectionLogger';
@@ -123,6 +125,7 @@ const settingsManager = new SettingsManager(connection);
 
 const documents = new TextDocuments(TextDocument);
 const documentRegistry = new DocumentRegistry(documents);
+const callHierarchy = new CallHierarchyProvider(documentRegistry);
 // Initialized synchronously in onInitialize, before any folder or document
 // analysis may be queued. A settings change restarts the LSP server instead of
 // replacing a scheduler or executor while requests are still in flight.
@@ -307,6 +310,8 @@ connection.onInitialize((params: InitializeParams) => {
       definitionProvider: true,
       declarationProvider: true,
       referencesProvider: true,
+      documentHighlightProvider: true,
+      callHierarchyProvider: true,
       signatureHelpProvider: {
         triggerCharacters: ['(', ','],
         retriggerCharacters: [',']
@@ -754,6 +759,22 @@ connection.onReferences(params => {
 // ------------------------------
 // END TEMP-NAV-DEBUG
 
+// Document Highlights (current document / selected include execution)
+// ------------------------------
+
+connection.onDocumentHighlight(params =>
+    documentHighlightsForSource(params.textDocument.uri, params.position, documentRegistry));
+
+// ------------------------------
+// Call Hierarchy (snapshot-bound semantic call index)
+// ------------------------------
+
+connection.languages.callHierarchy.onPrepare(params =>
+    callHierarchy.prepare(params.textDocument.uri, params.position));
+connection.languages.callHierarchy.onIncomingCalls(params => callHierarchy.incoming(params.item));
+connection.languages.callHierarchy.onOutgoingCalls(params => callHierarchy.outgoing(params.item));
+
+// ------------------------------
 // Signature Help (compiler-side call position index)
 // ------------------------------
 

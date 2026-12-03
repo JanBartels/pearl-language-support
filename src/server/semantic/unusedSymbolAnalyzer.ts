@@ -40,7 +40,7 @@ export class UnusedSymbolAnalyzer {
         const classifier = new SymbolAccessClassifier(semantic);
 
         for (const [identifier, symbol] of semantic.bindings) {
-            if (!this.isDeclaration(identifier, symbol) || !this.isCandidate(symbol)) {
+            if (!this.isDeclaration(identifier, symbol) || !this.isUsageCandidate(symbol)) {
                 continue;
             }
 
@@ -82,14 +82,18 @@ export class UnusedSymbolAnalyzer {
             const initialized = definitionSymbol.kind === SymbolKind.DataObject
                 && (definitionSymbol.hasInitializationAttribute === true
                     || semantic.initialValues.has(definitionSymbol));
-            const unused = references.length === 0 && !externallyVisible && !implicitlyUsed;
+            // Components can also participate in whole-aggregate accesses. Their
+            // explicit accesses are useful for navigation, but absence of such
+            // accesses does not prove that the component is unused.
+            const component = definitionSymbol.kind === SymbolKind.StructComponent;
+            const unused = !component && references.length === 0 && !externallyVisible && !implicitlyUsed;
             usages.push({ symbol: definitionSymbol, declaration, references, accesses,
                 read, written, addressTaken, uncertain, initialized,
                 externallyVisible, implicitlyUsed, unused });
 
             // Do not cascade warnings at erroneous declaration sites. Keep
             // diagnostics separate from the reusable usage information.
-            if (this.hasDeclarationError(semantic, declaration)) continue;
+            if (component || this.hasDeclarationError(semantic, declaration)) continue;
             if (unused) {
                 diagnostics.push({
                     code: SemanticDiagnosticCode.UnusedSymbol,
@@ -151,7 +155,7 @@ export class UnusedSymbolAnalyzer {
         return identifier === symbol.name || identifier === symbol.definition;
     }
 
-    private isCandidate(symbol: SemanticSymbol): boolean {
+    private isUsageCandidate(symbol: SemanticSymbol): boolean {
         switch (symbol.kind) {
             case SymbolKind.DataObject:
             case SymbolKind.Type:
@@ -161,14 +165,13 @@ export class UnusedSymbolAnalyzer {
             case SymbolKind.Task:
             case SymbolKind.Format:
             case SymbolKind.Label:
+            case SymbolKind.StructComponent:
                 // Unresolved REF type placeholders have no real declaration.
                 return symbol.kind !== SymbolKind.Type || symbol.definition !== undefined;
 
             // Loop control variables participate implicitly in FOR execution.
-            // STRUCT components can be used as part of their aggregate value.
-            // Neither has a reliable independent "unused" meaning yet.
+            // Loop control accesses do not yet have an independent usage model.
             case SymbolKind.LoopControlVariable:
-            case SymbolKind.StructComponent:
             case SymbolKind.Module:
                 return false;
         }

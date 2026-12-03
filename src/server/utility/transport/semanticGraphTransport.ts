@@ -12,6 +12,8 @@ import type { Location } from '../../core/location';
 import type { ProblemTag } from '../../core/problemTag';
 import type { Source } from '../../source/source';
 import { SemanticContext } from '../../semantic/semanticContext';
+import { SemanticCallIndex } from '../../semantic/semanticCallIndex';
+import { SemanticCallModel, type SemanticCallable, type SemanticCall, type SemanticCallTarget } from '../../semantic/semanticCallModel';
 import { OperatorBindingIndex } from '../../semantic/operatorBindingIndex';
 import type { OperatorSignature } from '../../semantic/operatorDeclarationIndex';
 import { SemanticTypeKind, type SemanticType, type StructComponentType } from '../../semantic/semanticType';
@@ -42,7 +44,7 @@ import type { SourceLocationWire } from './sourceGraphTransport';
  * produce Symbol -> Type -> Symbol cycles. Decoding allocates their plain data
  * records first, then populates them using the same identity tables.
  */
-export const SEMANTIC_GRAPH_TRANSPORT_VERSION = 7 as const;
+export const SEMANTIC_GRAPH_TRANSPORT_VERSION = 8 as const;
 
 type TypePayload =
     | { readonly kind: SemanticTypeKind.Fixed | SemanticTypeKind.Float; readonly precision?: number }
@@ -142,7 +144,20 @@ interface OperatorSignatureWire {
     readonly resultType?: number;
 }
 
+type CallableWire = Omit<SemanticCallable, 'declaration' | 'start' | 'end'> & {
+    readonly declaration: number; readonly start: number; readonly end?: number;
+};
+type CallTargetWire =
+    | { readonly kind: 'static'; readonly declaration: number }
+    | { readonly kind: 'indirect'; readonly reference?: number }
+    | Extract<SemanticCallTarget, {kind: 'builtin' | 'unresolved'}>;
+type CallWire = Omit<SemanticCall, 'caller' | 'site' | 'target'> & {
+    readonly caller?: number; readonly site: number; readonly target: CallTargetWire;
+};
+
 export interface SemanticContextWire {
+    readonly callables: readonly CallableWire[];
+    readonly calls: readonly CallWire[];
     readonly operatorDeclarations: readonly (readonly [number, OperatorSignatureWire])[];
     readonly operatorBindings: readonly (readonly [number, number])[];
     readonly typeDefinitions: readonly (readonly [number, number])[];
@@ -443,6 +458,13 @@ export class SemanticGraphEncoder {
         const map=<K,V,R>(entries:ReadonlyMap<K,V>, key:(x:K)=>number, value:(x:V)=>R):readonly (readonly [number,R])[] =>
             [...entries].map(([k,val]):readonly [number,R]=>[key(k),value(val)]);
         const contextWire:SemanticContextWire={
+            callables: context.calls.model.callables.map(c => ({kind:c.kind, implementation:c.implementation,
+                declaration:v(c.declaration), start:v(c.start), ...(c.end?{end:v(c.end)}:{})})),
+            calls: context.calls.model.calls.map(c => ({site:v(c.site), form:c.form, validation:c.validation,
+                ...(c.caller?{caller:v(c.caller)}:{}), target: c.target.kind==='static'
+                    ? {kind:'static', declaration:v(c.target.declaration)}
+                    : c.target.kind==='indirect' ? {kind:'indirect', ...(c.target.reference?{reference:v(c.target.reference)}:{})}
+                    : {...c.target}})),
             operatorDeclarations:map(context.operators.declarations,v,o=>({
                 parameters:o.parameters.map(p=>({name:v(p.name),
                     ...(p.type===undefined?{}:{type:t(p.type)}),
@@ -682,6 +704,29 @@ export function decodeSemanticGraphBundle(
             resultType:signature.resultType===undefined?undefined:resolveType(signature.resultType)
         });
     }
+    if (!Array.isArray(c.callables) || !Array.isArray(c.calls)) throw new Error('Malformed call model transport');
+    const callables: SemanticCallable[] = c.callables.map((item: CallableWire): SemanticCallable => {
+        const anchors = {declaration:v(item.declaration),start:v(item.start),...(item.end===undefined?{}:{end:v(item.end)})};
+        if (item.implementation === 'interface' && item.kind === 'procedure') return {...anchors,kind:'procedure',implementation:'interface'};
+        if (item.implementation === 'body' && ['procedure','operator','task'].includes(item.kind)) return {...anchors,kind:item.kind,implementation:'body'};
+        throw new Error('Malformed callable transport');
+    });
+    const calls: SemanticCall[] = c.calls.map((item: CallWire): SemanticCall => {
+        if (!['statement','function','operator'].includes(item.form) || !['accepted','notAccepted','unchecked'].includes(item.validation)) throw new Error('Malformed call transport');
+        let target: SemanticCallTarget;
+        switch (item.target.kind) {
+            case 'static': target={kind:'static',declaration:v(item.target.declaration)}; break;
+            case 'indirect': target={kind:'indirect',...(item.target.reference===undefined?{}:{reference:v(item.target.reference)})}; break;
+            case 'builtin':
+                if (typeof item.target.name !== 'string') throw new Error('Malformed builtin call target');
+                target={kind:'builtin',name:item.target.name}; break;
+            case 'unresolved':
+                if (!['unknown','ambiguous','not-callable'].includes(item.target.reason)) throw new Error('Malformed unresolved call target');
+                target={kind:'unresolved',reason:item.target.reason}; break;
+            default: throw new Error('Malformed call target transport');
+        }
+        return {caller:item.caller===undefined?undefined:v(item.caller),site:v(item.site),form:item.form,validation:item.validation,target};
+    });
     const context=new SemanticContext(
         map(c.typeDefinitions,id=>resolveSymbol(id) as TypeSymbol,resolveType),
         map(c.bindings,v,resolveSymbol),
@@ -701,7 +746,8 @@ export function decodeSemanticGraphBundle(
         new Set(c.monadicOperatorBindings.map(v)),
         new Set(c.referenceInitializerIdentifiers.map(v)),
         mapData(c.nameAccessProtections,v,x=>x),
-        new OperatorBindingIndex(operatorDeclarations,map(c.operatorBindings,v,v))
+        new OperatorBindingIndex(operatorDeclarations,map(c.operatorBindings,v,v)),
+        new SemanticCallIndex(new SemanticCallModel(callables,calls))
     );
     let referenceIndex:SymbolReferenceIndex|undefined;
     let resolutionIndex:SymbolReferenceResolutionIndex|undefined;

@@ -3,7 +3,7 @@
 
 import type { Location as LspLocation, Position } from 'vscode-languageserver';
 import type { Source } from '../source/source';
-import { AMBIGUOUS_MACRO_OCCURRENCE, type MacroOccurrenceIndex } from '../preproc/macroOccurrenceIndex';
+import { AMBIGUOUS_MACRO_OCCURRENCE, type MacroOccurrenceIndex, type MacroOccurrenceLookup } from '../preproc/macroOccurrenceIndex';
 import type { DocumentRegistry } from '../utility/documentRegistry';
 import { mapLspLocation } from './lspLocationMapper';
 import { identifierEndFallbackPosition } from './identifierEndFallback';
@@ -20,18 +20,7 @@ export function findMacroReferences(
     registry: DocumentRegistry,
     occurrenceSource?: Source
 ): LspLocation[] | undefined {
-    const document = registry.get(uri);
-    if (!document) return undefined;
-
-    const lookup = (point: Position) => index.lookupAt({uri, offset: document.offsetAt(point),
-        ...(occurrenceSource ? {occurrenceSource} : {})});
-    let occurrence = lookup(position);
-    if (occurrence === undefined) {
-        const fallback = identifierEndFallbackPosition(document, position);
-        if (fallback) {
-            occurrence = lookup(fallback);
-        }
-    }
+    const occurrence = lookupMacroOccurrence(index, uri, position, registry, occurrenceSource);
     if (occurrence === undefined) return undefined;
     if (occurrence === AMBIGUOUS_MACRO_OCCURRENCE) return [];
 
@@ -56,6 +45,29 @@ export function findMacroReferences(
         left.uri.localeCompare(right.uri)
         || comparePositions(left.range.start, right.range.start)
         || comparePositions(left.range.end, right.range.end));
+}
+
+/** Shared macro precedence and cursor fallback. */
+export function lookupMacroOccurrence(
+    index: MacroOccurrenceIndex,
+    uri: string,
+    position: Position,
+    registry: DocumentRegistry,
+    occurrenceSource?: Source
+): MacroOccurrenceLookup {
+    const document = registry.get(uri);
+    if (!document) return undefined;
+
+    const lookup = (point: Position) => index.lookupAt({uri, offset: document.offsetAt(point),
+        ...(occurrenceSource ? {occurrenceSource} : {})});
+    let occurrence = lookup(position);
+    if (occurrence === undefined) {
+        const fallback = identifierEndFallbackPosition(document, position);
+        if (fallback) {
+            occurrence = lookup(fallback);
+        }
+    }
+    return occurrence;
 }
 
 function comparePositions(left: Position, right: Position): number {

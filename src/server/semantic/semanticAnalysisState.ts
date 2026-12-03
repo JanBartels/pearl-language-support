@@ -33,6 +33,8 @@ import type { VirtualDimensionListNode } from '../ast/problem/dimensions/virtual
 import { DimensionBoundariesNode } from '../ast/problem/dimensions/dimensionBoundariesNode';
 import { createEnvironment, introduceSymbol, type Environment } from './environment';
 import { compilerFamilyConstant, type CompilerFamily } from './compilerConstants';
+import { SemanticCallCollector } from './semanticCallCollector';
+import type { SemanticCallForm, SemanticCallTarget, CallValidation } from './semanticCallModel';
 import { SemanticContext } from './semanticContext';
 import { DEFAULT_TIME_RESOLUTION } from './moduleConfiguration';
 import type { ModuleConfiguration, TimeResolution } from './moduleConfiguration';
@@ -185,6 +187,7 @@ export class SemanticAnalysisState implements
     readonly declarationIndex = new DeclarationIndex();
     readonly typeIndex = new TypeIndex();
     readonly operatorDeclarations = new OperatorDeclarationIndex();
+    readonly callCollector = new SemanticCallCollector();
     readonly operatorBindings = new Map<SourceValue<string>, OperatorOverload>();
     readonly systemObjectIndex = new SystemObjectIndex();
     readonly scopes = new Map<AstNode, Scope>();
@@ -312,7 +315,8 @@ export class SemanticAnalysisState implements
             new OperatorBindingIndex(
                 new Map([...this.operatorDeclarations.values()].map(overload => [overload.name, overload])),
                 new Map([...this.operatorBindings].map(([site, overload]) => [site, overload.name]))
-            )
+            ),
+            this.callCollector.finish(this.localSpecificationRelations)
         );
     }
 
@@ -331,6 +335,26 @@ export class SemanticAnalysisState implements
 
     recordExpressionType(expression: ExpressionNode, type: SemanticType): void {
         this.expressionTypes.set(expression, type);
+    }
+
+    recordCall(node: AstNode, site: SourceValue<string>, form: SemanticCallForm,
+        target: SemanticCallTarget, validation: CallValidation): void {
+        this.callCollector.record(node, site, form, target, validation);
+    }
+
+    recordProcedureAddress(expression: ExpressionNode): void {
+        let node: ExpressionNode | undefined = expression;
+        while (node instanceof ParenthesizedExpressionNode) node = node.expression;
+        if (node instanceof NameExpressionNode && node.segments.length === 1 && !node.segments[0]!.suffix) {
+            this.callCollector.procedureAddress(node.segments[0]!.identifier);
+        }
+    }
+
+    boundCallTarget(site: SourceValue<string>): SemanticCallTarget {
+        const symbol = this.bindings.get(site);
+        return symbol?.kind === SymbolKind.Procedure
+            ? { kind: 'static', declaration: symbol.name }
+            : { kind: 'indirect', ...(symbol ? { reference: symbol.name } : {}) };
     }
 
     bindOperator(source: SourceValue<string>, overload: OperatorOverload): void {

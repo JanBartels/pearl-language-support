@@ -53,6 +53,101 @@ Die Farbgebung orientiert sich an clangd und VS Code Dark+.
 
 Die Farbgebung kann über die VS-Code-Einstellungen angepasst werden.
 
+### Symbolvorkommen hervorheben (Document Highlights)
+
+Wenn du den Cursor auf einen Bezeichner, ein Makro oder einen benutzerdefinierten Operator setzt, hebt der Language Server die semantisch zusammengehörigen Vorkommen in der aktuellen Datei hervor. Du musst dazu weder Text markieren noch eine Referenzsuche starten.
+
+Die Hervorhebung berücksichtigt Gültigkeitsbereiche, einzelne Operatorüberladungen und den ausgewählten Include-Kontext. Anders als „Find All References“ zeigt sie nur Vorkommen im aktuellen Dokument an.
+
+Es werden drei Arten von Hervorhebungen unterschieden:
+
+| Kategorie | Bedeutung | Empfohlene Hintergrundfarbe (Dark+) |
+|---|---|---|
+| Read | Lesen eines gespeicherten Wertes | Blau (`#0088FF66`) |
+| Write | Schreibzugriff | Orange (`#FF880066`) |
+| Text | Deklaration, Adress-, Typ-, Dimensions- und Compilerverwendungen sowie sonstige neutrale Vorkommen | Grau (`#88888866`) |
+
+Viele VS-Code-Themes unterscheiden diese Kategorien farblich kaum. Für eine deutlich sichtbare Unterscheidung kannst du die Farben selbst einstellen:
+
+1. Öffne die Befehlspalette mit `Strg+Shift+P`.
+2. Suche nach `settings json`.
+3. Wähle **Preferences: Open Workspace Settings (JSON)** für die Einstellungen des aktuellen Projekts (`.vscode/settings.json`) oder **Preferences: Open User Settings (JSON)** für deine globalen Benutzereinstellungen.
+4. Ergänze die folgenden Einstellungen und speichere mit `Strg+S`:
+
+```json
+{
+    "editor.occurrencesHighlight": "singleFile",
+    "workbench.colorCustomizations": {
+        "editor.wordHighlightBackground": "#0088FF66",
+        "editor.wordHighlightStrongBackground": "#FF880066",
+        "editor.wordHighlightTextBackground": "#88888866"
+    }
+}
+```
+
+Falls `workbench.colorCustomizations` bereits vorhanden ist, füge die drei Farbeinträge in das bestehende Objekt ein, anstatt einen zweiten gleichnamigen Eintrag anzulegen. Andere Einstellungen bleiben erhalten. Die Farben werden normalerweise unmittelbar nach dem Speichern wirksam.
+
+Die Farbwerte sind für ein dunkles Theme vorgesehen. Die letzten beiden Hex-Ziffern (`66`) geben die Deckkraft des Hintergrunds an. Da `workbench.colorCustomizations` sprachübergreifend wirkt, setzt die Extension diese Farben nicht selbst. Workspace-Einstellungen gelten für alle Sprachen im jeweiligen Projekt, Benutzereinstellungen entsprechend global.
+
+**Testbeispiel:**
+
+```pearl
+MODULE HighlightTest;
+PROBLEM;
+
+Test: PROC;
+    DCL Counter FIXED(31);
+    DCL Result FIXED(31);
+
+    Counter = 0;
+    Counter = Counter + 1;
+    Result = Counter;
+    Result = SIZEOF(Counter);
+END;
+
+MODEND;
+```
+
+Setze den Cursor auf `Counter`. Die Deklaration und der Operand von `SIZEOF` sollten grau, die beiden Schreibzugriffe orange und die beiden wertlesenden Zugriffe blau hinterlegt sein. `SIZEOF` benötigt bei dieser Variablen nur die Typinformation, nicht den gespeicherten Wert.
+
+### Aufrufhierarchie (Call Hierarchy)
+
+Setze den Cursor auf eine PROC-/ENTRY-Deklaration, eine TASK-Deklaration oder einen benutzerdefinierten Operator. Auch die gebundenen Vorkommen können als Ausgangspunkt dienen. Wähle im Kontextmenü **Show Call Hierarchy** (Aufrufhierarchie anzeigen) oder verwende die Befehlspalette (`Strg+Shift+P`) und suche nach `Call Hierarchy`. Die Tastenkombination ist bei der Standardbelegung unter Windows und Linux `Shift+Alt+H`.
+
+In der geöffneten Aufrufhierarchie (in der Referenzansicht von VS Code) findest du oben in der Titelleiste der Ergebnisansicht ein Symbol zum Wechsel der Aufrufrichtung. Fahre mit der Maus über das Symbol, um den Namen der Aktion zu sehen:
+
+- **Show Incoming Calls**: Wer ruft die ausgewählte Prozedur bzw. den Operator auf?
+- **Show Outgoing Calls**: Welche Prozeduren und Operatoren werden von der ausgewählten Programmeinheit aufgerufen?
+
+Die Schaltfläche zeigt jeweils die Aktion zum Wechsel in die andere Richtung an, nicht die aktuelle Richtung. Alternativ kannst du einen Eintrag im Hierarchiebaum mit der rechten Maustaste anklicken und dort die gewünschte Aufrufrichtung wählen. Klappe die Einträge auf, um weitere Aufrufebenen zu verfolgen. Die genaue Anordnung der Schaltflächen hängt von der VS-Code-Version und der Fensterbreite ab.
+
+Ein Beispiel:
+
+```pearl
+MODULE CallTest;
+PROBLEM;
+
+Helper: PROC;
+END;
+
+Work: PROC;
+    CALL Helper;
+    CALL Helper;
+END;
+
+Runner: TASK;
+    CALL Work;
+END;
+
+MODEND;
+```
+
+Bei `Helper` erscheint `Work` als Aufrufer (zwei Aufrufstellen); bei `Work` erscheinen `Runner` als Aufrufer und `Helper` als aufgerufene Prozedur. Operatorüberladungen werden anhand ihrer konkreten Signatur unterschieden. Lokale SPC/PROC-Paare bilden ein Ziel. Bekannte, aber fehlerhafte Aufrufversuche werden als solche gekennzeichnet.
+
+Die Hierarchie gilt für die analysierte Übersetzungseinheit und den beim Öffnen ausgewählten Include-Kontext. Nach einer Neuanalyse muss die Hierarchie gegebenenfalls neu geöffnet werden. Ein Wechsel des Include-Kontexts ändert eine bereits geöffnete Hierarchie nicht. Die Standard-LSP-Schnittstelle kann nur Aufrufbereiche in der Datei des Aufrufers anzeigen; bei Aufrufen in anderen Include-Dateien bleibt die Beziehung erhalten, die betreffenden Bereiche werden ausgelassen und im Detailtext gezählt.
+
+Indirekte Aufrufe über REF PROC, Builtins und unbekannte Ziele werden nicht als statische Zielknoten angezeigt. REF-Adressübertragungen und TASK-Aktivierungen sind keine Prozeduraufrufe. Die Hierarchie ist kein Nachweis der Laufzeitausführung und verknüpft keine externen GLOBAL-Symbole über Modulgrenzen.
+
 ### PEARL-Include-Dateien in VS Code
 
 RTOS-UH verwendet für PEARL-Include-Dateien häufig die Dateiendungen `.h` und `.H`. VS Code erkennt diese standardmäßig als C/C++-Headerdateien.

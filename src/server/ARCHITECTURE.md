@@ -6707,3 +6707,478 @@ oder Laufzeitproben. Offene Aufgaben wie allgemeine PEARL-
 Konstantenausdruecke, komplexe Metadatenoperanden, REF-RETURN in
 Operatorruempfen sowie interprozedurale Effekte und Kontrollfluss sind
 nicht als durch diese Runde geloest anzusehen.
+
+# V0.5.4 – LSP-Navigationsinfrastruktur (Paket 01: Bestandsaufnahme)
+
+Ausgangspunkt ist der rekonstruierte Quellstand nach V0.5.3 und dessen
+Symbolverwendungsanalyse. Die noch ausstehenden Originalcompilerproben
+OPERATOR12 betreffen die Ueberladungsentscheidung, nicht die hier
+beschriebene Verwendung bereits abgeschlossener semantischer Bindungen.
+Dieses Paket legt einen Arbeitsplan fest; es implementiert keine neuen
+Provider und aendert keine bestehenden Laufzeit- oder Diagnoseentscheidungen.
+
+## Vorhandene Infrastruktur
+
+- `DocumentRegistry.getAnalysisResultForSource()` waehlt die gueltige
+  Analyse der Uebersetzungseinheit zum Dokumentstand. Fuer Includes gilt
+  die bestehende Auswahl eines eindeutigen Kontexts. `getSourceLookupPosition()`
+  uebernimmt bei wiederholten Includes expandedSpan und occurrenceSource.
+  Kein Provider darf stattdessen einen beliebigen Parent-Kontext waehlen.
+- `SymbolOccurrenceIndex` gruppiert Deklarationen und Referenzen nach
+  semantischer SourceValue-Identitaet, einschliesslich lokaler SPC/PROC-
+  Beziehungen. `OperatorBindingIndex` besitzt entsprechende Gruppen fuer
+  die tatsaechlich ausgewaehlten Ueberladungen. `MacroOccurrenceIndex`
+  bleibt eine separate Praeprozessorstruktur mit eigener Identitaet.
+- `SymbolUsageIndex.lookupAccess()` liefert die Zugriffskategorie des
+  einzelnen gebundenen SourceValue. Zusammenfassende read/written-Flags
+  sind keine Klassifikation eines einzelnen Vorkommens. Die Daten sind
+  bereits transportierbar.
+- `findReferences()` waehlt heute eine Vorkommensgruppe durch physische
+  Positionssuche mit optionaler Include-Eingrenzung. Es verwirft mehrdeutige
+  Gruppen, verwendet Identifier-End- und Operator-End-Fallback und bildet
+  erst danach die Ergebnisse auf physische Locations ab. Makros werden
+  vorher separat in `findMacroReferences()` behandelt. `lookupDefinitionTarget()`
+  benutzt dagegen den AST und weitere Praeprozessorinformationen; Definition
+  und Find References haben unterschiedliche fachliche Rueckgaben.
+- `mapLspLocation()` bildet Compiler-Locations auf Originalquellen ab.
+  Die bestehende read-only Kontextbestimmung fuer Definitionsnavigation
+  und die explizite Aktivierung durch den Client bleiben erhalten; keine
+  automatische Kontextumschaltung durch Highlights oder Hierarchieabfragen.
+- `CallSignatureIndex` und `CallSignatureHelpIndex` in `Analysis` stellen
+  Signaturen und Argumentlisten fuer Hover und Signature Help bereit.
+  Sie sind keine vollstaendige Liste ausgefuehrter Aufrufe: Signaturen
+  existieren auch an Deklarationen und REF-PROC-Typen; Aufrufe parameterloser
+  Funktionen koennen ohne Klammerliste vorliegen.
+- `SemanticContext.bindings`, `SymbolReferenceResolutionIndex` und die
+  Operatorbindungen enthalten die vorhandenen Namens- und Typentscheidungen.
+  `SymbolReferenceKind.Call` wird fuer das CALL-Statement gesammelt; ein
+  Ausdrucksfunktionsaufruf hat nicht notwendigerweise diese syntaktische Rolle.
+  Ein gebundener Prozedurname kann ausserdem eine Adressverwendung sein.
+
+## Paket 02 – Document Highlights (Entwurfsregeln)
+
+Die Auswahl der semantischen Vorkommensgruppe soll aus der bestehenden
+References-Implementierung als wiederverwendbarer read-only Lookup
+extrahiert werden. Dabei sind kein Treffer, eindeutiger Treffer und
+Mehrdeutigkeit zu unterscheiden. Makropraezedenz, physische und lexikalische
+Include-Herkunft, halboffene Spans und die bisherigen Cursor-Fallbacks sind
+zu erhalten. Der Definition-Lookup bleibt fachlich getrennt; keine globale
+Navigationsabstraktion allein aus aehnlichen Codezeilen ableiten.
+
+Document Highlights sind die auf das angefragte physische Dokument
+beschraenkte Projektion der ausgewaehlten Gruppe. Bei wiederholten Includes
+muss die ausgewaehlte Ausfuehrung die Interpretation des Dokuments bestimmen;
+mehrdeutige oder inaktive Vorkommen nicht durch textgleiche Namen ersetzen.
+Die LSP-Zugriffsart wird aus der einzelnen Compilerzugriffskategorie gebildet:
+Read -> Read, Write -> Write, alle uebrigen Kategorien sowie Deklarationen
+-> Text. Adressuebergabe ist weder ein nachgewiesener Lese- noch ein
+nachgewiesener Schreibzugriff. Makros und Operatorzeichen erhalten Text.
+Bei kollidierenden abgebildeten Bereichen mit unterschiedlicher Zugriffsmode
+ist eine neutrale Darstellung statt einer geratenen Wertzugriffsart vorgesehen.
+Keine neue Typ- oder Symbolaufloesung, kein neuer Compilerpass und zunaechst
+kein neues Transportformat erforderlich. Tests fuer lokale/transportierte
+Analysen, SPC/PROC, Schattenbildung, Operatorueberladungen, Macro-Praezedenz,
+Cursorgrenzen, Metadatenzugriffe und wiederholte Includes.
+
+## Pakete 03–04 – Semantisches Aufrufmodell und Aufrufindex (Entwurf)
+
+Aufrufbeziehungen sind ein eigenstaendiges Compilerergebnis, keine Teilmenge
+von Find References, die ausschliesslich anhand des Namens gefiltert wird.
+Tatsaechliche Aufrufentscheidungen sollen dort erfasst werden, wo die
+Semantik zwischen CALL, Funktionsauswertung, Feldzugriff, REF-Transfer,
+Builtin und Operatoranwendung unterscheidet. Bezugspunkte sind
+`SemanticAnalyzer.analyzeCallStatement()`, `ExpressionTypeResolver.name()`
+(einschliesslich parameterloser Funktionsaufrufe und REF-PROC-Selektoren)
+und die erfolgreich ausgewaehlten Bindungen des `OperatorOverloadResolver`.
+Erneute Typaufloesung oder eine zweite Overload-Auswahl sind ausgeschlossen.
+Mehrfache Typabfragen derselben Aufrufstelle duerfen nicht mehrere Kanten
+produzieren. Die Semantik fuer ungueltige Argumente und unvollstaendige
+Ausdruecke ist in Paket 03 explizit festzulegen: bekanntes Ziel ist nicht
+gleichbedeutend mit einem gueltigen, zur Laufzeit ausgefuehrten Aufruf.
+
+Vorgesehen sind Aufruferidentitaet, Aufrufstellen-SourceValue, Aufrufart und
+Zielidentitaet bzw. ein ausdruecklich indirektes/unaufgeloestes Ziel. Die
+Identitaeten fuer PROC/SPC und Operatoren bleiben die bereits etablierten
+Deklarations-SourceValues. Der naechste umgebende ausfuehrbare Rumpf (PROC,
+OPERATOR, TASK) ist der Aufrufer; verschachtelte BLOCK- oder REPEAT-Knoten
+sind keine eigenen Aufrufer. TASK-Aktivierung und Runtime-Einstiege sind
+keine gewoehnlichen Prozeduraufrufe. Builtins und indirekte REF-PROC-Aufrufe
+werden nicht als statische Kanten zu erfundenen Benutzerruempfen dargestellt.
+Eine Initialisierung einer REF-PROC-Variablen beweist nicht ihr Ziel bei
+einem spaeteren dynamischen Aufruf. Keine Zeigeranalyse, kein GLOBAL-Linker,
+keine kontextuebergreifende Namensheuristik, keine Kontrollflussanalyse.
+SPC ohne lokale Definition kann als statisch gebundene externe Schnittstelle
+modelliert werden, nicht als bekannter externer Prozedurrumpf.
+
+Der Aufrufindex soll die abgeschlossenen Aufrufstellen fuer eingehende und
+ausgehende Abfragen gruppieren. Kein LSP-Typ, kein Scope/Environment und
+kein lebendes OperatorOverload-Objekt im publizierten Index. Die konkrete
+Datenform sowie der Ort im SemanticContext/Analysis werden in Paket 03
+festgelegt, einschliesslich der Transportentscheidung in Paket 06.
+
+## Pakete 05–07 – Hierarchie, Transport und Erprobung (Entwurf)
+
+Call Hierarchy projiziert direkte eingehende und ausgehende Beziehungen;
+Rekursion bleibt eine normale Kante, kein rekursiv expandierter Compilergraph.
+Die Prepare-Abfrage und Folgeabfragen muessen dieselbe Uebersetzungseinheit,
+Include-Ausfuehrung und einen gueltigen Analysestand adressieren. Ein
+serialisierbarer Item-Schluessel ist an die Analyse zu binden; Name und
+physischer Offset allein sind keine stabile semantische Identitaet.
+Veraltete oder mehrdeutige Items nicht auf eine gleichnamige neue Deklaration
+umdeuten. Folgeabfragen duerfen nicht still den aktuell im Editor gewaehlten
+Include-Kontext uebernehmen, wenn das Item aus einem anderen stammt.
+
+Physische Grenzen sind gesondert zu behandeln: Der Caller kann in einer
+Datei deklariert sein, seine Aufrufstelle aber in einer im Rumpf ausgefuehrten
+Includedatei liegen. Die LSP-FromRanges duerfen nicht unter der falschen
+Caller-URI ausgegeben werden. Paket 05 muss dafuer eine dokumentierte
+Darstellungsentscheidung treffen; die semantische Kante bleibt erhalten.
+Ebenso sind Deklarations- und Gesamtrumpfbereiche nur in einer konsistenten
+physischen Quelle abzubilden.
+
+Worker-Transport: Der jetzige Stand ist AST-Graph 4, SemanticGraph 7,
+AnalysisResult 8. Neue transportierte Aufrufdaten erfordern Roundtrip-
+Tests, Erhaltung der SourceValue-Identitaet, Pruefung der Kontextkopien und
+passende Versionsaenderungen. Falls nur ein abgeleiteter Index aus bereits
+transportierten Aufrufinformationen aufgebaut wird, ist kein redundanter
+Wire-Index notwendig. Die vorhandenen Provider-Paritaetstests sind um die
+neuen Funktionen zu erweitern. Der HTTP-Server bleibt getrennt; Ziel sind
+unveraenderte Diagnosen (0 Fehler / 195 Warnungen in der zuletzt gemessenen
+Hauptmodulkonfiguration) und korrekte Navigation fuer konkrete Aufrufstellen.
+Die 149 Originalproben bleiben unveraendert. Keine Aenderung der package.json
+oder der Transportversionen in Paket 01.
+
+## Paket 02 – Document Highlights (implementiert)
+
+`lsp/occurrenceGroupLookup.ts` extrahiert aus `findReferences()` den
+bisherigen gemeinsamen Cursor-Lookup fuer Symbol- und Operatorgruppen.
+Ein eindeutiger Treffer, kein Treffer und Mehrdeutigkeit bleiben
+unterscheidbar. Find References behaelt seine bisherige globale Projektion
+innerhalb der ausgewaehlten Uebersetzungseinheit, seine Traces und seine
+Cursor-Fallbacks. `lookupMacroOccurrence()` extrahiert analog die bisherige
+Makroauswahl aus `findMacroReferences()`; die Makropraezedenz bleibt erhalten.
+
+`lsp/createDocumentHighlights.ts` projiziert die ausgewaehlte Gruppe auf das
+angefragte physische Dokument. `documentHighlightsForSource()` benutzt die
+aktuelle Dokumentversion und die Registry-Auswahl; es wird kein eigener
+Analysekontext erzeugt. Ohne gueltige Analyse oder bei Mehrdeutigkeit wird
+kein Highlight geliefert. Bei einem gewaehlten Include werden auch die
+*ausgegebenen* semantischen Vorkommen durch ExpandedSpan und (soweit
+vorhanden) genaue physische Source-Identitaet gefiltert. Makropositionen
+haben keine Parser-Token-Spans; bei wiederholten Includes wird deshalb
+fuer die Makroauswahl und -projektion die exakte Source verwendet. Fehlt
+bei wiederholten Includes diese Information, bleibt der Highlight-Lookup
+konservativ leer. Andere Ausfuehrungen derselben Datei werden nicht mit
+hervorgehoben, auch wenn sie dieselbe Deklaration verwenden.
+
+Die Projektion nutzt `SymbolUsageIndex.lookupAccess()` fuer einzelne
+Referenzen: Read -> LSP Read, Write -> LSP Write, alles Uebrige -> Text.
+Deklarationen, Makros und Operatorzeichen sind Text. Das LSP-Protokoll kennt
+keine eigenen Werte fuer Metadaten-, Adress- und Compilerverwendungen.
+Identische physische Bereiche werden dedupliziert; unterschiedliche Arten
+am selben Bereich ergeben Text. Die Reihenfolge ist deterministisch.
+Die LSP-Zahlenwerte werden lokal typisiert, ohne Runtime-Abhaengigkeit
+auf das LSP-Paket im reinen Provider. `server.ts` registriert die Capability
+`documentHighlightProvider` und den Handler `onDocumentHighlight`.
+Definition und Declaration bleiben unveraendert. Keine neue Analyse,
+kein erneuter Namenslookup, kein Compiler- oder Transportformatwechsel.
+
+Regressionen: `documentHighlights.test.ts` prueft lokale und transportierte
+Analysen, gleichnamige lokale Symbole, SPC/PROC, Dokumentgrenzen,
+Operatorueberladungen und Cursorgrenzen, Metadaten- und Compilerzugriffe,
+Makropraezedenz, mehrfach ausgefuehrte externe und interne Includes sowie
+mehrdeutige und kollidierende Vorkommen. Der bestehende
+`analysisResultProviderParity.test.ts` enthaelt zusaetzlich Registry-basierte
+Provider-Paritaetspruefungen. Kein Zugriff auf den konkreten VS-Code-Client
+in der Entwicklungsumgebung; Darstellung und Farben bestimmt der Client.
+
+## Paket 03 – Gemeinsames semantisches Aufrufmodell (implementiert)
+
+`semantic/semanticCallModel.ts` definiert das abgeschlossene, LSP-freie
+Aufrufmodell. `CallableIdentity` ist der originale Deklarations-SourceValue
+innerhalb genau einer Uebersetzungseinheit. Gleiche Schreibweise, Signatur
+oder physische Position bedeuten nicht gleiche Identitaet. Insbesondere
+bleiben ueberladene Operatoren und mehrfach expandierte Includes getrennt.
+`SemanticCallable` beschreibt PROC-, OPERATOR- und TASK-Ruempfe sowie
+PROC/ENTRY-Schnittstellen ohne lokal zugeordneten Rumpf. Start, Name und
+optionales Ende sind separate SourceValues, keine kuenstlich ueber
+Dateigrenzen zusammengezogene Location. Signaturen werden nicht dupliziert;
+sie bleiben in den bestehenden semantischen Typen und Indizes.
+
+`SemanticCall` trennt syntaktisch-semantische Aufrufform (statement,
+function, operator) von Dispatch (static, indirect, builtin, unresolved).
+Ein statisches Ziel ist die Identitaet einer bereits bekannten Deklaration;
+bei lokaler SPC/PROC-Beziehung wird in Paket 04 die vorhandene lokale
+Deklarationsrelation verwendet, keine Namenssuche. Eine externe Schnittstelle
+ist ein statisch gebundenes Ziel, aber kein bekannter Implementierungsrumpf.
+Bei indirektem Aufruf kann die Deklaration des REF-Speicherobjekts vermerkt
+werden, jedoch niemals als statisches Aufrufziel gelten. Builtins haben
+keine erfundenen Benutzerruempfe. Intrinsische Operatoren werden nicht als
+Aufrufe modelliert. TASK ist als Caller, nicht als CALL-Ziel zugelassen;
+Aktivierung und Runtime-Einstiege sind getrennte zukuenftige Beziehungen.
+
+Der Status accepted/notAccepted/unchecked unterscheidet die erfolgreiche
+semantische Pruefung von abgelehnter oder unvollstaendiger Pruefung und
+noch nicht geprueften Faellen. Er ist kein Nachweis der Laufzeitausfuehrung.
+Ein erkanntes statisches Ziel bleibt auch bei ungueltigen Argumenten als
+Aufrufversuch darstellbar. Unaufgeloeste Ziele koennen nicht accepted sein.
+Der spaetere Index soll statische Zielbeziehungen und Pruefstatus getrennt
+abfragbar machen; LSP-Projektion und spaetere Analysen koennen explizit
+filtern. `SemanticCallModel` kopiert abgeschlossene Fakten und dedupliziert
+identische Fakten anhand der SourceValue-Identitaet. Widerspruechliche
+abgeschlossene Fakten sind ein interner Invariantenfehler, keine
+Quelltextdiagnose. Vorlaeufige Fakten und ihre Aufloesung gehoeren in den
+Produzenten, nicht in dieses Modell. Der Konstruktor prueft, dass bekannte
+Caller Ruempfe und statische Ziele passende Deklarationen sind.
+
+`semantic/callableBody.ts` liefert die lexikalische AST-Rumpfzuordnung.
+`enclosingCallableBody()` betrachtet die tatsaechliche Zugehoerigkeit zum
+body-Array der naechsten PROC/TASK/OPERATOR-Deklaration. BLOCK und REPEAT
+sind keine eigenen Caller, Deklarationskoepfe keine Rumpfanweisungen. Eine
+Include-Datei erbt die Rumpfzugehoerigkeit des expandierten AST, nicht die
+physische URI des Callers. Eine abgelehnte innere Deklaration darf nicht
+stillschweigend als aeusserer Caller interpretiert werden. Die strukturelle
+Projektion `describeCallableBody()` entscheidet nicht ueber die semantische
+Zulaessigkeit der Deklaration; dies bleibt beim Produzenten.
+
+Paket 04 muss die Fakten an den echten Aufrufentscheidungen erfassen,
+insbesondere implizite parameterlose Funktionsauswertung von einem
+REF-PROC-Adresstransfer unterscheiden. `procedureAddressType()` kann einen
+zunaechst als Funktionswert aufgeloesten nackten Namen kontextuell als
+Adresse interpretieren (Zuweisung und Formalparametertransfer). Ein frueher
+Typ-Lookup allein beweist daher keinen Aufruf. Nur die endgueltige
+Parameterentscheidung darf eine vorlaeufige Klassifikation aendern;
+Probe-Kontexte verworfener Operatorueberladungen bleiben ohne Seiteneffekte.
+Nicht als Aufruf erkannte Feldzugriffe, Adressbildung, INIT-Referenzen und
+reine Signaturinformationen werden nicht nachtraeglich zu Kanten umgedeutet.
+Die Zuordnung von statischem Ziel, Validierungsstatus und Rumpf darf keine
+zweite Typ- oder Overload-Aufloesung ausloesen.
+
+Das abgeschlossene Modell soll im SemanticContext gehalten werden; der
+abgeleitete eingehende/ausgehende Index kann wie CallSignatureIndex einmal
+pro Analysis aufgebaut werden. Paket 03 implementiert bewusst noch nicht
+den Produzenten, Context-Anschluss, Index oder Transport. So entstehen
+keine nur teilweise publizierten Aufrufdaten, die beim Worker-Roundtrip
+stillschweigend verloren gehen. Paket 04 erfasst und indexiert die Fakten;
+Paket 06 uebernimmt sie in den Transport mit passenden Versionsaenderungen.
+Vor vollstaendigem Transport wird die LSP-Funktion nicht aktiviert.
+
+`semanticCallModel.test.ts` prueft Rumpfzuordnung bei real geparstem
+PROC/TASK/OPERATOR, BLOCK/REPEAT, Headergrenzen und physisch getrennten
+Include-Aufrufstellen, identische physische Orte mit unterschiedlichen
+SourceValues, Rekursion, externe Schnittstellen, indirekte und Builtin-
+Aufrufe, Duplikate sowie die Modellinvarianten. Keine Aenderung der
+bestehenden Analyse, Diagnosen, package.json oder Transportversionen.
+
+
+### Document Highlights: explizite Zugriffe auf STRUCT-Komponenten (V0.5.4 Paket 02, Korrektur)
+
+STRUCT-Komponenten sind bereits durch ihre Deklarations-SourceValues gebunden,
+aber waren bisher im `UnusedSymbolAnalyzer` von der Erfassung im
+`SymbolUsageIndex` ausgeschlossen. Daher konnte `lookupAccess()` bei einer
+Komponentenselektion keine Zugriffskategorie liefern und Document Highlights
+zeigte ausschliesslich `Text`.
+
+Die Erfassung von Verwendungsdaten und die Eignung fuer Unused- bzw.
+Zugriffswarnungen sind getrennte Entscheidungen. Der `UnusedSymbolAnalyzer`
+erfasst nun auch Komponenten mit dem vorhandenen `SymbolAccessClassifier`.
+Eine Komponentenverwendung bezeichnet alle expliziten Selektionsvorkommen
+derselben Komponentendeklaration, nicht die Laufzeitzugriffe einer einzelnen
+STRUCT-Instanz. Eine vollstaendige Strukturzuweisung oder Uebergabe kann
+Komponenten implizit verwenden, ohne sie zu nennen. Deshalb bleibt `unused`
+fuer Komponenten konservativ falsch, und es werden weder eigenstaendige
+Unused-/Zugriffswarnungen noch `CrossUnitUnusedFact`-Eintraege fuer sie erzeugt.
+
+Die Klassifikation nutzt die in V0.5.3 eingefuehrte Erkennung von REF-Grenzen:
+`H.Link = Obj` schreibt `Link`, `H.Link.Value = 2` liest `Link` und schreibt
+`Value`. Die Deklaration bleibt neutral, gleichnamige Komponenten verschiedener
+Strukturtypen bleiben unabhaengig. Selektierte Metadatenoperanden werden wie
+bisher konservativ behandelt; keine neue Alias- oder Datenflussanalyse.
+
+Keine LSP-seitige Neuklassifikation, keine Transportformataenderung: vorhandene
+`SymbolUsage`-Eintraege und die bestehenden Komponentensymbole werden bereits
+vom SemanticGraphTransport unter Erhaltung ihrer Identitaet transportiert.
+Regressionstests sichern die Highlight-Kategorien lokal und nach dem
+AnalysisResult-Roundtrip sowie den Ausschluss von Komponenten aus
+kontextuebergreifenden Unused-Nachweisen ab.
+
+## Paket 04 – Aufbau des semantischen Aufrufindex (V0.5.4)
+
+`SemanticCallCollector` haelt analyselokale Aufruffakten mit AST-Eigentuemer.
+Der SemanticAnalyzer meldet die eingefuehrten PROC/TASK-Ruempfe, akzeptierte
+SPC-Schnittstellen und registrierten Operatorruempfe an den Collector.
+CALL-Statements liefern Ziel und Pruefstatus am bestehenden Lookup und an
+der gemeinsamen Aktualparameterpruefung. Der ExpressionTypeResolver erfasst
+Funktionsaufrufe an der Entscheidung ProcedureType nach Selektoraufloesung,
+implizite parameterlose Funktionsauswertung, Builtin-Aufrufe und die
+Ergebnisse der bestehenden Overload-Aufloesung. Intrinsische Operatoren,
+Feldindizes und Builtin-Wertnamen sind keine Aufrufkanten. Unbekannte
+CALL-Ziele bleiben unresolved; mehrdeutige Operatorversuche werden als
+solche erfasst, ohne eine Zieldeklaration zu erfinden. Ein unbekannter
+Klammerausdruck wird dagegen nicht pauschal als Funktionsaufruf interpretiert.
+
+Ein nackter Funktionsname kann vorlaeufig als Funktionsaufruf erfasst werden.
+Wenn `procedureAddressType()` in der Zuweisung oder der produktiven
+Aktualparameterpruefung die Adressbedeutung feststellt, verwirft der Collector
+diese Aufruffakta anhand desselben SourceValue. Der Diagnose-freie
+Operator-Probekontext implementiert die optionale Erfassungsfunktion nicht:
+verworfene Kandidaten koennen weder Aufrufkanten erzeugen noch unterdruecken.
+INIT-Adressbindungen sind keine Funktionsaufrufe. Die Erfassung folgt den
+vorhandenen semantischen Entscheidungen, nicht den Symbolreferenzarten oder
+einer zweiten Typpruefung. Bei syntaktischer/semantischer Recovery vor einer
+Transferentscheidung kann der Kontext noch unvollstaendig sein; das Modell
+ist kein Kontrollfluss- oder Ausfuehrungsnachweis. Auswertungskontexte wie
+Metadatenoperationen und fehlerhafte Ausdruecke benoetigen bei einer spaeteren
+Laufzeit-/Datenflussanalyse eine eigene Betrachtung. Insbesondere werden
+keine neuen Aufrufregeln fuer bislang nicht aufgeloeste REF-PROC-Formen
+implementiert.
+
+`finish()` ordnet Aufrufstellen ueber `enclosingCallableBody()` den
+registrierten Ruempfen zu. Aufrufe in nicht registrierten Ruempfen werden
+nicht als Kanten eines anderen Callers publiziert. Eine lokale SPC/PROC-
+Relation vereinigt Schnittstelle und Rumpf unter der Definition; eine nicht
+gepaarte Schnittstelle behaelt ihre eigene Identitaet ohne bekannten Rumpf.
+CALL-Fehler mit bekanntem statischem Ziel behalten das Ziel und den
+Pruefstatus notAccepted. Indirekte Aufrufe haben optional die Identitaet des
+REF-Speicherobjekts, aber kein statisches Ziel. Aufrufstellen ohne
+Rumpfzuordnung koennen als Fakten ohne Caller erhalten bleiben.
+
+Der `SemanticCallIndex` projiziert das abgeschlossene `SemanticCallModel`
+einmalig auf Deklarations-, Aufrufstellen-, Caller- und statische Zielindizes.
+`incoming()` erfasst nur statisch gebundene Aufrufversuche;
+`outgoing()` behaelt auch indirekte, Builtin- und unaufgeloeste Aufrufstellen.
+Die LSP-Projektion muss den Pruefstatus beruecksichtigen und darf
+indirekte Aufrufziele nicht vortaeuschen. Kein Scope, Environment oder
+lebender OperatorOverload wird exportiert. `SemanticContext.calls` bleibt
+beim Hinzufuegen von Diagnosen und Symbolverwendungen erhalten.
+
+Abweichend von der urspruenglichen Paketaufteilung wird der notwendige
+Transport bereits zusammen mit dem Context-Anschluss implementiert, damit
+das Modell zu keinem Zeitpunkt beim Worker-Roundtrip verloren geht.
+SemanticGraph Version 8, AnalysisResult Version 9; AST-Graph unveraendert.
+Nur abgeschlossene Modellfakten werden mit den bestehenden SourceValue-IDs
+transportiert. Beim Dekodieren wird derselbe Index neu aufgebaut. Der
+LSP-Request-Handler und die Projektion in CallHierarchyItems folgen in
+Paket 05, einschliesslich Kontextgueltigkeit und physischer Include-Grenzen.
+Paket 06 dient der weitergehenden Transport- und Regressionsabsicherung.
+
+`semanticCallIndex.test.ts` prueft statische Aufrufe inklusive Rekursion,
+SPC/PROC, Adressuebergabe und implizite Funktionsauswertung, REF-PROC,
+Operatorueberladungen, Builtins, Fehlerstatus, abgelehnte Operatorruempfe
+sowie wiederholte Includes. Dieselben Erwartungen gelten nach dem
+AnalysisResult-Roundtrip; statische Zielidentitaeten werden zusaetzlich
+gegen die bestehenden Bindungen verglichen. Keine neue Quelltextdiagnose
+und keine Aenderung der bestehenden Sprachregeln.
+
+## Paket 05 – Call Hierarchy (V0.5.4)
+
+Der `CallHierarchyProvider` in der LSP-Schicht projiziert `SemanticContext.calls`
+auf die drei Standard-LSP-Requests prepareCallHierarchy, incomingCalls und
+outgoingCalls. Die Cursorentscheidung verwendet den gemeinsamen
+Vorkommenslookup (inklusive Makrovorrang und Cursor-Fallback) und die bereits
+gepaarte lokale SPC/PROC- bzw. SPC/TASK-Relation. Auch ein gebundenes
+Adressvorkommen kann als Einstieg zur Hierarchie seiner Deklaration dienen;
+es entsteht dadurch keine Aufrufkante. Typaufloesung und Overload-Aufloesung
+werden nicht wiederholt. Pro Aufrufer bzw. statischem Ziel werden die
+Aufrufstellen anhand der CallableIdentity gruppiert. Fehlerhafte statische
+Aufrufversuche bleiben sichtbar, der Detailtext unterscheidet notAccepted und
+unchecked von akzeptierten Aufrufen. Unbekannte, indirekte und Builtin-Ziele
+bleiben im semantischen Index erhalten, haben jedoch keine erfundene
+CallHierarchyItem-Deklaration. Aufrufe ohne Rumpf werden nicht als
+Incoming-Caller ausgegeben. TASKs sind Aufrufer, Aktivierungen keine Kanten.
+
+Ein Hierarchieeintrag transportiert im LSP-data-Feld die URI seiner
+Uebersetzungseinheit, eine zufaellige Analyse-Generation und die Ordinalzahl
+seiner Deklaration innerhalb des abgeschlossenen Modells. Die Generation
+ist ueber eine WeakMap an das konkrete AnalysisResult gebunden (keine
+Retention alter Compilergraphen). Eingehende/ausgehende Requests fragen die
+DocumentRegistry nach dem frischen Ergebnis der urspruenglichen Einheit;
+eine spaetere Include-Auswahl darf nicht zur Neubindung fuehren. Ein
+ersetztes, invalidiertes oder nicht verfuegbares Resultat liefert keine
+Kanten. Die Ordinalzahl ist keine versionsuebergreifende Symbol-ID.
+
+Die Selektion verweist auf den physischen Deklarationsnamen; der Rumpfbereich
+wird nur dann aus Start und Ende gebildet, wenn beide Anker und der Name in
+derselben physischen Source-Ausfuehrung liegen und die Selektion enthalten
+ist. Andernfalls gilt der Namensbereich. Die fromRanges des LSP-Protokolls
+sind immer relativ zur Datei des Aufrufers. Aufrufstellen in anderen
+physischen Dateien koennen dort nicht korrekt abgebildet werden. Die Kante
+bleibt erhalten (gegebenenfalls mit leerer fromRanges-Liste), der Detailtext
+zaehlt die ausgelassenen Stellen; es werden keine ersatzweisen oder falschen
+Offsets erfunden. Mehrere identische physische Ranges werden dedupliziert.
+Die semantischen Fakten bleiben vollstaendig. Unterschiedliche Ausfuehrungen
+desselben Includes behalten ihre eigenen data-Identitaeten und werden bei
+Bedarf im Detailtext unterschieden; die standardmaessige VS-Code-Baumansicht
+kann Eintraege mit identischer URI und Range dennoch zusammenfassen. Kein
+automatischer Wechsel des Include-Kontexts beim Oeffnen eines Hierarchieitems.
+Diese Client-Grenzen werden bei der Erprobung in Paket 07 betrachtet.
+
+Operator-Signaturdetails verwenden die bestehende semantische Typformatierung.
+Keine neuen Transportversionen oder produktiven Compilerregeln. Tests pruefen
+Gruppierung, Rekursion, SPC/PROC, Operatorueberladungen, REF-Adressverwendungen,
+Cursor-Fallback, Makrovorrang, Cross-File-Ranges, wiederholte Includes sowie
+veraltete Identitaeten, jeweils auch nach dem AnalysisResult-Transport.
+
+## Paket 06 – Transport- und Regressionsabsicherung (V0.5.4)
+
+Das produktive Aufrufmodell und seine LSP-Projektion bleiben unveraendert.
+Der in Paket 04 bereits realisierte Transport wird jetzt explizit am
+vollstaendigen AnalysisResult abgesichert. `semanticCallTransport.test.ts`
+prueft zwei aufeinanderfolgende Encode/Decode-Roundtrips, die Identitaet der
+Aufrufstellen und Deklarationen in Bindings, OperatorBindingIndex und
+SemanticCallIndex, sowie die verschiedenen physischen Source-Ausfuehrungen
+zweier Includes. Statische, indirekte, Builtin- und unaufgeloeste Aufrufe,
+Rekursion, SPC/PROC, abgelehnte Aufrufversuche und REF-PROC-Adressuebergaben
+bleiben unterscheidbar. Nicht kompatible Wire-Versionen, fehlende Modellfelder,
+unbekannte SourceValue-IDs, widerspruechliche Fakten und unzulaessige
+statische Ziele muessen beim Dekodieren abgelehnt werden; die Tests setzen
+keine neuen Gueltigkeitsregeln im produktiven Compiler voraus.
+
+Die bestehende Provider-Paritaetssuite erhaelt zusaetzlich einen Test mit
+dem echten WorkerAnalysisExecutor, dem produktiven Worker-Einstiegspunkt
+und der echten DocumentRegistry. Zwei Requests verwenden denselben Worker;
+der zweite entfernt eine Operatoranwendung. Die erste Analyse wird mit
+der lokalen Validator-Analyse verglichen, Include-Ausfuehrungen werden
+getrennt selektiert, alte Hierarchieitems nach Invalidierung und Ersetzung
+abgewiesen, und die neuen eingehenden und ausgehenden Kanten geprueft. Damit
+ist der Test nicht auf einen structuredClone-Roundtrip oder einen simulierten
+Worker beschraenkt. Er benoetigt die regulaeren Projektabhaengigkeiten.
+
+Die unveraenderte HTTP-Server-Referenz wurde ausserhalb des Repositories
+analysiert und das vollstaendige Ergebnis kodiert, geklont, dekodiert und
+erneut kodiert. Alle 193 Callable-Deklarationen und 918 Aufruffakten (607
+statische, 305 Builtin-, sechs indirekte) blieben erhalten, ebenso die
+Identitaetsbeziehungen zu den semantischen Bindings und die bisherigen
+Diagnosen (0 Fehler, 195 Warnungen im Hauptmodul). Dies ist ein Test des
+Wire-Formats, nicht des realen Worker-Threads oder der VS-Code-Oberflaeche.
+Die praktische Erprobung am HTTP-Server bleibt Paket 07 vorbehalten.
+Keine neuen Transportversionen, keine neuen Sprachregeln und keine
+Aufnahme des HTTP-Quelltexts in den LSP-Testbestand.
+
+
+## Paket 07 – Praktische Erprobung und Abschluss (V0.5.4)
+
+Die praktische Erprobung in der Entwicklungsumgebung des Anwenders am
+3. Dezember 2026 bestaetigt die Funktionsfaehigkeit der Call Hierarchy
+und der zuvor erprobten Document Highlights. Die Umschaltung zwischen
+Incoming und Outgoing Calls war zunaechst nicht unmittelbar auffindbar;
+das README beschreibt deshalb nun die Aktion in der Titelleiste der
+Referenzansicht sowie den alternativen Weg ueber das Kontextmenue eines
+Hierarchieeintrags. Es handelt sich um Standardfunktionen des VS-Code-Clients,
+nicht um neue PEARL-spezifische Requests oder Einstellungen.
+
+Die automatisierte Referenzanalyse aus Paket 06 (0 Fehler, 195 Warnungen
+im HTTP-Hauptmodul, 193 Callables und 918 Aufrufstellen nach Transport)
+bleibt der dokumentierte technische Vergleichsstand. Die praktische
+Rueckmeldung ist eine qualitative Funktionsbestaetigung, keine separate
+Messung von Laufzeit oder Speicherbedarf. Ein explizites Ergebnis des
+vollstaendigen lokalen Builds und der zuvor blockierten Worker-Tests
+liegt in dieser Rueckmeldung nicht vor. Die in Paket 05 dokumentierten
+Grenzen bei dateiuebergreifenden Aufrufbereichen, mehrfachen Include-
+Ausfuehrungen und dynamischen REF-PROC-Zielen gelten weiterhin.
+
+Paket 07 schliesst den vorgesehenen Navigations-Entwicklungsstrang ab.
+Keine produktiven Aenderungen, keine Aenderung der Transportversionen
+oder der package.json, keine Aufnahme des HTTP-Quelltexts in das Repository.
+Die noch ausstehenden Originalcompilerproben der Runde 12 bleiben eine
+unabhaengige Aufgabe.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import type { CallValidation } from './semanticCallModel';
 import { procedureAddressType } from './procedureAddressType';
 import { AstKind } from '../ast/astKind';
 import type { DefineDeclarationNode } from '../ast/preproc/defineDeclarationNode';
@@ -270,6 +271,7 @@ export class SemanticAnalyzer {
             // but never introduce an unsupported declaration into overload lookup.
             const outerEnvironment = unsupported ? environment
                 : state.operatorDeclarations.introduce(environment, operator, signature, resultType);
+            if (state.operatorDeclarations.get(operator)) state.callCollector.body(operator);
             this.analyzeCallableBody(operator, scope, outerEnvironment, parameterTypes, resultType, state);
             return outerEnvironment;
         }
@@ -659,6 +661,7 @@ export class SemanticAnalyzer {
             outerEnvironment = introduceSymbol(environment, symbol);
         }
 
+        if (accepted) state.callCollector.body(node);
         const taskEnvironment = createEnvironment(
             taskScope,
             outerEnvironment
@@ -734,6 +737,7 @@ export class SemanticAnalyzer {
             outerEnvironment = introduceSymbol(environment, symbol);
         }
 
+        if (accepted) state.callCollector.body(node);
         this.analyzeCallableBody(node, scope, outerEnvironment, parameterTypes, resultType, state);
         return outerEnvironment;
     }
@@ -968,6 +972,7 @@ export class SemanticAnalyzer {
         const address = target.kind === SemanticTypeKind.Reference
             && target.target.kind === SemanticTypeKind.Procedure
             ? procedureAddressType(node.expression, environment) : undefined;
+        if (address) state.recordProcedureAddress(node.expression);
         const actualType = address ?? expressionType;
         if (!actualType) return;
         const actual = resolveReferenceTransferType(actualType,
@@ -1090,14 +1095,18 @@ export class SemanticAnalyzer {
         });
         if (!node.target) return environment;
         const symbol = resolveSymbol(environment, node.target.value);
+        const site = node.target;
         if (!symbol) {
             const builtin = lookupBuiltin(node.target.value);
             if (builtin) {
                 state.builtinBindings.set(node.target, builtin);
+                let validation: CallValidation = 'unchecked';
                 if (builtin.category !== 'procedure') {
+                    validation = 'notAccepted';
                     state.reportInvalidCallTarget(node.target);
                 } else if (!builtin.signatures.some(signature =>
                     acceptsBuiltinArity(signature, node.argumentsList?.length ?? 0))) {
+                    validation = 'notAccepted';
                     state.reportInvalidBuiltinCallArity(
                         node.target, builtinExpectedArity(builtin), node.argumentsList?.length ?? 0
                     );
@@ -1109,18 +1118,21 @@ export class SemanticAnalyzer {
                             candidate => state.resolveUnderlyingType(candidate)) ?? type);
                     const match = matchBuiltinSignature(builtin, resolvedActuals);
                     if (!match) {
+                        validation = 'notAccepted';
                         state.reportInvalidBuiltinArgumentType(node.target, builtin.name);
                     } else {
-                        validateBuiltinIdentificationParameters(node.target,
-                            match.signature, actualExpressions, environment, state);
+                        validation = validateBuiltinIdentificationParameters(node.target,
+                            match.signature, actualExpressions, environment, state) ? 'accepted' : 'notAccepted';
                     }
                 }
+                state.recordCall(node, site, 'statement', { kind: 'builtin', name: builtin.name }, validation);
                 return environment;
             }
             // The statement is syntactically a CALL, even when its target is
             // unknown. Report this at the semantic lookup site rather than
             // manufacturing a binding or a diagnostic in the reference index.
             state.reportUnknownIdentifier(node.target);
+            state.recordCall(node, site, 'statement', { kind: 'unresolved', reason: 'unknown' }, 'notAccepted');
             return environment;
         }
         state.bind(node.target, symbol);
@@ -1132,27 +1144,38 @@ export class SemanticAnalyzer {
             // for the question whether the referenced object is callable.
             // Both the reference itself and its target may be named types.
             const type = state.resolveUnderlyingType(symbol.type);
-            if (!type) return environment; // already invalid/unresolved TYPE
+            if (!type) {
+                state.recordCall(node, site, 'statement', { kind: 'unresolved', reason: 'unknown' }, 'unchecked');
+                return environment;
+            } // already invalid/unresolved TYPE
             if (type.kind === SemanticTypeKind.Reference) {
                 const target = state.resolveUnderlyingType(type.target);
-                if (!target) return environment;
+                if (!target) {
+                    state.recordCall(node, site, 'statement', { kind: 'unresolved', reason: 'unknown' }, 'unchecked');
+                    return environment;
+                }
                 if (target.kind === SemanticTypeKind.Procedure) signature = target;
             }
             if (!signature) {
                 state.reportInvalidCallTarget(node.target);
+                state.recordCall(node, site, 'statement', { kind: 'unresolved', reason: 'not-callable' }, 'notAccepted');
                 return environment;
             }
         } else {
             state.reportInvalidCallTarget(node.target);
+            state.recordCall(node, site, 'statement', { kind: 'unresolved', reason: 'not-callable' }, 'notAccepted');
             return environment;
         }
         const actualCount = node.argumentsList?.length ?? 0;
+        let validation: CallValidation = 'unchecked';
         if (signature && signature.parameters.length !== actualCount) {
             state.reportInvalidCallArity(node.target, signature.parameters.length, actualCount);
+            validation = 'notAccepted';
         } else if (signature) {
-            validateProcedureActualParameters(node.target, signature,
-                actualExpressions, actualTypes, environment, state);
+            validation = validateProcedureActualParameters(node.target, signature,
+                actualExpressions, actualTypes, environment, state) ? 'accepted' : 'notAccepted';
         }
+        state.recordCall(node, site, 'statement', state.boundCallTarget(site), validation);
         return environment;
     }
 
@@ -1357,6 +1380,7 @@ export class SemanticAnalyzer {
                 signature
             };
             state.bind(identifier, symbol);
+            state.callCollector.interface(identifier);
             (environment.scope as MutableScope).symbols.push(symbol);
             current = introduceSymbol(current, symbol);
         }

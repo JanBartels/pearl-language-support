@@ -127,6 +127,9 @@ export function collectCrossUnitUnusedFacts(
     };
 
     for (const usage of result.rootAnalysis.semanticContext?.symbolUsages.all ?? []) {
+        // Component usages describe explicit selections, not independent
+        // unused diagnostics or cross-unit evidence about aggregate use.
+        if (usage.symbol.kind === SymbolKind.StructComponent) continue;
         add(usage.declaration.location, usage.declaration.value,
             SemanticDiagnosticCode.UnusedSymbol, symbolSignature(usage.symbol),
             !usage.unused && !usage.externallyVisible);

@@ -3,6 +3,9 @@
 
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
+import * as path from 'node:path';
+import { WorkerAnalysisExecutor } from '../../utility/workerAnalysisExecutor';
+import type { AnalysisExecutionInput } from '../../utility/analysisExecutor';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import type { TextDocuments } from 'vscode-languageserver/node';
 import { Validator } from '../../validation/validator';
@@ -23,6 +26,8 @@ import { createHover } from '../createHover';
 import { lookupSymbolDefinition } from '../../semantic/bindingIndex';
 import { mapLspLocation } from '../lspLocationMapper';
 import { findReferences } from '../findReferences';
+import { documentHighlightsForSource } from '../createDocumentHighlights';
+import { CallHierarchyProvider } from '../callHierarchy';
 import { lookupDefinitionTarget } from '../definitionTarget';
 import { definitionTargetNavigationContext } from '../definitionNavigationContext';
 import { identifierEndFallbackPosition } from '../identifierEndFallback';
@@ -168,7 +173,7 @@ function diagnostics(pair: readonly [AnalysisResult, AnalysisResult]) {
     })) };
 }
 
-test('provider parity: semantic hover, definition, references and folding on a real translation unit', async () => {
+test('provider parity: semantic hover, definition, references, document highlights and folding on a real translation unit', async () => {
     const { original, restored } = await results();
     const probe = (pair: readonly [AnalysisResult, AnalysisResult]) => {
         const { registry, docs, first } = harness(pair);
@@ -180,12 +185,15 @@ test('provider parity: semantic hover, definition, references and folding on a r
         const target = definition(first, registry, firstUri, offset);
         const refs = findReferences(first.rootAnalysis, firstUri, point, true, registry);
         const refsWithoutDeclaration = findReferences(first.rootAnalysis, firstUri, point, false, registry);
+        const highlights = documentHighlightsForSource(firstUri, point, registry);
+        assert.deepEqual(highlights.map(item => item.range), refs.map(ref => ref.range));
+        assert.deepEqual(highlights.map(item => item.kind), [1, 3, 3, 2]);
         const fold = createFoldingRangesForDocument(document, first, undefined, quiet);
         assert.ok(refs.length >= 2, 'Semantic reference provider must return real occurrences');
         assert.ok(refsWithoutDeclaration.length >= 1, 'Reference provider must return usages');
         assert.ok(fold.length >= 1, 'Procedure folding must be present');
         assert.equal(target.uri, firstUri);
-        return { hover, target, refs, refsWithoutDeclaration, fold };
+        return { hover, target, refs, refsWithoutDeclaration, highlights, fold };
     };
     assert.deepEqual(probe(restored), probe(original));
 });
@@ -475,6 +483,8 @@ MODEND;`;
     for (const result of [fixture.original, fixture.restored]) {
         const registry = fixture.registryFor(result);
         assert.equal(navigation(registry, headerUri, shared.indexOf('Flag')), undefined);
+        assert.deepEqual(documentHighlightsForSource(headerUri,
+            registry.get(headerUri)!.positionAt(shared.indexOf('Flag')), registry), []);
         const options = registry.getIncludeContextOptions(headerUri, 1);
         const declarations = result.includeOccurrences.filter(occ => occ.sourceUri === constantsUri);
         assert.equal(options.length, 2);
@@ -499,6 +509,9 @@ MODEND;`;
             assert.equal(refs.length, 3);
             assert.equal(refs.filter(ref => ref.uri === headerUri).length, 2);
             assert.equal(refs.filter(ref => ref.uri === constantsUri).length, 1);
+            const highlights = documentHighlightsForSource(headerUri, source.positionAt(offset), registry);
+            assert.deepEqual(highlights.map(item => item.range), refs.filter(ref => ref.uri === headerUri).map(ref => ref.range));
+            assert.ok(highlights.every(item => item.kind === 1));
         }
     }
 });
@@ -628,4 +641,124 @@ MODEND;`;
         assert.equal(target.occurrence.id, result.includeOccurrences[0]!.id);
         assert.match(compilerMacroDocumentation(result, {uri: firstUri, offset}, false)!, /# Macro/);
     }
+});
+
+
+test('call hierarchy uses the committed registry generation and selected include execution', async () => {
+    const root = `MODULE Main; PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+#define Prec "FIXED(31)"
+#include "Shared.inc"
+#undef Prec
+#define Prec "FIXED(15)"
+#include "Shared.inc"
+#undef Prec
+A: PROC; DCL X Pair; DCL W FIXED(31); X=X+W; END;
+B: PROC; DCL X Pair; DCL N FIXED(15); X=X+N; END;
+MODEND;`;
+    const shared = 'OPERATOR +(A INV Pair IDENT,B Prec) RETURNS(Pair); RETURN(A); END;\n';
+    const fixture = await navigationFixture(root, {'Shared.inc': shared});
+    assert.equal(fixture.original.hasErrors(), false);
+    for (const result of [fixture.original, fixture.restored]) {
+        const registry = fixture.registryFor(result);
+        const provider = new CallHierarchyProvider(registry);
+        const cursor = registry.get(headerUri)!.positionAt(shared.indexOf('+'));
+        assert.deepEqual(provider.prepare(headerUri, cursor), []);
+        const occurrences = result.includeOccurrences.filter(o => o.sourceUri === headerUri);
+        assert.equal(occurrences.length, 2);
+        assert.ok(registry.selectIncludeContextOption(headerUri, 1, firstUri, occurrences[0]!.id));
+        const [first] = provider.prepare(headerUri, cursor); assert.ok(first);
+        assert.ok(registry.selectIncludeContextOption(headerUri, 1, firstUri, occurrences[1]!.id));
+        const [second] = provider.prepare(headerUri, cursor); assert.ok(second);
+        assert.notDeepEqual(first.data, second.data);
+        assert.equal(provider.incoming(first)[0]?.from.name, 'A');
+        assert.equal(provider.incoming(second)[0]?.from.name, 'B');
+        registry.invalidateUri(headerUri);
+        assert.deepEqual(provider.incoming(first), []);
+        assert.deepEqual(provider.outgoing(second), []);
+    }
+});
+
+
+// Unlike the structuredClone parity cases above, this crosses the real Worker
+// executor boundary and commits its result in the real registry. No fake worker.
+test('real worker call hierarchy retains include identity and rejects superseded items', {timeout: 30000}, async () => {
+    const root = `P=MPC603; SC=2000; MODULE Main; PROBLEM;
+TYPE Pair STRUCT[Value FIXED];
+SPC Helper PROC;
+#define Prec "FIXED(31)"
+#include "Shared.inc"
+#undef Prec
+#define Prec "FIXED(15)"
+#include "Shared.inc"
+#undef Prec
+Helper: PROC; END;
+A: PROC; DCL X Pair; DCL W FIXED(31); X=X+W; END;
+B: PROC; DCL X Pair; DCL N FIXED(15); X=X+N; END;
+MODEND;`;
+    const shared = 'OPERATOR +(A INV Pair IDENT,B Prec) RETURNS(Pair); CALL Helper; RETURN(A); END;\n';
+    const makeInput = (text: string, version: number): AnalysisExecutionInput => ({
+        source: {uri:firstUri,languageId:'pearl',version,text}, settings:defaultSettings,
+        includeSnapshots: {
+            sources: [{uri:headerUri,languageId:'pearl',version:1,text:shared}],
+            resolutions: [{includingUri:firstUri,includePath:'Shared.inc',targetUri:headerUri,found:true}]
+        }
+    });
+    const docs = new Map([
+        [firstUri, TextDocument.create(firstUri,'pearl',1,root)],
+        [headerUri, TextDocument.create(headerUri,'pearl',1,shared)]
+    ]);
+    const registry = new MemoryRegistry(docs);
+    const provider = new CallHierarchyProvider(registry);
+    const worker = new WorkerAnalysisExecutor(path.join(__dirname, '../../utility/tests/fixtures/analysisWorkerBootstrap.cjs'));
+    try {
+        registry.beginAnalysis(firstUri);
+        const initial = await worker.execute(makeInput(root,1));
+        assert.equal(initial.hasErrors(),false);
+        const local = await new Validator({} as WorkspaceManager,registry,quiet).analyze(docs.get(firstUri)!,defaultSettings);
+        const facts = (result: AnalysisResult) => {
+            const wire = encodeAnalysisResult(result);
+            const context = wire.analyses[wire.rootIndex]!.semantic.context;
+            return {callables:context.callables,calls:context.calls};
+        };
+        assert.deepEqual(facts(initial),facts(local));
+        registry.setAnalysisResult(firstUri,1,initial);
+        const position = docs.get(headerUri)!.positionAt(shared.indexOf('+'));
+        assert.deepEqual(provider.prepare(headerUri,position),[]);
+        const occurrences = initial.includeOccurrences.filter(o=>o.sourceUri===headerUri);
+        assert.equal(occurrences.length,2);
+        assert.ok(registry.selectIncludeContextOption(headerUri,1,firstUri,occurrences[0]!.id));
+        const [wide] = provider.prepare(headerUri,position); assert.ok(wide);
+        assert.ok(registry.selectIncludeContextOption(headerUri,1,firstUri,occurrences[1]!.id));
+        const [narrow] = provider.prepare(headerUri,position); assert.ok(narrow);
+        assert.notDeepEqual(wide.data,narrow.data);
+        assert.equal(provider.incoming(wide)[0]?.from.name,'A');
+        assert.equal(provider.incoming(narrow)[0]?.from.name,'B');
+        assert.equal(provider.outgoing(wide)[0]?.to.name,'Helper');
+        assert.equal(provider.outgoing(narrow)[0]?.to.name,'Helper');
+        const [helper] = provider.prepare(firstUri,docs.get(firstUri)!.positionAt(root.indexOf('Helper:'))); assert.ok(helper);
+        assert.equal(provider.incoming(helper).length,2);
+
+        // The second request uses the SAME worker and removes A's operator
+        // application. A prior generation must not be resolved by ordinal.
+        const edited = root.replace('X=X+W;', 'W=1(31);');
+        docs.set(firstUri,TextDocument.create(firstUri,'pearl',2,edited));
+        registry.invalidateUri(firstUri);
+        assert.deepEqual(provider.incoming(wide),[]);
+        registry.beginAnalysis(firstUri);
+        const replacement = await worker.execute(makeInput(edited,2));
+        assert.equal(replacement.hasErrors(),false);
+        registry.setAnalysisResult(firstUri,2,replacement);
+        assert.deepEqual(provider.outgoing(wide),[]);
+        assert.deepEqual(provider.incoming(narrow),[]);
+        const freshOccurrences = replacement.includeOccurrences.filter(o=>o.sourceUri===headerUri);
+        assert.ok(registry.selectIncludeContextOption(headerUri,1,firstUri,freshOccurrences[0]!.id));
+        const [fresh] = provider.prepare(headerUri,position); assert.ok(fresh);
+        assert.notDeepEqual(fresh.data,wide.data);
+        assert.deepEqual(provider.incoming(fresh),[]);
+        assert.equal(provider.outgoing(fresh)[0]?.to.name,'Helper');
+        assert.ok(registry.selectIncludeContextOption(headerUri,1,firstUri,freshOccurrences[1]!.id));
+        const [other] = provider.prepare(headerUri,position); assert.ok(other);
+        assert.equal(provider.incoming(other)[0]?.from.name,'B');
+    } finally { worker.dispose(); }
 });

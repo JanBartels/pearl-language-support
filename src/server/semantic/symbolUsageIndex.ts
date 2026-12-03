@@ -62,7 +62,8 @@ export interface SymbolUsage {
     readonly externallyVisible: boolean;
     /** E.g. TASK MAIN runs without an explicit PEARL reference. */
     readonly implicitlyUsed: boolean;
-    /** True only when there is no known or assumed use. */
+    /** True only when there is no known or assumed use. STRUCT components
+     * are not independently diagnosed: whole-aggregate accesses may use them. */
     readonly unused: boolean;
 }
 

@@ -19,6 +19,8 @@ export type CharacterTransferDiagnosticContext =
     | { readonly kind: 'argument'; readonly target: SourceValue<string>; readonly position: number };
 
 export interface ProcedureActualParameterValidationContext {
+    /** Only the productive context records a contextual address decision. */
+    recordProcedureAddress?(expression: ExpressionNode): void;
     resolveUnderlyingType(type: SemanticType): SemanticType | undefined;
     /** Receives declared types, preserving TYPE aliases for diagnostics;
      * validation itself uses resolved types. */
@@ -133,6 +135,7 @@ export function validateProcedureActualParameters(
         const address = expected.kind === SemanticTypeKind.Reference
             && expected.target.kind === SemanticTypeKind.Procedure
             ? procedureAddressType(expression, environment) : undefined;
+        if (address) context.recordProcedureAddress?.(expression);
         const contextualActual = address ?? actual;
         if (!contextualActual) {
             valid = false;

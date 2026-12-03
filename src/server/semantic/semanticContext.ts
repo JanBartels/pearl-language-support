@@ -23,6 +23,7 @@ import type { ModuleConfiguration } from './moduleConfiguration';
 import type { SemanticType } from './semanticType';
 import type { DataObjectSymbol, TypeSymbol } from './symbol';
 import { SymbolUsageIndex } from './symbolUsageIndex';
+import { SemanticCallIndex } from './semanticCallIndex';
 import { OperatorBindingIndex } from './operatorBindingIndex';
 
 export class SemanticContext {
@@ -46,6 +47,7 @@ export class SemanticContext {
     /** Effective object protection for bound occurrences, including selectors and REF boundaries. */
     readonly nameAccessProtections: ReadonlyMap<SourceValue<string>, boolean>;
     readonly operators: OperatorBindingIndex;
+    readonly calls: SemanticCallIndex;
 
     constructor(
         typeDefinitions: ReadonlyMap<TypeSymbol, SemanticType> = new Map(),
@@ -66,9 +68,11 @@ export class SemanticContext {
         monadicOperatorBindings: ReadonlySet<SourceValue<string>> = new Set(),
         referenceInitializerIdentifiers: ReadonlySet<SourceValue<string>> = new Set(),
         nameAccessProtections: ReadonlyMap<SourceValue<string>, boolean> = new Map(),
-        operators: OperatorBindingIndex = new OperatorBindingIndex()
+        operators: OperatorBindingIndex = new OperatorBindingIndex(),
+        calls: SemanticCallIndex = new SemanticCallIndex()
     ) {
         this.operators = operators;
+        this.calls = calls;
         this.symbolUsages = symbolUsages;
         this.typeDefinitions = new Map(typeDefinitions);
         this.expressionTypes = new Map(expressionTypes);
@@ -155,7 +159,8 @@ export class SemanticContext {
             this.monadicOperatorBindings,
             this.referenceInitializerIdentifiers,
             this.nameAccessProtections,
-            this.operators
+            this.operators,
+            this.calls
         );
     }
 
@@ -179,7 +184,8 @@ export class SemanticContext {
             this.monadicOperatorBindings,
             this.referenceInitializerIdentifiers,
             this.nameAccessProtections,
-            this.operators
+            this.operators,
+            this.calls
         );
     }
 
