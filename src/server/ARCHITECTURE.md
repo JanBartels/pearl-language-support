@@ -7963,3 +7963,366 @@ Testlauf mit Originalabhaengigkeiten bleiben lokal zu bestaetigen.
 Keine Aenderung von Pruefregeln, Diagnosecodes, Transportversionen oder
 package.json. V0.5.7: stabile Diagnosecodes durchgaengig weitergeben und
 gezielte Unterdrueckung getrennt von der Compileranalyse entwerfen.
+
+### Runde 12: Originalmessungen zur Operatoraufloesung (nach V0.5.6)
+
+Am 04.12.2026 wurden alle 24 vorbereiteten OPERATOR12-Proben mit
+PowerPC-RTOS-PEARL90-16.7-M (CO=NO) kompiliert. Die zurueckgegebenen
+P-Dateien sind bytegenau identisch; die LP-Dateien werden unveraendert
+archiviert. MEASURED-RESULTS.md dokumentiert Fehlerzeilen, Interpretation
+und den Vergleich mit dem rekonstruierten V0.5.6-Schlussstand. P20 und
+P22 brachen ab; nur die primaere Fehlerzeile ist Vergleichsziel, alle
+Recovery-Marker bleiben erhalten. Die neue Testsuite erhaelt aktuelle
+Diagnosecodes, Bindungen und Transportidentitaeten getrennt von den
+gemessenen Originalerwartungen. 173 Originalprogramme, 28 offene
+Abweichungen (20 neu, acht aus OPERATOR11). Alle vier Originalproben-
+Testsuiten zusammen: 182/182 Tests bestanden, einschliesslich expliziter
+OPEN-Faelle. Bestehen bedeutet nicht, dass die Abweichungen behoben sind.
+
+Die bisher provisorische Rangentscheidung in operatorOverloadResolver.ts
+ist fuer die vermessenen Faelle widerlegt. P00-P03 zeigen FIXED-Klassen
+1..15 und 16..31; P04-P09 und P16-P17 sprechen anhand der Resultatzeugen
+fuer die zuerst deklarierte typgleiche Ueberladung. P12-P15 trennen
+Auswahl von IDENT/INV-Transferpruefung: Die spaetere Deklaration rettet
+einen fehlerhaften Transfer nicht. P10 zeigt Alias-Identitaet desselben
+benannten STRUCT-Ursprungstyps, nicht strukturelle Gleichheit beliebiger
+Typen; P11 weist auch separat anonyme STRUCT-Typen zurueck und zeigt
+zusaetzlich einen RETURN-Fehler. P18 bestaetigt FLOAT(24)/FLOAT(53)
+in beiden Richtungen, P19 exakte CHAR-/BIT-Laengen in den getesteten
+Faellen. P20/P21 bestaetigen das Verbot von REF INV als Operatorresultat
+und die erlaubte schreibbare REF-Kontrolle. P22 verbietet monadisches
+Plus; P23 bestaetigt die weiteren Vergleichsaliasse.
+
+Folgerung fuer die spaetere Korrektur: Eigene Operator-Typmatch-Regel
+statt allgemeiner PROC-Wertkonversionsrangfolge; Typursprungsidentitaet
+fuer zusammengesetzte Typen erhalten; Auswahl nach gemessener Reihenfolge
+vor Transferpruefung; genau den gewaehlten Kandidaten validieren und
+Bindungs-/Aufruffakten aus dieser Entscheidung ableiten. Intrinsische
+Operatoren, Sichtbarkeitsregeln und gewoehnliche PROC-Transfers nicht
+pauschal veraendern. Scope-uebergreifende Auswahl, weitere monadische
+Operatoren und nicht vermessene Typfamilien bleiben offen. P11 gesondert
+untersuchen, keine globale STRUCT-Kompatibilitaetsaenderung aus dieser
+isolierten Probe. Die 28 offenen Faelle sind keine akzeptierten
+Sprachabweichungen. Die produktive Korrektur bleibt einem eigenen Paket
+vorbehalten; dieses Messpaket aendert weder Semantik noch Diagnostik,
+Transport oder package.json. HTTP-Quelltext bleibt getrennt.
+
+### V0.5.8, Paket 01: Eigenstaendige skalare Operator-Typuebereinstimmung
+
+V0.5.8 wird auf Wunsch vor V0.5.7 umgesetzt, auf dem rekonstruierten
+V0.5.6-Schlussstand einschliesslich Runde-12-Messpaket. package.json
+bleibt unveraendert. Die Diagnoseunterdrueckung ist ein getrenntes
+Vorhaben.
+
+operatorOperandTypeComparison.ts kapselt die vermessenen skalaren
+Operator-Typregeln. FIXED(1..15) und FIXED(16..31) bilden je eine Klasse;
+CHAR und BIT verlangen gleiche effektive Laenge. FLOAT(24)/FLOAT(53)
+matchen in beiden Richtungen (P18); die Verallgemeinerung auf gleiche
+FLOAT-Typfamilie ist vorlaeufig. Andere Praezisionen, gemischte Familien
+(insbesondere FIXED als FLOAT-Aktualoperand), REF-Formale und weitere
+Typfamilien sind dadurch nicht neu vermessen. Nicht erfasste Kombinationen
+liefern undefined und behalten die bisherige Kompatibilitaetspruefung.
+Der Matcher bekommt bereits aufgeloeste Typen und kann das Ziel einer
+getypten REF fuer einen Nicht-REF-Formaltyp beruecksichtigen; keine
+mehrfache Dereferenzierung und keine Aenderung gespeicherter Typen.
+Die effektiven Defaultlaengen stammen aus semanticTypeComparison.
+
+operatorOverloadResolver verwendet den Matcher vor der bisherigen
+Rangentscheidung. procedureActualParameterValidator verwendet denselben
+Matcher bei Operator-VALUE-Operanden statt der normalen Wertkonversion,
+damit ein Klassenmatch nicht nachtraeglich an der Praezisionsverengung
+scheitert. Ein explizites OperatorOperandValidation-Argument kapselt
+auch die schon vorhandene operatorbezogene temporaere IDENT-Speicherregel.
+Normale CALL-/Funktionsargumente, Zuweisungen und RETURN verwenden
+unveraendert ihre bisherige Kompatibilitaet. REF- und IDENT-Transfers,
+Schutzpruefungen, Seiteneffektfreiheit der Kandidatenproben, intrinsische
+Operatoren sowie die bisherige Rang- und Sichtbarkeitsentscheidung
+bleiben unveraendert. Insbesondere ist ein Klassenmatch bei IDENT noch
+kein empirisch nachgewiesener IDENT-Transfer unterschiedlicher Breiten.
+Die Auswahl vor Transferpruefung folgt in spaeteren Paketen; die alte
+Rangfolge ist kein angestrebtes RTOS-UH-Endverhalten.
+
+OPERATOR12: P01-P03, P18-P19 stimmen nun mit den Originalfehlerzeilen
+ueberein. P04/P05 bleiben OPEN: Die bisherige Rangentscheidung erzeugt
+bei gleichrangigen Klassenkandidaten nun weitere Mehrdeutigkeiten.
+OPERATOR11: O06/O08 stimmen nun ueberein. O33/O34 erreichen ebenfalls
+die Originalfehlerzeile, weil die andere FIXED-Klasse nicht mehr als
+Ausweichkandidat verwendet wird; die korrekte Auswahl und anschliessende
+IDENT-/INV-Diagnostik sind weiterhin offen. O09 hat weiterhin dieselbe
+Fehlerzeile wie der Originalcompiler, nun aber eine vorlaeufige Bindung
+an den anonymen STRUCT-Kandidaten mit nachfolgendem Zuweisungsfehler;
+diese Bindung ist in Paket 02 zu pruefen, nicht als bestaetigt anzusehen.
+Die historischen LP-/P-Dateien, MEASURED-RESULTS.md und LSP-BASELINE.md
+bleiben unveraendert. Aktuelle offene Fehlerzeilenabweichungen: 19
+(4 OPERATOR11, 15 OPERATOR12), zuvor 28. Fehlerzeilengleichheit allein
+beweist keine korrekte Auswahl oder Bindung.
+
+Regression: gezielter Lauf mit 273/273 Tests (alle vier Originalproben-
+Testsuiten, skalare Typklassen, normale PROC-/IDENT-/VALUE-Transfers,
+Operatorbindungen, Aufrufindex, Call Hierarchy, Call-Transport). Neue
+Tests pruefen alle 31x31 gueltigen FIXED-Praezisionspaare, Defaults,
+FLOAT, CHAR/BIT, REF-Grenzen, Aliasaufloesung und die Abgrenzung gegen
+normale PROC- und Zuweisungskompatibilitaet. Breiter paralleler Lauf
+wegen Zeitlimit abgebrochen, nicht als vollstaendig bestanden gewertet.
+Vergleichender TypeScript-Check exakt unveraendert (1118 Meldungszeilen,
+fehlende npm-Abhaengigkeiten); regulaerer Build bleibt lokal zu bestaetigen.
+HTTP-Hauptmodul separat analysiert: 0 Fehler, 195 Warnungen, 150 Hinweise,
+52 Operatorbindungen, 918 Aufrufstellen. Alle verglichenen Diagnosen,
+Bindungen und Aufruffakten bytegenau unveraendert, jeweils auch vor/nach
+AnalysisResult-Transport. Keine neuen Diagnosecodes, Transportversionen
+oder Aenderungen am HTTP-Quelltext.
+
+### V0.5.8, Paket 02: STRUCT-Ursprungsidentitaet bei Operatoren
+
+P10 und O13 bestaetigen, dass TYPE-Aliase (auch Alias-Ketten) denselben
+STRUCT-Ursprung bezeichnen. P11 weist separat deklarierte anonyme
+STRUCTs trotz identischen Layouts als Operatoroperanden zurueck und
+meldet einen RETURN-Fehler fuer den anonymen Formaltyp bei benanntem
+Resultattyp. Die STRUCT-Ursprungsidentitaet wird deshalb explizit durch
+StructType.origin (SourceValue des expandierten STRUCT-Schluesselworts)
+festgehalten. Sie bleibt auch bei erneuter Aufloesung desselben AST-Knotens
+stabil. Unterschiedliche Ausfuehrungen derselben INCLUDE-Datei bleiben
+getrennt; physische Positionen oder Typnamen sind keine Identitaeten.
+Synthetische Typen ohne Quellursprung haben nur ihre Objektidentitaet.
+Die bestehende TYPE-Aufloesung fuehrt Alias-Ketten zum Ursprungstyp,
+ohne die deklarierten Typen oder Typaliasnamen zu ersetzen.
+
+matchOperatorStructureOperand in operatorOperandTypeComparison prueft
+aufgeloeste Nicht-REF-STRUCT-Formale und direkte bzw. einmal implizit
+dereferenzierte STRUCT-Aktualtypen. operatorOverloadResolver verwendet
+es vor der weiterhin vorlaeufigen Rangentscheidung; der gemeinsame
+Parameterpruefer verwendet es ausschliesslich im Operatorkontext fuer
+VALUE und IDENT. Die in P11 gemessene Ergebnisregel wird fuer STRUCT-
+RETURN innerhalb eines Operators ebenfalls angewendet (Rumpfzuordnung
+ueber enclosingCallableBody). Sie ist keine allgemeine neue RETURN-
+Regel fuer PROC. REF-Formale, REF-Transfers, Arrays, allgemeine
+semanticTypeEquals, Zuweisungen und normale PROC-VALUE-/IDENT-Pruefungen
+bleiben unveraendert. Keine Verallgemeinerung auf ungemessene Typfamilien
+oder REF-Resultate. Auch die bisherige REF-INIT-Regel fuer verschieden
+benannte Aliasziele bleibt unangetastet; dieses Paket trifft darueber
+keine neue Aussage zur Originalcompilerkompatibilitaet.
+
+Der STRUCT-Ursprung wird als SourceValue-ID im bestehenden gemeinsamen
+Transportgraphen kodiert, nicht als neue Quellposition oder String-ID.
+SemanticGraph-Version 9, AnalysisResult-Version 10; AST-Version 4 bleibt.
+Server und Worker gemeinsam neu bauen. Synthetische Typen ohne Ursprung
+haben keinen origin-Eintrag. Der Roundtrip erhaelt die Identitaet zum
+AST-Schluesselwort einschliesslich mehrerer Include-Ausfuehrungen.
+
+P10: Bindungen 22->12, 23->15, Fehler nur 24/25. P11: Fehler 10/15/16,
+keine Operatorbindung. O13: Alias akzeptiert und gebunden. O09: keine
+vorlaeufige anonyme STRUCT-Bindung mehr; Fehler am Operator statt in der
+nachfolgenden Zuweisung. Die Original-Listings und Quellen bleiben
+unveraendert. Offene Fehlerzeilenabweichungen: 16 statt 19 (OPERATOR11:
+3; OPERATOR12: 13). O33/O34 bleiben trotz Zeilengleichheit hinsichtlich
+Auswahl und Transferdiagnostik offen. Skalaralias-Rangfolge, Auswahl
+nach Deklarationsreihenfolge und nachgelagerte IDENT/INV-Pruefung folgen
+in den dafuer vorgesehenen Paketen. Keine Aenderung der Diagnosecodes.
+
+Regression: gezielte Tests zur STRUCT-Identitaet, Alias-Ketten, REF-
+Aktualoperand, VALUE/IDENT, getrennten Include-Ausfuehrungen und
+Transportidentitaet; vorhandene Originalproben, normale Transfers,
+Aufrufindex und Call Hierarchy. Der erste Lauf auf dem Schlussstand
+ergab 100/100, der erweiterte zweite Lauf
+263/265 bestandene Tests; zwei Transportpruefungen bleiben wegen
+fehlender vscode-languageserver-textdocument-Abhaengigkeit blockiert.
+Vergleichender TypeScript-Check exakt unveraendert (1118 Meldungszeilen).
+Regulaerer Build bleibt lokal zu bestaetigen. HTTP-Hauptmodul:
+0 Fehler, 195 Warnungen, 150 Hinweise, 52 Operatorbindungen und 918
+Aufrufstellen; alle verglichenen Diagnosen, Bindungen und Aufruffakten
+bytegenau unveraendert, jeweils auch vor/nach AnalysisResult-Transport.
+HTTP-Quelltext und package.json bleiben getrennt bzw. unveraendert.
+
+### V0.5.8, Paket 03: Operatorauswahl nach Deklarationsreihenfolge
+
+OPERATOR12/P04-P09 und P16/P17 sowie OPERATOR11/O14/O16/O17
+bestaetigen die erste passende Deklaration innerhalb desselben
+Sichtbarkeitsbereichs. Weder exakte Praezision, deklarierter
+Skalaralias, Resultattyp noch VALUE/IDENT sind Rangmerkmale.
+Die bisherige Pareto-Rangbewertung wird entfernt. Der Ergebnis-
+typ der ausgewaehlten Deklaration wird unveraendert an den
+Ausdruckskontext weitergegeben; dessen Kompatibilitaetspruefung
+ist keine weitere Ueberladungsauswahl. Intrinsische Operatoren
+haben weiterhin Vorrang.
+
+visibleOperatorOverloads sammelt weiterhin nur sichtbare Kandidaten
+im persistenten Environment-Snapshot. Innerhalb jedes Scopes werden
+sie in Einfuehrungsreihenfolge geliefert; keine Sortierung nach
+physischem Dateinamen oder Offset (INCLUDE-Ausfuehrungen). Fuer
+verschachtelte Scopes wird vorlaeufig die bisherige naehere Umgebung
+zuerst betrachtet, gefolgt von den sichtbaren aeusseren Scopes in
+deren jeweiliger Deklarationsreihenfolge. Diese Prioritaet zwischen
+Scopes ist nicht durch OPERATOR12 vermessen. Selbstreferenz,
+Sichtbarkeit vor/nach Einfuehrung und die konservative Behandlung
+unvollstaendiger sichtbarer Signaturen bleiben erhalten.
+
+operatorOverloadResolver prueft die Typuebereinstimmung ohne Rang.
+Bei den vermessenen skalaren/STRUCT-Kombinationen wird nach dem
+Typmatch der erste Kandidat geprueft: Eine fehlgeschlagene IDENT-/
+INV-Pruefung weicht nicht auf einen spaeteren Kandidaten aus (P12/P14).
+Nicht vermessene Typkombinationen (insbesondere REF-Formale,
+virtuelle Arrays und DATION) behalten vorlaeufig die alte Transfer-
+Eignungspruefung als Teil der Kandidatensuche. Enthaelt eine Signatur
+solche Operanden, bleibt auch diese Entscheidung vorlaeufig. Es
+wird keine neue REF-Typidentitaets- oder Transferregel postuliert.
+Der alte Probe-Kontext ist weiterhin seiteneffektfrei. Bei abgelehnter
+vermessener Ueberladung erfolgt derzeit noch die generische Operand-
+Fehlermeldung ohne Bindung. Die endgueltige nachgelagerte Diagnose
+und Identitaet der abgelehnten Anwendung folgen in Paket 04; die
+Aufrufhierarchie zeigt bis dahin keine erfundene Zielkante.
+Der Diagnosecode AmbiguousOperator bleibt als bisheriger Code erhalten,
+wird aber durch die Operator-Rangentscheidung nicht mehr erzeugt.
+
+OPERATOR12: P04-P09 und P12-P17 stimmen nun mit den Originalfehler-
+zeilen ueberein. P04/P05 binden alle sechs Stellen an die erste
+Deklaration, P06/P07/P08/P09/P16/P17 ebenso alle Anwendungen.
+P12/P14 binden die gueltige Anwendung an die erste Deklaration und
+weisen die ungueltige ohne Ausweichen ab. P13/P15 akzeptieren beide
+Anwendungen mit der ersten Deklaration. O14 bindet an die erste
+Deklaration mit nachfolgendem Zuweisungsfehler; O16/O17 akzeptieren
+und binden an die erste Deklaration. Nur P22 (monadisches Plus)
+bleibt als Fehlerzeilenabweichung offen: 1 statt 16. Bei P12/P14,
+O33/O34 sowie weiteren abgelehnten IDENT/INV-Transfers bleiben die
+konkreten Diagnosen und Bindungsentscheidungen fuer Paket 04 offen.
+Zeilengleichheit allein bedeutet keine vollstaendige Kompatibilitaet.
+Die Original-Listings, Quellen und historischen Messberichte sind
+unveraendert; aktualisiert sind die expliziten aktuellen Testbaselines.
+
+Regression: 337/337 Tests bestanden (alle vier Originalproben-Suiten,
+Operator-Typen und -Deklarationen, Symbolverwendungen, Navigation,
+Aufrufindex, Call Hierarchy und Call-Transport). Neue bzw. angepasste
+Tests pruefen Einfuehrungsreihenfolge und Environment-Snapshots,
+Verwendungsattribute des ersten Kandidaten, Hover/Definition/Referenzen
+und Call Hierarchy bei zwei gleichklassigen INCLUDE-Ausfuehrungen,
+jeweils mit Transportpruefungen. Vergleichender TypeScript-Check:
+1118 Meldungszeilen unveraendert bis auf verschobene Zeilennummern;
+regulaerer Build bleibt wegen fehlender npm-Abhaengigkeiten lokal zu
+bestaetigen. HTTP-Hauptmodul: 0 Fehler, 195 Warnungen, 150 Hinweise,
+52 Operatorbindungen, 918 Aufrufstellen; alle verglichenen Diagnosen,
+Bindungen und Aufruffakten bytegenau unveraendert, jeweils auch vor/nach
+AnalysisResult-Transport. Keine Aenderung von Diagnosecodes, Transport-
+versionen oder package.json; HTTP-Quelltext bleibt getrennt.
+
+### V0.5.8, Paket 04: Nachgelagerte Operator-Parameterpruefung
+
+Bei den vermessenen skalaren/STRUCT-Typmatches ist die erste passende
+Deklaration bereits ausgewaehlt, bevor der produktive Parametervalidator
+aufgerufen wird. Keine spekulative Transferpruefung fuer diese Kandidaten,
+kein Ausweichen auf spaetere Deklarationen bei IDENT/INV-Fehlern. Der
+OperatorOverloadResolver unterscheidet nun bound (erfolgreicher Transfer),
+rejected (ausgewaehlte Deklaration, fehlgeschlagener Transfer), inapplicable
+(kein geeigneter Kandidat) und die bisherigen Recovery-Faelle. Der
+ExpressionTypeResolver bindet auch rejected an die ausgewaehlte Deklaration
+und erfasst einen statischen Aufrufversuch mit notAccepted. Er liefert
+keinen Ergebnistyp fuer rejected; dadurch werden nachfolgende
+Ausdrucks-/Zuweisungsfehler nicht aus einem nur hypothetischen Resultat
+abgeleitet. Unbekannte IDENT-Objektklassifikation bleibt konservativ
+abgelehnt mit generischer Operanddiagnose. Die konkrete Transferdiagnose
+stammt ansonsten genau einmal aus dem bestehenden Parametervalidator.
+Nicht vermessene Typkombinationen (REF-Formale, virtuelle Arrays, DATION
+usw.) behalten die in Paket 03 beschriebene vorlaeufige Probe-Eignung;
+keine neue REF-Regel. Die exakte skalare IDENT-Transferkompatibilitaet
+bleibt ebenfalls unveraendert: verschiedene Praezisionen innerhalb einer
+Klasse sind als IDENT-Transfer nicht separat vermessen worden.
+
+Ein direktes Funktions- oder Operatorresultat mit geeigneter Typfamilie
+kann als geschuetztes temporaeres Operandobjekt identifiziert werden.
+Bei einem beschreibbaren IDENT-Formal meldet der Validator stattdessen
+INV-Schutzverlust als Fehler (O21: invariantes Objekt, nicht beliebig
+adressierbarer Wert). Literale und sonstige berechnete Werte werden
+weiterhin nicht als identifizierbare Objekte akzeptiert. REF-Resultate
+sind keine solchen temporaeren Objekte. Gewoehnliche PROC-Transfers
+bleiben unveraendert. Der SymbolAccessClassifier unterscheidet nun einen
+abgelehnten statisch gebundenen Operatorversuch von einem erfolgreichen
+Transfer: direkte Operanden werden als Unknown erfasst, nicht als
+nachgewiesene Lese-/Schreib-/Adresszugriffe. Bereits konsumierte
+REF-Selektorgrenzen behalten ihre bestehende Klassifikation.
+
+Hover, Definition, Referenzen, Document Highlights und Call Hierarchy
+verwenden weiterhin die semantische Bindung; die Hierarchie kennzeichnet
+abgelehnte Aufrufversuche mit dem vorhandenen notAccepted-Status.
+Kein neuer LSP-Provider und keine Transporterweiterung. Die Bindungs-
+und Aufrufidentitaet wird auch nach dem Roundtrip geprueft. Insbesondere
+P12/P14 sowie O19/O21/O33/O34 erhalten konkrete IDENT/INV-Diagnosen und
+die erste passende Bindung. P22 bestaetigt das Verbot monadischer
+Plusdeklarationen analog zu O28 (Minus). Der AST bleibt fuer Recovery
+und die Parameter-/Rumpfanalyse erhalten; keine Einfuehrung des
+Operators in den Index. Intrinsische numerische Vorzeichen bleiben
+zulaessig. Andere monadische Symbole bleiben unvermessene Faelle.
+TEST11/O10 kombiniert zwei unabhaengig unzulaessige Headermerkmale
+(P20/P22); beide Diagnosen werden erzeugt, das abgebrochene Originallisting
+wird wie bei OPERATOR11/12 anhand des Primaerfehlers verglichen.
+
+Alle 60 Operatorproben stimmen nun hinsichtlich der Fehlerzeilen (bei
+abgebrochenem Original: Primaerfehler) ueberein. Keine offene
+Fehlerzeilenabweichung der bisherigen 173 Originalcompilerproben.
+Die gemessenen Fehlerzeilen sind kein Nachweis fuer alle ungemessenen
+Typkombinationen oder fuer das Laufzeitverhalten. Originalquellen,
+Listings und historische Messberichte bleiben unveraendert.
+
+Regression: erweiterter Lauf 499/500 vor Anpassung der expliziten
+TEST11/O10-Erwartung; danach 14/14 TEST11-Tests. Der erneute erweiterte
+Lauf wurde nach 461 bestandenen Tests durch das Umgebungslimit beendet;
+restliche OPERATOR12/TEST11-Suiten separat geprueft. Vergleichender
+TypeScript-Check 1118 Meldungszeilen ohne neue Meldungen (Positions-
+verschiebungen ausgenommen); regulaerer Build mit npm-Abhaengigkeiten
+bleibt lokal zu bestaetigen. HTTP-Hauptmodul: 0 Fehler, 195 Warnungen,
+150 Hinweise, 52 Operatorbindungen, 918 Aufrufstellen; alle verglichenen
+Diagnosen, Bindungen und Aufruffakten bytegenau unveraendert einschliesslich
+AnalysisResult-Roundtrip. Diagnosecodes, Transportversionen und
+package.json bleiben unveraendert; HTTP-Quelltext bleibt getrennt.
+
+### V0.5.8, Paket 05: Abschluss und durchgaengige Operatorregression
+
+Keine weitere Aenderung produktiver Sprachregeln. Die beiden gemessenen
+Operator-Suiten pruefen alle 60 Originalprogramme (36 OPERATOR11,
+24 OPERATOR12) weiterhin anhand der unveraenderten Listings, einschliesslich
+expliziter Bindungs- und Diagnoseerwartungen. Fuer alle 98 statischen
+Operatorbindungen wird zusaetzlich die identische SourceValue-Zielidentitaet
+im SemanticCallIndex, der Validierungsstatus und die Incoming-/Outgoing-
+Zuordnung geprueft, vor und nach AnalysisResult-Transport. O19/O21/O33/O34
+und P12/P14 sind sechs bewusst abgelehnte, aber gebundene Operatorversuche;
+O24 ist dagegen ein erfolgreicher Operatorversuch mit fehlerhaftem
+nachfolgendem PROC-Transfer. Diese Bindungs-/Status-Erwartungen stammen
+vom semantischen Modell, nicht aus gemessenen Compiler-Bindungsidentitaeten.
+Der Navigationstest prueft nun auch Document Highlights fuer erfolgreiche
+und abgelehnte Anwendungen derselben Ueberladung. Alle Vorkommen des
+Operators werden als Text markiert, analog zur Referenzsuche.
+
+HTTP-Hauptmodul: 0 Fehler, 195 Warnungen, 150 Hinweise; 179 interne
+semantische Diagnosen, 22 Operatorueberladungen, 52 Operatorbindungen,
+918 Aufrufstellen. Der Vergleich mit V0.5.6 einschliesslich Runde 12
+(vor Paket 01) und mit Paket 04 ist fuer die projizierten Diagnosen,
+Bindungen und Aufruffakten bytegenau identisch. Fuer jede der 52 gebundenen
+Operatoranwendungen wurden mit physischen Dokumentpositionen und den
+passenden Include-Kontexten Hover, Definition, Referenzen, Document
+Highlights sowie Call-Hierarchy-Einstieg, Incoming und Outgoing vor/nach
+AnalysisResult-Transport geprueft. Ergebnis: identische Ausgaben (bis
+auf die absichtlich analysegebundene Generation der Hierarchieeintraege).
+Hierbei wurden reale Provider mit einem minimalen Dokumentadapter
+verwendet, keine echte VS-Code-Session. Der HTTP-Quelltext sowie das
+externe Pruefskript bleiben ausserhalb des Repositories.
+
+Keine offenen Fehlerzeilenabweichungen der 173 bisherigen Originalproben
+(bei abgebrochenem Original: Primaerfehler); keine Verallgemeinerung zu
+vollstaendiger Sprach- oder Laufzeitkompatibilitaet. Weiterhin vorlaeufig:
+Typfamilien ausserhalb der Messungen (u.a. REF-Formale, virtuelle Arrays,
+DATION), IDENT-Transfers verschiedener Praezisionen innerhalb einer
+skalaren Klasse, weitere monadische Symbole und Prioritaet zwischen
+verschachtelten Scopes. Die allgemeine PROC-Kompatibilitaet bleibt
+getrennt. README und Messbestands-README dokumentieren den Abschluss;
+historische Quellen, Listings und Messberichte bleiben unveraendert.
+Vergleichender TypeScript-Check: 1118 Meldungszeilen exakt unveraendert;
+regulaerer Build mit npm-Abhaengigkeiten lokal zu bestaetigen.
+Keine Aenderung von Diagnosecodes, package.json oder Transportversionen
+(AST 4, SemanticGraph 9, AnalysisResult 10). Die praktische Erprobung
+im Editor bleibt lokal zu bestaetigen. V0.5.7 (Diagnoseunterdrueckung)
+bleibt wie vereinbart als nachfolgendes Vorhaben offen.
+
+Abschliessender repositoryweiter Testlauf (223 Testdateien): 1909 von
+1939 Testfaellen bzw. Testsuiten bestanden, 30 wegen fehlender
+VS-Code-LSP-Abhaengigkeiten nicht erfolgreich ausfuehrbar. Zusaetzliche
+gezielte Pruefung der drei geaenderten Testsuiten: 74/74 bestanden.
+Der Testlauf verwendet den vorhandenen TypeScript-Transpilationshook,
+nicht die regulaer installierte npm-Umgebung; echte Worker-/Registry-
+Integration bleibt lokal zu bestaetigen.

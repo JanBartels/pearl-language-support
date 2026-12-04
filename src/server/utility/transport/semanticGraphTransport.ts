@@ -44,7 +44,7 @@ import type { SourceLocationWire } from './sourceGraphTransport';
  * produce Symbol -> Type -> Symbol cycles. Decoding allocates their plain data
  * records first, then populates them using the same identity tables.
  */
-export const SEMANTIC_GRAPH_TRANSPORT_VERSION = 8 as const;
+export const SEMANTIC_GRAPH_TRANSPORT_VERSION = 9 as const;
 
 type TypePayload =
     | { readonly kind: SemanticTypeKind.Fixed | SemanticTypeKind.Float; readonly precision?: number }
@@ -54,7 +54,7 @@ type TypePayload =
     | { readonly kind: SemanticTypeKind.Dation; readonly direction?: 'IN' | 'OUT' | 'INOUT'; readonly dationClass: 'ALPHIC' | 'BASIC' | 'ALL' }
     | { readonly kind: SemanticTypeKind.Array; readonly element: number; readonly dimensions: readonly { readonly lower: string; readonly upper: string }[] }
     | { readonly kind: SemanticTypeKind.VirtualArray; readonly element: number; readonly rank: number }
-    | { readonly kind: SemanticTypeKind.Struct; readonly components: readonly { readonly name: number; readonly type: number }[] }
+    | { readonly kind: SemanticTypeKind.Struct; readonly origin?: number; readonly components: readonly { readonly name: number; readonly type: number }[] }
     | { readonly kind: SemanticTypeKind.Reference; readonly target: number; readonly targetInvariant: boolean }
     | { readonly kind: SemanticTypeKind.Named; readonly symbol: number }
     | { readonly kind: SemanticTypeKind.VoidReference; readonly targetInvariant: boolean }
@@ -251,7 +251,7 @@ function requireTypeFields(type: SemanticType): void {
         case SemanticTypeKind.VirtualArray:
             return requireSupportedFields(type,[...shared,'elementType','rank'],'semantic type');
         case SemanticTypeKind.Struct:
-            return requireSupportedFields(type,[...shared,'components'],'semantic type');
+            return requireSupportedFields(type,[...shared,'origin','components'],'semantic type');
         case SemanticTypeKind.Reference:
             return requireSupportedFields(type,[...shared,'target','targetInvariant'],'semantic type');
         case SemanticTypeKind.Named:
@@ -330,6 +330,7 @@ export class SemanticGraphEncoder {
                 dimensions:type.dimensions.map(d => ({lower:big(d.lowerBound),upper:big(d.upperBound)})) }; break;
             case SemanticTypeKind.VirtualArray: payload = { kind:type.kind, element:this.encodeType(type.elementType),rank:type.rank }; break;
             case SemanticTypeKind.Struct: payload = { kind:type.kind,
+                ...(type.origin === undefined ? {} : {origin:this.value(type.origin)}),
                 components:type.components.map(c=>({name:this.value(c.name),type:this.encodeType(c.type)})) }; break;
             case SemanticTypeKind.Reference: payload = {kind:type.kind,target:this.encodeType(type.target),targetInvariant:type.targetInvariant}; break;
             case SemanticTypeKind.Named: payload = {kind:type.kind,symbol:this.encodeSymbol(type.symbol)}; break;
@@ -579,7 +580,7 @@ export function decodeSemanticGraphBundle(
             case SemanticTypeKind.Array:decoded={kind:p.kind,elementType:resolveType(p.element),
                 dimensions:p.dimensions.map(d=>({lowerBound:unbig(d.lower),upperBound:unbig(d.upper)}))};break;
             case SemanticTypeKind.VirtualArray:decoded={kind:p.kind,elementType:resolveType(p.element),rank:p.rank};break;
-            case SemanticTypeKind.Struct:decoded={kind:p.kind,components:p.components.map((c):StructComponentType=>({name:v(c.name),type:resolveType(c.type)}))};break;
+            case SemanticTypeKind.Struct:decoded={kind:p.kind,...(p.origin === undefined ? {} : {origin:v(p.origin)}),components:p.components.map((c):StructComponentType=>({name:v(c.name),type:resolveType(c.type)}))};break;
             case SemanticTypeKind.Reference:decoded={kind:p.kind,target:resolveType(p.target),targetInvariant:p.targetInvariant};break;
             case SemanticTypeKind.Named:decoded={kind:p.kind,symbol:resolveSymbol(p.symbol) as TypeSymbol};break;
             case SemanticTypeKind.VoidReference:decoded={kind:p.kind,targetInvariant:p.targetInvariant};break;

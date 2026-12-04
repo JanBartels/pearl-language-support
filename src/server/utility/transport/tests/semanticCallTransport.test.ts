@@ -116,8 +116,8 @@ test('call model survives repeated complete wire roundtrips with shared binding 
 test('call transport rejects incompatible versions, missing facts, and dangling SourceValue IDs', async () => {
     const wire = encodeAnalysisResult(await analyze());
     const c = rootContext(wire);
-    assert.throws(() => decodeAnalysisResult({...wire, version: 8} as unknown as AnalysisResultWire), /version/i);
-    assert.throws(() => decodeAnalysisResult({...wire, semanticGraph: {...wire.semanticGraph, version: 7}} as unknown as AnalysisResultWire), /version/i);
+    assert.throws(() => decodeAnalysisResult({...wire, version: 9} as unknown as AnalysisResultWire), /version/i);
+    assert.throws(() => decodeAnalysisResult({...wire, semanticGraph: {...wire.semanticGraph, version: 8}} as unknown as AnalysisResultWire), /version/i);
     assert.throws(() => decodeAnalysisResult(replaceContext(wire, {...c, calls: undefined} as unknown as SemanticContextWire)), /Malformed call model/);
     assert.throws(() => decodeAnalysisResult(replaceContext(wire, {...c, callables: undefined} as unknown as SemanticContextWire)), /Malformed call model/);
     const missing = 99999999;

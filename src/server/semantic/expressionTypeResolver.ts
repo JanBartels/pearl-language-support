@@ -44,7 +44,6 @@ export interface ExpressionTypeResolverContext {
     bindMonadicOperator(source: SourceValue<string>): void;
     bindOperator(source: SourceValue<string>, overload: OperatorOverload): void;
     isBoundOperator(source: SourceValue<string>): boolean;
-    reportAmbiguousOperator(source: SourceValue<string>, candidates: readonly OperatorOverload[]): void;
     reportInvalidBuiltinCallArity(source: SourceValue<string>, expected: string, actual: number): void;
     reportInvalidBuiltinArgumentType(source: SourceValue<string>, builtinName: string): void;
     reportUnknownIdentifier(source: SourceValue<string>): void;
@@ -607,17 +606,17 @@ export class ExpressionTypeResolver {
         types: readonly (SemanticType | undefined)[], environment: Environment): OperatorResolution {
         const result = resolveOperatorOverload(operator, operands, types, environment, this.context,
             expression => this.isOperatorOperandTemporary(expression));
-        if (result.kind === 'bound') {
+        if (result.kind === 'bound' || result.kind === 'rejected') {
             this.context.bindOperator(operator, result.overload);
             this.context.recordCall(node, operator, 'operator',
-                { kind: 'static', declaration: result.overload.name }, 'accepted');
+                { kind: 'static', declaration: result.overload.name },
+                result.kind === 'bound' ? 'accepted' : 'notAccepted');
         } else if (result.kind !== 'none') {
             this.context.recordCall(node, operator, 'operator',
-                { kind: 'unresolved', reason: result.kind === 'ambiguous' ? 'ambiguous'
-                    : result.kind === 'inapplicable' ? 'not-callable' : 'unknown' }, 'notAccepted');
+                { kind: 'unresolved', reason: result.kind === 'inapplicable' ? 'not-callable' : 'unknown' }, 'notAccepted');
         }
-        if (result.kind === 'ambiguous') this.context.reportAmbiguousOperator(operator, result.candidates);
-        else if (result.kind === 'inapplicable') this.context.reportInvalidExpressionOperands(operator);
+        if (result.kind === 'inapplicable' || (result.kind === 'rejected' && result.unknownOperand))
+            this.context.reportInvalidExpressionOperands(operator);
         return result;
     }
 

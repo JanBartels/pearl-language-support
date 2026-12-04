@@ -132,3 +132,26 @@ Runner: TASK; CALL P; END;`);
         assert.equal(index.incoming(descriptor(index,'P').declaration).length,1);
     }
 });
+
+test('a rejected selected operator keeps its target but provides no expression result',async()=>{
+    const {result,indices}=await analyze(`TYPE Pair STRUCT[Value FIXED]; DCL X Pair; DCL N FIXED;
+OPERATOR +(A INV Pair IDENT,B FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+OPERATOR +(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+Runner: TASK; X=X+N; X=X+1; END;`);
+    for(const index of indices){
+        const ops=index.model.callables.filter(c=>c.kind==='operator');
+        assert.equal(ops.length,2);
+        const attempts=index.outgoing(descriptor(index,'Runner').declaration);
+        assert.deepEqual(attempts.map(c=>[c.target,c.validation]),[
+            [{kind:'static',declaration:ops[0]!.declaration},'accepted'],
+            [{kind:'static',declaration:ops[0]!.declaration},'notAccepted']]);
+        assert.equal(index.incoming(ops[1]!.declaration).length,0);
+    }
+    const semantic=result.rootAnalysis.semanticContext!;
+    const invalid=semantic.calls.model.calls.find(c=>c.form==='operator' && c.validation==='notAccepted')!;
+    const valid=semantic.calls.model.calls.find(c=>c.form==='operator' && c.validation==='accepted')!;
+    // Expression types are only stored for successful semantic evaluation.
+    const resultSites=[...semantic.expressionTypes.keys()].flatMap(n=> 'operator' in n ? [n.operator] : []);
+    assert.ok(resultSites.includes(valid.site));
+    assert.ok(!resultSites.includes(invalid.site));
+});

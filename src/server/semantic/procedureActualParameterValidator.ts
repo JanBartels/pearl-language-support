@@ -12,6 +12,7 @@ import { classifyObjectExpression, classifyObjectExpressionInfo, expressionSourc
 import type { BuiltinSignature } from './builtins/builtinSignature';
 import type { ProcedureType, ReferenceType, VoidReferenceType, SemanticType } from './semanticType';
 import { SemanticTypeKind } from './semanticType';
+import { matchOperatorScalarOperand, matchOperatorStructureOperand } from './operatorOperandTypeComparison';
 import { characterTruncationForValueTransfer, isIdentificationTypeCompatible, isNilAssignableTo, isReferenceTransferCompatible, isTypeAssignable, isValueTransferCompatible, resolveReferenceTransferType, resolveIdentificationFieldType, semanticTypeEquals } from './semanticTypeComparison';
 
 export type CharacterTransferDiagnosticContext =
@@ -60,6 +61,10 @@ function isTemporaryIdentificationType(type: SemanticType | undefined): boolean 
     }
 }
 
+export interface OperatorOperandValidation {
+    readonly isReadOnlyTemporary: (expression: ExpressionNode) => boolean;
+}
+
 /** Identical argument rules for expression calls and CALL statements.
  * IDENT normally requires an object of the exact type. UH-PEARL accepts
  * NIL for non-REF IDENT (with a safety warning except for DATION). REF IDENT
@@ -75,7 +80,7 @@ export function validateProcedureActualParameters(
     expressions: readonly (ExpressionNode | undefined)[],
     types: readonly (SemanticType | undefined)[],
     environment: Environment, context: ProcedureActualParameterValidationContext,
-    isReadOnlyOperatorOperandTemporary?: (expression: ExpressionNode) => boolean
+    operatorOperands?: OperatorOperandValidation
 ): boolean {
     let valid = true;
     for (let index = 0; index < signature.parameters.length; index++) {
@@ -104,11 +109,16 @@ export function validateProcedureActualParameters(
         // the result storage of a function/operator, not arbitrary values.
         // Only the operator resolver supplies the provenance predicate.
         // Keep REF IDENT (pointer variables) and ordinary calls unchanged.
-        const temporaryIdentification = formal.byIdentification && formal.assignmentProtected
+        const operatorTemporary = formal.byIdentification
             && isTemporaryIdentificationType(expected)
             && actual !== undefined && isTemporaryIdentificationType(context.resolveUnderlyingType(actual))
-            && isReadOnlyOperatorOperandTemporary?.(expression) === true;
-        if (formal.byIdentification && !temporaryIdentification && classifyObjectExpression(expression, environment,
+            && operatorOperands?.isReadOnlyTemporary(expression) === true;
+        if (operatorTemporary && !formal.assignmentProtected) {
+            context.reportInvalidIdentificationArgument(source, target, index + 1, undefined, 'protected');
+            valid = false;
+            continue;
+        }
+        if (formal.byIdentification && !operatorTemporary && classifyObjectExpression(expression, environment,
             type => context.resolveUnderlyingType(type)) === 'value') {
             context.reportInvalidIdentificationArgument(expressionSource(expression) ?? target,
                 target, index + 1);
@@ -250,7 +260,8 @@ export function validateProcedureActualParameters(
             const formalType = formalField ? normalizeField(expected) : expected;
             const actualType = formalField ? normalizeField(identifiedType) : identifiedType;
             if (!formalType || !actualType) { valid = false; continue; }
-            if (!isIdentificationTypeCompatible(formalType, actualType)) {
+            const structureMatch = operatorOperands ? matchOperatorStructureOperand(expected, received) : undefined;
+            if (!(structureMatch ?? isIdentificationTypeCompatible(formalType, actualType))) {
                 context.reportInvalidFunctionArgumentType(source, target, index + 1,
                     formal.type, contextualActual);
                 valid = false;
@@ -261,7 +272,13 @@ export function validateProcedureActualParameters(
         // target *value*. REF formals were checked above without dereference.
         // We keep the original actual type in the diagnostic, which is useful
         // when the implicit conversion itself is incompatible.
-        const compatibility = isValueTransferCompatible(expected, received);
+        // An operator VALUE operand matches the measured scalar type class,
+        // even when an ordinary value transfer would narrow the precision.
+        // Keep IDENT/protection and REF checks above, and all PROC transfers,
+        // independent of this operator-only rule.
+        const scalarMatch = operatorOperands ? matchOperatorScalarOperand(expected, received) : undefined;
+        const structureMatch = operatorOperands ? matchOperatorStructureOperand(expected, received) : undefined;
+        const compatibility = scalarMatch ?? structureMatch ?? isValueTransferCompatible(expected, received);
         if (compatibility === false) {
             context.reportInvalidFunctionArgumentType(source, target, index + 1,
                 formal.type, contextualActual);

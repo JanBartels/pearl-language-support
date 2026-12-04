@@ -315,6 +315,7 @@ export class SemanticTypeResolver {
 
         return {
             kind: SemanticTypeKind.Struct,
+            origin: node.keyword,
             components
         };
     }

@@ -373,7 +373,7 @@ export class SemanticAnalysisState implements
             location: source.location,
             message: named
                 ? `RTOS-UH does not support freely named operators ('${source.value}').`
-                : 'RTOS-UH does not support declarations of monadic minus operators.'
+                : `RTOS-UH does not support declarations of monadic ${source.value === '+' ? 'plus' : 'minus'} operators.`
         });
     }
 

@@ -38,7 +38,15 @@ export function readListing(text: string): Listing {
 /** Round 11 lists the original source lines verbatim apart from trailing spaces.
  * Aborted listings can omit the remaining source (no fabricated summary). */
 export function assertRound11Listing(source: string, listing: string): Listing {
-    assert.match(listing, /03-12-2026/);
+    return assertDatedListing(source, listing, '03-12-2026');
+}
+
+export function assertRound12Listing(source: string, listing: string): Listing {
+    return assertDatedListing(source, listing, '04-12-2026');
+}
+
+function assertDatedListing(source: string, listing: string, date: string): Listing {
+    assert.ok(listing.includes(date), 'Unexpected compiler listing date');
     const result = readListing(listing);
     const sourceLines = source.split(/\r\n|\r|\n/);
     if (sourceLines.at(-1) === '') sourceLines.pop();

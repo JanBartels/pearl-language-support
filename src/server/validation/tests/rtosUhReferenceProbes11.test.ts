@@ -22,6 +22,7 @@ interface Expected {
     readonly compilerLines: readonly number[];
     readonly aborted?: boolean;
     readonly error?: readonly [number, Code];
+    readonly additionalError?: readonly [number, Code];
     readonly warning?: readonly [number, Code];
     readonly open?: string;
 }
@@ -35,8 +36,8 @@ const cases: Readonly<Record<string, Expected>> = {
     O07: { compilerLines: [10], aborted: true, error: [10, result] },
     O08: { compilerLines: [8], error: [8, result] },
     O09: { compilerLines: [8], error: [8, result] },
-    // Header rule shared with PROC; the monadic form needs a separate control.
-    O10: { compilerLines: [9], aborted: true, error: [9, result] },
+    // P20 and P22 isolate the two independently invalid header properties.
+    O10: { compilerLines: [9], aborted: true, error: [9, result], additionalError: [9, Code.UnsupportedOperatorDeclaration] },
     O11: { compilerLines: [] }, O12: writableLiteral
 };
 const usageWarnings = new Set([Code.UnusedSymbol, Code.ReadButNeverWritten, Code.WrittenButNeverRead]);
@@ -72,11 +73,14 @@ for (const [id, expected] of Object.entries(cases)) {
         assert.ok(context);
         const errors = [...analysis.problems].filter(p => p.severity === Severity.Error);
         const actualLines = errors.map(p => line(p.location, uri));
-        assert.deepEqual(actualLines, expected.error ? [expected.error[0]] : []);
-        assert.equal(JSON.stringify(actualLines) === JSON.stringify(listing.errorLines), !expected.open,
+        const expectedErrors = [expected.error, expected.additionalError].filter(e => e !== undefined);
+        assert.deepEqual(actualLines, expectedErrors.map(e => e[0]));
+        const compared = listing.aborted ? actualLines.slice(0, 1) : actualLines;
+        const measured = listing.aborted ? listing.errorLines.slice(0, 1) : listing.errorLines;
+        assert.equal(JSON.stringify(compared) === JSON.stringify(measured), !expected.open,
             'Review measured divergence explicitly');
         assert.deepEqual(context.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Error)
-            .map(d => [line(d.location, uri), d.code]), expected.error ? [expected.error] : []);
+            .map(d => [line(d.location, uri), d.code]), expectedErrors);
         const warnings = context.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Warning && !usageWarnings.has(d.code));
         assert.deepEqual(warnings.map(d => [line(d.location, uri), d.code]), expected.warning ? [expected.warning] : []);
         for (const warning of warnings) {

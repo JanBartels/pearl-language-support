@@ -68,6 +68,14 @@ Die Hover-Ausgaben beschreiben die Sprache und nicht den Entwicklungsstand des L
 
 Die Problems-Ansicht und die Markierungen im Editor verwenden englische Diagnosemeldungen mit derselben Terminologie wie Hover und Signature Help. Typkonflikte nennen nach Möglichkeit den erwarteten und den tatsächlichen Typ, Aufruffehler den betroffenen Parameter bzw. die Argumentposition. Quelltextnamen und Literale bleiben unverändert. Bei Diagnosen aus mehreren Include-Kontexten bezeichnet **Affected contexts** die betroffenen Kontexte. Die Compilerprüfungen, Schweregrade und bisherigen Diagnosecodes bleiben unverändert.
 
+### Benutzerdefinierte Operatoren (RTOS-UH)
+
+Bei der Überladungsauswahl gilt für die durch Originalcompilerproben untersuchten Typen die erste sichtbare typgleiche Deklaration in der Einführungsreihenfolge des jeweiligen Scopes. Intrinsische Operatoren haben Vorrang. FIXED-Präzisionen werden in die Klassen 1 bis 15 und 16 bis 31 eingeteilt; CHAR und BIT müssen in ihrer Länge übereinstimmen. STRUCT-Aliase teilen die Identität ihres Ursprungstyps, unabhängig deklarierte, layoutgleiche Strukturen dagegen nicht. Unterschiedliche FLOAT-Präzisionen wurden in beiden Richtungen als kompatibel gemessen.
+
+Die Parameterprüfung (z. B. IDENT und INV) erfolgt bei diesen Typmatches nach der Auswahl. Ein unzulässiger Transfer führt nicht zur Wahl einer späteren Überladung. Auch bei einem solchen fehlerhaften Aufruf bleiben Hover, Definition, Referenzen, Document Highlights und Call Hierarchy mit der ausgewählten Deklaration verbunden. Die Aufrufhierarchie kennzeichnet den fehlerhaften Aufrufversuch. Die Deklaration monadischer Plus- und Minusoperatoren wird von RTOS-UH nicht unterstützt.
+
+Die Regeln beruhen auf den vorhandenen Originalcompilerproben; nicht vermessene Typkombinationen und die Priorität zwischen verschachtelten Scopes sind weiterhin vorläufig. Die gewöhnliche PROC-Parameterkompatibilität bleibt davon getrennt.
+
 ### Symbolvorkommen hervorheben (Document Highlights)
 
 Wenn du den Cursor auf einen Bezeichner, ein Makro oder einen benutzerdefinierten Operator setzt, hebt der Language Server die semantisch zusammengehörigen Vorkommen in der aktuellen Datei hervor. Du musst dazu weder Text markieren noch eine Referenzsuche starten.

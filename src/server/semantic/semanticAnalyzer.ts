@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { enclosingCallableBody } from './callableBody';
+import { matchOperatorStructureOperand } from './operatorOperandTypeComparison';
 import type { CallValidation } from './semanticCallModel';
 import { procedureAddressType } from './procedureAddressType';
 import { AstKind } from '../ast/astKind';
@@ -257,13 +259,13 @@ export class SemanticAnalyzer {
                 : undefined;
             const parameterTypes = this.resolveFormalParameterTypes(operator.parameters, environment, state);
             // The parser deliberately accepts the language-report grammar. RTOS-UH
-            // rejects named operators and (as measured in OPERATOR11/O28) unary minus.
+            // rejects named operators and unary signs (OPERATOR11/O28, OPERATOR12/P22).
             // Other unary symbols have not yet been isolated in compiler probes.
             const signature = this.callableParameterSignature(operator.parameters, parameterTypes);
             const name = operator.operator;
             const named = name !== undefined && /^[A-Za-z]/.test(name.value);
-            const unaryMinus = name?.value === '-' && signature.length === 1;
-            const unsupported = named || unaryMinus;
+            const unarySign = (name?.value === '-' || name?.value === '+') && signature.length === 1;
+            const unsupported = named || unarySign;
             if (unsupported && name && operator.returnsKeyword && operator.resultType) {
                 state.reportUnsupportedOperatorDeclaration(name, named);
             }
@@ -1058,7 +1060,12 @@ export class SemanticAnalyzer {
             }
             return;
         }
-        const compatibility = isValueTransferCompatible(target, source);
+        // P11: an operator cannot return a separately declared STRUCT as
+        // its named STRUCT result merely because the layouts coincide.
+        // Do not generalize this isolated observation to ordinary PROC RETURN.
+        const structureMatch = enclosingCallableBody(node)?.kind === AstKind.OperatorDeclaration
+            ? matchOperatorStructureOperand(target, source) : undefined;
+        const compatibility = structureMatch ?? isValueTransferCompatible(target, source);
         if (compatibility === false) {
             state.reportInvalidReturnType(node.keyword, resultType, expressionType);
         } else if (compatibility === true) {

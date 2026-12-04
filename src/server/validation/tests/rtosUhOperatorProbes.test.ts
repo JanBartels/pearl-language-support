@@ -17,19 +17,20 @@ import { Validator } from '../validator';
 import { assertRound11Listing } from './rtosUhProbeListing';
 
 // Original compiler results from 03.12.2026 are now available. The binding
-// expectations below still describe V0.5.2 (including known discrepancies),
+// expectations below describe the current LSP baseline (including known discrepancies),
 // NOT compiler-proven binding choices. See the measured table and explicit
 // discrepancy list. Correct these expectations together with each rule fix.
 const folder = join(__dirname, 'fixtures', 'rtosUhCompilerProbes', 'OPERATOR11');
 const logger = { info() {}, warn() {}, error() {} };
 const operand = Code.InvalidExpressionOperands;
-const ambiguous = Code.AmbiguousOperator;
 const assignment = Code.InvalidAssignmentValueType;
 
 interface Expected {
     readonly declarations: number;
     /** [source line of application, ordinal of declaration in source order] */
     readonly bindings: readonly (readonly [number, number])[];
+    /** Zero-based application ordinals (source order) with a rejected transfer. */
+    readonly rejected?: readonly number[];
     /** Primary error; additional independent application errors are retained. */
     readonly error?: readonly [number, Code | 'Unexpected token in assignment.'];
     readonly additionalError?: readonly [number, Code | 'Unexpected token in assignment.'];
@@ -41,22 +42,22 @@ const cases: Readonly<Record<string, Expected>> = {
     O03: { declarations: 2, bindings: [[19, 1]] }, // reverse declaration order
     O04: { declarations: 2, bindings: [[18, 2]] }, // default literal precision
     O05: { declarations: 2, bindings: [[18, 1]] }, // explicit literal precision
-    O06: { declarations: 1, bindings: [[16, 1]] }, // widening
+    O06: { declarations: 1, bindings: [], error: [16, operand] }, // different FIXED classes
     O07: { declarations: 1, bindings: [], error: [16, operand] }, // narrowing
-    O08: { declarations: 2, bindings: [], error: [19, ambiguous] }, // equal conversion ranks
-    O09: { declarations: 2, bindings: [], error: [19, ambiguous] }, // incomparable ranks
+    O08: { declarations: 2, bindings: [[19, 1]] }, // only matching FIXED class
+    O09: { declarations: 2, bindings: [], error: [19, operand] }, // neither STRUCT origin nor FIXED class matches
     O10: { declarations: 1, bindings: [] }, // intrinsic precedence
     O11: { declarations: 1, bindings: [], error: [17, assignment] }, // result does not choose overload
     O12: { declarations: 1, bindings: [], error: [16, operand] }, // nominal distinction
-    O13: { declarations: 1, bindings: [], error: [16, operand] }, // alias of a named structure: provisional
-    O14: { declarations: 2, bindings: [[20, 2]] }, // exact scalar alias
+    O13: { declarations: 1, bindings: [[16, 1]] }, // alias of the same STRUCT origin
+    O14: { declarations: 2, bindings: [[20, 1]], error: [20, assignment] }, // earlier declaration, not alias spelling
     O15: { declarations: 2, bindings: [] }, // no duplicate declaration check yet
-    O16: { declarations: 2, bindings: [], error: [18, ambiguous] }, // duplicate used
-    O17: { declarations: 2, bindings: [], error: [18, ambiguous] }, // result type alone cannot rank
+    O16: { declarations: 2, bindings: [[18, 1]] }, // first of identical operand signatures
+    O17: { declarations: 2, bindings: [[18, 1]] }, // result type does not influence selection
     O18: { declarations: 1, bindings: [[15, 1]] }, // writable IDENT control
-    O19: { declarations: 1, bindings: [], error: [15, operand] }, // INV actual
+    O19: { rejected: [0], declarations: 1, bindings: [[15, 1]], error: [15, Code.InvalidIdentificationArgument] }, // INV actual
     O20: { declarations: 2, bindings: [[18, 1], [18, 2], [18, 1]] }, // both temporary structures
-    O21: { declarations: 2, bindings: [[18, 1]], error: [18, operand] }, // writable temporary
+    O21: { rejected: [1], declarations: 2, bindings: [[18, 1], [18, 2]], error: [18, Code.InvalidIdentificationArgument] }, // writable temporary
     O22: { declarations: 2, bindings: [[18, 2], [18, 1]] }, // scalar temporary
     O23: { declarations: 1, bindings: [[18, 1]] }, // PROC temporary
     O24: { declarations: 1, bindings: [[17, 1]], error: [17, Code.InvalidIdentificationArgument] }, // PROC formal
@@ -68,8 +69,8 @@ const cases: Readonly<Record<string, Expected>> = {
     O30: { declarations: 1, bindings: [[15, 1]] }, // NE matches /= (measured)
     O31: { declarations: 0, bindings: [], error: [9, Code.UnsupportedOperatorDeclaration], additionalError: [15, 'Unexpected token in assignment.'] }, // unsupported named declaration
     O32: { declarations: 0, bindings: [], error: [9, Code.UnsupportedOperatorDeclaration], additionalError: [15, 'Unexpected token in assignment.'] }, // unsupported named declaration
-    O33: { declarations: 2, bindings: [[18, 2]] }, // inapplicable exact IDENT
-    O34: { declarations: 2, bindings: [[17, 2]] }, // writable candidate rejected
+    O33: { rejected: [0], declarations: 2, bindings: [[18, 1]], error: [18, Code.InvalidIdentificationArgument] }, // selected IDENT rejects literal
+    O34: { rejected: [0], declarations: 2, bindings: [[17, 1]], error: [17, Code.InvalidIdentificationArgument] }, // selected mutable IDENT rejects INV
     O35: { declarations: 2, bindings: [], error: [19, operand] } // FLOAT -> FIXED not implicit
 };
 
@@ -82,17 +83,9 @@ const compilerErrors: Readonly<Record<string, readonly number[]>> = {
     O32: [9, 10, 11, 12, 15, 16], O33: [18], O34: [17], O35: [19]
 };
 const aborted = new Set(['O28', 'O31', 'O32']);
-// Open divergences, NOT approved differences. Remove an entry when its
+// Open error-line divergences, NOT approved differences. Remove an entry when its
 // compiler rule and corresponding binding/diagnostic expectations are fixed.
 const openDifferences: Readonly<Record<string, string>> = {
-    O06: 'FIXED(15) does not match FIXED(31)',
-    O08: 'FIXED(7) accepted with competing FIXED widths',
-    O13: 'Alias of the same named structure accepted',
-    O14: 'Scalar alias case rejected',
-    O16: 'Duplicate operand signature accepted at application',
-    O17: 'Same operands, different results: application accepted',
-    O33: 'Wider VALUE candidate does not rescue exact IDENT case',
-    O34: 'Wider INV IDENT candidate does not rescue exact writable case'
 };
 
 function original(location: Location | undefined, uri: string): Location {
@@ -113,8 +106,16 @@ function checkBindings(context: SemanticContext, uri: string, expected: Expected
     const sites = [...index.bindings].sort(([a], [b]) =>
         original(a.location, uri).span.start - original(b.location, uri).span.start);
     assert.deepEqual(sites.map(([site, declaration]) => [line(site.location, uri), declarations.indexOf(declaration) + 1]), expected.bindings);
-    for (const [site, declaration] of sites) {
+    assert.equal(context.calls.model.calls.filter(call => call.form === 'operator' && call.target.kind === 'static').length, sites.length);
+    for (const [ordinal, [site, declaration]] of sites.entries()) {
         assert.equal(index.lookup(site), index.declarations.get(declaration));
+        const call = context.calls.atSite(site);
+        assert.ok(call);
+        assert.equal(call.form, 'operator');
+        assert.deepEqual(call.target, {kind: 'static', declaration});
+        assert.equal(call.validation, expected.rejected?.includes(ordinal) ? 'notAccepted' : 'accepted');
+        assert.ok(context.calls.incoming(declaration).includes(call));
+        if (call.caller) assert.ok(context.calls.outgoing(call.caller).includes(call));
         assert.ok(index.occurrences.find(group => group.declaration === declaration)?.references.includes(site));
     }
 }

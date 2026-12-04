@@ -115,6 +115,13 @@ export class SymbolAccessClassifier {
         // The selected overload supplies the same transfer attributes as a
         // procedure. Never infer them from the operator spelling or from
         // rejected candidates. A consumed REF boundary above takes precedence.
+        // The selected declaration may be known even when its transfer failed.
+        // Such an attempt establishes a use, but not a successful access mode.
+        if (context instanceof DyadicExpressionNode || context instanceof MonadicExpressionNode) {
+            const call = this.semantic.calls.atSite(context.operator);
+            if (call?.target.kind === 'static' && call.validation === 'notAccepted')
+                return SymbolAccessKind.Unknown;
+        }
         const operatorFormal = this.operatorFormal(operand);
         if (operatorFormal) {
             return this.formalAccess(operatorFormal, expression, symbol) ?? SymbolAccessKind.Read;

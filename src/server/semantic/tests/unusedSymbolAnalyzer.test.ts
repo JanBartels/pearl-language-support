@@ -1393,37 +1393,36 @@ test('operator REF transfers and selector boundaries use the shared formal acces
     assert.deepEqual(accesses('I'), [SymbolAccessKind.Read]);
 });
 
-test('intrinsic and ambiguous operators never inherit formal attributes from unselected overloads', () => {
+test('intrinsic operators ignore overloads; matching overloads use the first declaration attributes', () => {
     const r = analyze(`
         TYPE Pair STRUCT[Value FIXED];
         OPERATOR +(A FIXED IDENT, B FIXED IDENT) RETURNS(FIXED); RETURN(A); END;
         OPERATOR +(A INV Pair IDENT, B FIXED IDENT) RETURNS(Pair); RETURN(A); END;
-        OPERATOR +(A INV Pair IDENT, B FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+        OPERATOR +(A INV Pair IDENT, B FIXED) RETURNS(Pair); RETURN(A); END;
         DCL X Pair, N FIXED, M FIXED, W FIXED GLOBAL;
         Main: TASK MAIN;
             W = N + M;
             X = X + N;
         END;`);
     assert.deepEqual(r.syntax, []);
-    assert.deepEqual(r.semantic.diagnostics.map(d => d.code), [SemanticDiagnosticCode.AmbiguousOperator]);
-    assert.equal(r.semantic.operators.bindings.size, 0);
+    assert.deepEqual(r.semantic.diagnostics.map(d => d.code), []);
+    assert.equal(r.semantic.operators.bindings.size, 1);
     const accesses = (name: string) => r.result.usages.all.find(u => u.declaration.value === name)!.accesses.map(a => a.kind);
-    assert.deepEqual(accesses('N'), [SymbolAccessKind.Read, SymbolAccessKind.Read]);
+    assert.deepEqual(accesses('N'), [SymbolAccessKind.Read, SymbolAccessKind.Address]);
     assert.deepEqual(accesses('M'), [SymbolAccessKind.Read]);
-    assert.deepEqual(accesses('X'), [SymbolAccessKind.Write, SymbolAccessKind.Read]);
+    assert.deepEqual(accesses('X'), [SymbolAccessKind.Write, SymbolAccessKind.Address]);
 });
 
-test('a bound monadic operator uses its single formal, not the intrinsic access rule', () => {
+test('unsupported monadic plus does not introduce an overload or its access attributes', () => {
     const r = analyze(`
         TYPE Pair STRUCT[Value FIXED];
         OPERATOR +(A INV Pair IDENT) RETURNS(Pair); RETURN(A); END;
         DCL X Pair, Y Pair GLOBAL;
         Main: TASK MAIN; Y = +(X); END;`);
     assert.deepEqual(r.syntax, []);
-    assert.deepEqual(r.semantic.diagnostics, []);
-    assert.equal(r.semantic.operators.bindings.size, 1);
-    const x = r.result.usages.all.find(u => u.declaration.value === 'X')!;
-    assert.deepEqual(x.accesses.map(a => a.kind), [SymbolAccessKind.Address]);
+    assert.deepEqual(r.semantic.diagnostics.map(d=>d.code), [
+        SemanticDiagnosticCode.UnsupportedOperatorDeclaration, SemanticDiagnosticCode.InvalidExpressionOperands]);
+    assert.equal(r.semantic.operators.bindings.size, 0);
 });
 
 test('compiler directive values and existence are uses without runtime reads', async () => {
@@ -1536,5 +1535,21 @@ MODEND;`;
         for (const warning of warnings) {
             assert.ok([...result.problems].some(p => p.message === warning.message));
         }
+    }
+});
+
+test('a rejected operator retains uses without claiming successful parameter accesses', () => {
+    const r=analyze(`TYPE Pair STRUCT[Value FIXED];
+        OPERATOR +(A INV Pair IDENT,B FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+        OPERATOR +(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+        DCL X Pair, N INV FIXED INIT(1), Y Pair GLOBAL;
+        Main: TASK MAIN; Y=X+N; END;`);
+    assert.deepEqual(r.syntax,[]);
+    assert.deepEqual(r.semantic.diagnostics.map(d=>d.code),[SemanticDiagnosticCode.InvalidIdentificationArgument]);
+    assert.equal(r.semantic.operators.bindings.size,1);
+    for(const name of ['X','N']) {
+        const usage=r.result.usages.all.find(u=>u.declaration.value===name)!;
+        assert.deepEqual(usage.accesses.map(a=>a.kind),[SymbolAccessKind.Unknown]);
+        assert.equal(usage.unused,false);
     }
 });

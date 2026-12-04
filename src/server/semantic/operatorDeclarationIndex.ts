@@ -89,7 +89,7 @@ function operatorLookupKey(name: string): string {
 }
 
 /** Collect candidates without changing the environment or selecting a winner.
- * Nearest/recent entries come first; that ordering is NOT a ranking rule.
+ * Nearest scope first (provisional across scopes), declaration order within each scope.
  * An incomplete signature is retained for later error recovery. */
 export function visibleOperatorOverloads(
     environment: Environment | undefined,
@@ -98,11 +98,18 @@ export function visibleOperatorOverloads(
 ): readonly OperatorOverload[] {
     const key = operatorLookupKey(name);
     const candidates: OperatorOverload[] = [];
-    for (let current = environment; current; current = current.previous ?? current.outer) {
-        const overload = current.introducedOperator;
-        if (overload && operatorLookupKey(overload.name.value) === key && overload.parameters.length === arity) {
-            candidates.push(overload);
+    for (let scopeStart = environment; scopeStart;) {
+        const local: OperatorOverload[] = [];
+        let current: Environment | undefined = scopeStart;
+        while (current && current.scope === scopeStart.scope) {
+            const overload = current.introducedOperator;
+            if (overload && operatorLookupKey(overload.name.value) === key && overload.parameters.length === arity) {
+                local.push(overload);
+            }
+            current = current.previous ?? current.outer;
         }
+        candidates.push(...local.reverse());
+        scopeStart = current;
     }
     return candidates;
 }

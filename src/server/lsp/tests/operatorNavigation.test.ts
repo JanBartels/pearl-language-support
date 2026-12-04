@@ -14,6 +14,7 @@ import { encodeAnalysisResult, decodeAnalysisResult } from '../../utility/transp
 import { lookupDefinitionTarget } from '../definitionTarget';
 import { definitionTargetNavigationContext } from '../definitionNavigationContext';
 import { findReferences } from '../findReferences';
+import { createDocumentHighlights } from '../createDocumentHighlights';
 
 const uri = 'file:///project/main.P';
 const inc = 'file:///project/OPS.INC';
@@ -111,18 +112,22 @@ X=X+W; X=X+N; X=X-W; X=X+W; W=W+W; END;`);
     assert.ok(!a.semanticContext!.bindings.has(wideName));
 });
 
-test('ambiguous and unused operators have no fabricated application bindings',async()=>{
+for (const transported of [false,true]) test(`first matching operator owns navigation; later declaration stays unused (${transported?'worker':'local'})`,async()=>{
     const f=await analyze(`TYPE Pair STRUCT[Value FIXED];
-OPERATOR +(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
-OPERATOR +(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
-Use: PROC; DCL X Pair; X=X+1; END;`);
-    const p=at(f.text,'X+1',1);
-    assert.equal(f.result.rootAnalysis.semanticContext!.operators.bindings.size,0);
-    assert.equal(definition(f.result,p),undefined);
-    assert.doesNotMatch(hover(f.result,p)!,/User-defined operator/);
-    const a=f.result.rootAnalysis;
-    assert.equal(a.semanticContext!.operators.occurrences.length,2);
-    for(const g of a.semanticContext!.operators.occurrences) assert.equal(g.references.length,0);
+OPERATOR +(A INV Pair IDENT,B FIXED(7)) RETURNS(Pair); RETURN(A); END;
+OPERATOR +(A INV Pair IDENT,B FIXED(15)) RETURNS(Pair); RETURN(A); END;
+Use: PROC; DCL X Pair; DCL N FIXED(15); X=X+N; END;`);
+    assert.equal(f.result.hasErrors(),false);
+    const result=transported?decodeAnalysisResult(structuredClone(encodeAnalysisResult(f.result))):f.result;
+    const p=at(f.text,'X+N',1);
+    const index=result.rootAnalysis.semanticContext!.operators;
+    assert.equal(index.bindings.size,1);
+    const [first,second]=index.occurrences;
+    assert.ok(first && second);
+    assert.deepEqual(definition(result,p),{kind:'semantic',definition:first.declaration});
+    assert.match(hover(result,p)!,/FIXED\(7\)/);
+    assert.equal(first.references.length,1);
+    assert.equal(second.references.length,0);
 });
 
 test('repeated includes preserve operator declaration identity and select the correct execution',async()=>{
@@ -233,4 +238,29 @@ for (const transported of [false, true]) test(`comparison aliases retain operato
     assert.equal(definition(result, intrinsic), undefined);
     assert.equal(refs(intrinsic).length, 0);
     assert.doesNotMatch(hover(result, intrinsic)!, /User-defined operator/);
+});
+
+for (const transported of [false,true]) test(`rejected operator application remains navigable (${transported?'worker':'local'})`,async()=>{
+    const f=await analyze(`TYPE Pair STRUCT[Value FIXED];
+OPERATOR +(A INV Pair IDENT,B FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+OPERATOR +(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+Use: PROC; DCL X Pair; DCL N FIXED; X=X+N; X=X+1; END;`);
+    assert.equal(f.result.hasErrors(),true);
+    const result=transported?decodeAnalysisResult(structuredClone(encodeAnalysisResult(f.result))):f.result;
+    const position=at(f.text,'X+1',1);
+    const semantic=result.rootAnalysis.semanticContext!;
+    const [first,second]=[...semantic.operators.declarations.keys()];
+    assert.deepEqual(definition(result,position),{kind:'semantic',definition:first});
+    assert.match(hover(result,position)!,/B FIXED IDENT/);
+    assert.doesNotMatch(hover(result,position)!,/\*\*Expression type:\*\*/);
+    assert.equal(semantic.operators.occurrences.find(g=>g.declaration===second)?.references.length,0);
+    const a = result.rootAnalysis;
+    const cursor = f.registry.get(uri)!.positionAt(position.offset);
+    const refs = findReferences(a,uri,cursor,true,f.registry);
+    assert.equal(refs.length,3);
+    const highlights = createDocumentHighlights(a,uri,cursor,f.registry);
+    assert.deepEqual(highlights.map(h => h.range),refs.map(r => r.range));
+    assert.ok(highlights.every(h => h.kind === 1));
+    const goodCursor = f.registry.get(uri)!.positionAt(at(f.text,'X+N',1).offset);
+    assert.deepEqual(createDocumentHighlights(a,uri,goodCursor,f.registry),highlights);
 });

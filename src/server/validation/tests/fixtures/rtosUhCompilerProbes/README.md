@@ -167,3 +167,39 @@ nur eine Momentaufnahme der jetzigen Diagnose- und Bindungsresultate,
 keine Erwartung an den Originalcompiler. Nach Rueckgabe der Listings
 Quelltextidentitaet pruefen und jede Probe in die gemessene Testsuite
 aufnehmen. Der HTTP-Server bleibt ausserhalb dieses Bestands.
+
+Runde 12 (Originalmessungen vom 04.12.2026): Alle 24 Quellen sind
+bytegenau identisch zur Messvorbereitung, alle LP-Dateien unveraendert
+uebernommen. MEASURED-RESULTS.md enthaelt den zeilenbezogenen Vergleich
+mit V0.5.6 und die Befunde. rtosUhOperatorProbes12.test.ts prueft alle
+Originalpaare, den expliziten OPEN-Status und den aktuellen LSP-Stand
+(Codes, Bindungsidentitaeten und Transport). 20 neue OPEN-Faelle,
+vier Uebereinstimmungen der Fehlerzeilen (bei P20 primaere Zeile).
+Insgesamt 173 Originalprogramme, davon 28 OPEN-Faelle einschliesslich
+der acht aus OPERATOR11. Keine produktive Regelaenderung; HTTP-Server
+bleibt ausserhalb des Bestands.
+
+## Abschluss V0.5.8
+
+Die vorstehenden OPEN-Zahlen dokumentieren den jeweiligen historischen
+Stand. Nach V0.5.8/Paket 04 stimmen alle 173 Originalprogramme in den
+Fehlerzeilen bzw. bei abgebrochener Originalkompilation im Primaerfehler
+ueberein. OPERATOR11 (36 Proben) und OPERATOR12 (24 Proben) haben keine
+offenen Fehlerzeilenabweichungen mehr. Die Originalquellen, Listings,
+RUNTEST-Skripte und historischen Messberichte bleiben unveraendert.
+
+Die beiden Operator-Testsuiten pruefen zusaetzlich jeden statisch
+gebundenen Operatorversuch gegen den SemanticCallIndex, einschliesslich
+identischer SourceValue-Zielidentitaet, accepted/notAccepted und
+Incoming-/Outgoing-Zuordnung vor und nach AnalysisResult-Transport.
+Insbesondere O19/O21/O33/O34 sowie P12/P14 behalten das ausgewaehlte
+Ziel trotz abgelehntem Transfer. O24 hat dagegen einen erfolgreichen
+Operatortransfer und einen nachfolgenden fehlerhaften PROC-Transfer.
+Diese Bindungs- und Status-Erwartungen sind LSP-Regressionserwartungen,
+keine aus den Listings ausgelesenen Compiler-Bindungsidentitaeten.
+
+Die Uebereinstimmung der Fehlerzeilen ist kein Beweis vollstaendiger
+Sprach- oder Laufzeitkompatibilitaet. Nicht vermessen sind unter anderem
+weitere REF-/DATION-/Virtual-Array-Operanden, die Prioritaet zwischen
+verschachtelten Scopes sowie IDENT-Transfers verschiedener Praezisionen
+innerhalb einer skalaren Klasse. Der HTTP-Server bleibt getrennt.

@@ -26,6 +26,9 @@ test/**
 **/*.spec.*
 **/*.test.*
 Testprogramme/**
+HTTPSERV/**
+Uploads Dev_0_5/**
+**/*.tar.gz
 
 # -----------------------------
 # Node / Build tooling

@@ -139,6 +139,10 @@ export interface StructType {
 
     readonly kind: SemanticTypeKind.Struct;
 
+    /** Expanded STRUCT declaration identity, independent of aliases and layout.
+     * Absent only for synthetic types without a source declaration. */
+    readonly origin?: SourceValue<string>;
+
     readonly components: readonly StructComponentType[];
 }
 

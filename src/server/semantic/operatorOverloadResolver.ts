@@ -8,11 +8,12 @@ import { classifyObjectExpression } from './expressionObject';
 import { visibleOperatorOverloads, type OperatorOverload } from './operatorDeclarationIndex';
 import { validateProcedureActualParameters, type ProcedureActualParameterValidationContext } from './procedureActualParameterValidator';
 import { SemanticTypeKind, type ProcedureType, type SemanticType } from './semanticType';
+import { matchOperatorScalarOperand, matchOperatorStructureOperand } from './operatorOperandTypeComparison';
 import { isValueTransferCompatible, resolveReferenceTransferType, semanticTypeEquals } from './semanticTypeComparison';
 
 export type OperatorResolution =
     | { readonly kind: 'none' | 'unresolved' | 'inapplicable' }
-    | { readonly kind: 'ambiguous'; readonly candidates: readonly OperatorOverload[] }
+    | { readonly kind: 'rejected'; readonly overload: OperatorOverload; readonly unknownOperand: boolean }
     | { readonly kind: 'bound'; readonly overload: OperatorOverload; readonly resultType: SemanticType };
 
 function signature(overload: OperatorOverload): ProcedureType {
@@ -32,23 +33,23 @@ function probeContext(context: ProcedureActualParameterValidationContext): Proce
     };
 }
 
-/** Provisional ranking: exact declared type, exact effective type, then
- * a proven ordinary parameter transfer. Keep nominal compound types distinct. */
-function operandRank(formal: SemanticType, actual: SemanticType,
-    resolve: (type: SemanticType) => SemanticType | undefined): number | undefined {
+/** Type eligibility, without ranking exact declarations or aliases.
+ * Unmeasured combinations still require the legacy transfer probe;
+ * their type-only eligibility has not been established. */
+function operandMatch(formal: SemanticType, actual: SemanticType,
+    resolve: (type: SemanticType) => SemanticType | undefined): 'match' | 'legacy' | 'mismatch' {
     const expected = resolveReferenceTransferType(formal, resolve);
     const received = resolveReferenceTransferType(actual, resolve);
-    if (!expected || !received) return undefined;
-    if (semanticTypeEquals(formal, actual)) return 0;
+    if (!expected || !received) return 'mismatch';
+    const scalarMatch = matchOperatorScalarOperand(expected, received);
+    const structureMatch = matchOperatorStructureOperand(expected, received);
+    if (scalarMatch === false || structureMatch === false) return 'mismatch';
+    if (scalarMatch === true || structureMatch === true) return 'match';
     const ref = expected.kind === SemanticTypeKind.Reference || expected.kind === SemanticTypeKind.VoidReference;
-    const originalValue = !ref && actual.kind === SemanticTypeKind.Reference ? actual.target : actual;
-    const effectiveValue = !ref && received.kind === SemanticTypeKind.Reference ? received.target : received;
-    if (expected.kind === SemanticTypeKind.Struct && effectiveValue.kind === SemanticTypeKind.Struct
-        && formal.kind === SemanticTypeKind.Named && originalValue.kind === SemanticTypeKind.Named
-        && !semanticTypeEquals(formal, originalValue)) return undefined;
-    if (semanticTypeEquals(expected, effectiveValue)) return 1;
-    if (ref || expected.kind === SemanticTypeKind.VirtualArray || expected.kind === SemanticTypeKind.Dation) return 2;
-    return isValueTransferCompatible(expected, received) === true ? 2 : undefined;
+    if (ref || expected.kind === SemanticTypeKind.VirtualArray || expected.kind === SemanticTypeKind.Dation) return 'legacy';
+    const effectiveValue = received.kind === SemanticTypeKind.Reference ? received.target : received;
+    return semanticTypeEquals(expected, effectiveValue) || isValueTransferCompatible(expected, received) === true
+        ? 'legacy' : 'mismatch';
 }
 
 export function resolveOperatorOverload(operator: SourceValue<string>,
@@ -60,29 +61,28 @@ export function resolveOperatorOverload(operator: SourceValue<string>,
     if (!candidates.length) return { kind: 'none' };
     if (types.some(type => !type)) return { kind: 'unresolved' };
     const resolve = (type: SemanticType) => context.resolveUnderlyingType(type);
-    const matches: { overload: OperatorOverload; resultType: SemanticType; ranks: number[] }[] = [];
-    let incomplete = false;
-    for (const overload of candidates) {
-        if (!overload.resultType || !resolve(overload.resultType)
-            || overload.parameters.some(parameter => !parameter.type || !resolve(parameter.type))) {
-            incomplete = true;
-            continue;
-        }
-        const ranks = overload.parameters.map((parameter, index) => operandRank(parameter.type!, types[index]!, resolve));
-        if (ranks.some(rank => rank === undefined)) continue;
-        if (overload.parameters.some((parameter, index) => parameter.byIdentification
-            && classifyObjectExpression(operands[index]!, environment, resolve) === 'unknown')) continue;
-        if (!validateProcedureActualParameters(operator, signature(overload), operands, types,
-            environment, probeContext(context), isReadOnlyOperatorOperandTemporary)) continue;
-        matches.push({ overload, resultType: overload.resultType, ranks: ranks as number[] });
+    const operandValidation = { isReadOnlyTemporary: isReadOnlyOperatorOperandTemporary };
+    // Preserve conservative recovery for incomplete visible signatures.
+    if (candidates.some(overload => !overload.resultType || !resolve(overload.resultType)
+        || overload.parameters.some(parameter => !parameter.type || !resolve(parameter.type)))) {
+        return { kind: 'unresolved' };
     }
-    if (incomplete) return { kind: 'unresolved' };
-    const best = matches.filter(candidate => !matches.some(other => other !== candidate
-        && other.ranks.every((rank, i) => rank <= candidate.ranks[i]!)
-        && other.ranks.some((rank, i) => rank < candidate.ranks[i]!)));
-    if (!best.length) return { kind: 'inapplicable' };
-    if (best.length !== 1) return { kind: 'ambiguous', candidates: best.map(match => match.overload) };
-    const selected = best[0]!;
-    validateProcedureActualParameters(operator, signature(selected.overload), operands, types, environment, context, isReadOnlyOperatorOperandTemporary);
-    return { kind: 'bound', overload: selected.overload, resultType: selected.resultType };
+    for (const overload of candidates) {
+        const matches = overload.parameters.map((parameter, index) => operandMatch(parameter.type!, types[index]!, resolve));
+        if (matches.includes('mismatch')) continue;
+        const unknownOperand = overload.parameters.some((parameter, index) => parameter.byIdentification
+            && classifyObjectExpression(operands[index]!, environment, resolve) === 'unknown');
+        // Only unmeasured formal families still need a side-effect-free
+        // transfer probe for eligibility. A measured type match has already
+        // selected its declaration, regardless of the transfer outcome.
+        if (matches.includes('legacy') && (unknownOperand
+            || !validateProcedureActualParameters(operator, signature(overload), operands, types,
+                environment, probeContext(context), operandValidation))) continue;
+        if (unknownOperand) return { kind: 'rejected', overload, unknownOperand: true };
+        const valid = validateProcedureActualParameters(operator, signature(overload), operands, types,
+            environment, context, operandValidation);
+        if (!valid) return { kind: 'rejected', overload, unknownOperand: false };
+        return { kind: 'bound', overload, resultType: overload.resultType! };
+    }
+    return { kind: 'inapplicable' };
 }

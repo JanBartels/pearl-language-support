@@ -152,3 +152,46 @@ test('macro name takes precedence over a generated procedure name',async()=>{
     const [p]=f.prepare('P: PROC');assert.ok(p);
     assert.equal(f.provider.incoming(p)[0]?.from.name,'Runner');
 });
+
+for (const transported of [false,true]) test(`declaration order across repeated includes determines call hierarchy (${transported?'worker':'local'})`,async()=>{
+    const f=await fixture(`TYPE Pair STRUCT[Value FIXED];
+#define Prec "FIXED(7)"
+#include "Body.INC"
+#undef Prec
+#define Prec "FIXED(15)"
+#include "Body.INC"
+#undef Prec
+Runner: TASK; DCL X Pair; DCL N FIXED(15); X=X+N; END;`,{[inc]:'OPERATOR +(A INV Pair IDENT,B Prec) RETURNS(Pair); RETURN(A); END;\n'},transported);
+    assert.equal(f.original.hasErrors(),false);
+    const [first]=f.prepare('OPERATOR +',9,inc);assert.ok(first);
+    f.select(1);
+    const [second]=f.prepare('OPERATOR +',9,inc);assert.ok(second);
+    assert.notDeepEqual(first.data,second.data);
+    const [site]=f.prepare('X=X+N',3);assert.deepEqual(site,first);
+    assert.equal(f.provider.incoming(first)[0]?.from.name,'Runner');
+    assert.deepEqual(f.provider.incoming(second),[]);
+    const [runner]=f.prepare('Runner:');assert.ok(runner);
+    assert.deepEqual(f.provider.outgoing(runner).map(c=>c.to),[first]);
+});
+
+for (const transported of [false,true]) test(`rejected operator attempts retain the selected hierarchy target (${transported?'worker':'local'})`,async()=>{
+    const f=await fixture(`TYPE Pair STRUCT[Value FIXED]; DCL X Pair; DCL N FIXED;
+OPERATOR +(A INV Pair IDENT,B FIXED IDENT) RETURNS(Pair); RETURN(A); END;
+OPERATOR +(A INV Pair IDENT,B FIXED) RETURNS(Pair); RETURN(A); END;
+Runner: TASK; X=X+N; X=X+1; END;`,{},transported);
+    const [valid]=f.prepare('X=X+N',3);
+    const [invalid]=f.prepare('X=X+1',3);
+    assert.ok(valid && invalid);
+    assert.deepEqual(invalid,valid);
+    assert.match(valid.detail??'',/FIXED IDENT/);
+    const [incoming]=f.provider.incoming(invalid);
+    assert.ok(incoming);
+    assert.equal(incoming.fromRanges.length,2);
+    assert.match(incoming.from.detail??'',/1 invalid call attempt/);
+    const [runner]=f.prepare('Runner:');assert.ok(runner);
+    const [outgoing]=f.provider.outgoing(runner);
+    assert.ok(outgoing);
+    assert.deepEqual(outgoing.to.data,valid.data);
+    assert.match(outgoing.to.detail??'',/1 invalid call attempt/);
+    assert.equal(f.provider.outgoing(runner).length,1);
+});
