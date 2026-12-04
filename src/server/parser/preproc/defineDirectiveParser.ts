@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../parserDiagnosticCode';
 import { ParserBase } from '../parserBase';
 import { ParserContext } from '../parserContext';
 import { CompilerDirectiveSyntax } from '../parserCompilerDirectives';
@@ -27,9 +28,10 @@ export class DefineDirectiveParser extends ParserBase {
         const expression = new CompilerConstantExpressionParser(this.context).parse();
         this.skipTrivia();
         if (!this.eof() && !this.hasProblemsSince(checkpoint)) this.problems.error(this.location(),
-            `Unexpected token '${this.tokenText()}' in #DEFINE.`);
+            `Unexpected token '${this.tokenText()}' in #DEFINE.`,
+            { code: ParserDiagnosticCode.UnexpectedCompilerDirectiveToken });
         if (this.syntax.termination === 'next-directive' && !this.hasProblemsSince(checkpoint)) {
-            this.problems.error(this.location(), 'Expected semicolon or newline after #DEFINE.');
+            this.problems.error(this.location(), 'Expected semicolon or newline after #DEFINE.', { code: ParserDiagnosticCode.ExpectedCompilerDirectiveTerminator });
         }
         if (!expression || this.hasProblemsSince(checkpoint)) return undefined;
         return new DefineDeclarationNode(this.syntax.keyword, this.tokenValue(name),

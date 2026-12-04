@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { SourceValue } from '../../../core/sourceValue';
 import { CaseIndexRangeNode } from '../../../ast/problem/statements/caseIndexRangeNode';
 import { CaseAlternativeNode } from '../../../ast/problem/statements/caseAlternativeNode';
@@ -43,7 +44,8 @@ export class CaseAlternativeParser extends ParserBase {
                 closed = true;
                 if (expectingValue) {
                     this.problems.error(this.location(closing),
-                        'Expected a value in ALT case list.');
+                        'Expected a value in ALT case list.',
+                        { code: ParserDiagnosticCode.ExpectedCaseValue });
                 }
                 break;
             }
@@ -55,7 +57,7 @@ export class CaseAlternativeParser extends ParserBase {
             );
             list.push(...lower.values);
             if (!lower.values.length) {
-                this.problems.error(this.location(), 'Expected a constant in the ALT range.');
+                this.problems.error(this.location(), 'Expected a constant in the ALT range.', { code: ParserDiagnosticCode.ExpectedCaseRangeBound });
                 // An unexpected delimiter is owned by the enclosing list.
             }
             this.skipTrivia();
@@ -68,7 +70,7 @@ export class CaseAlternativeParser extends ParserBase {
                 );
                 list.push(...upper.values);
                 if (!upper.values.length) {
-                    this.problems.error(this.location(), 'Expected a constant in the ALT range.');
+                    this.problems.error(this.location(), 'Expected a constant in the ALT range.', { code: ParserDiagnosticCode.ExpectedCaseRangeBound });
                 }
             }
             if (lower.values.length || colon || upper) {
@@ -90,7 +92,7 @@ export class CaseAlternativeParser extends ParserBase {
             break;
         }
         if (!closed) {
-            this.problems.error(this.location(), "Expected ')' after ALT case list.");
+            this.problems.error(this.location(), "Expected ')' after ALT case list.", { code: ParserDiagnosticCode.ExpectedClosingParenthesis });
         }
         return { values: list, ranges };
     }

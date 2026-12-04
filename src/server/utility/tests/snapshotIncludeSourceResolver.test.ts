@@ -80,7 +80,7 @@ test('incomplete and internally inconsistent snapshots are rejected', () => {
 });
 
 const settings: PearlSettings = {
-    maxNumberOfProblems: 100, warnOnCharTruncation: true,
+    maxNumberOfProblems: 100,
     traceServer: 'off', macros: {}
 };
 

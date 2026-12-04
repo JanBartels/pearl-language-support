@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { SpcDeclarationNode } from "../../../ast/problem/specifications/spcDeclarationNode";
 import { SpcDeclarationSentenceNode } from "../../../ast/problem/specifications/spcDeclarationSentenceNode";
 import { ParserBase } from "../../parserBase";
@@ -30,7 +31,8 @@ export class SpcDeclarationParser extends ParserBase {
             if (!this.hasProblemsSince(firstCheckpoint)) {
                 this.problems.error(
                     this.location(),
-                    "Expected a specification after SPC."
+                    "Expected a specification after SPC.",
+                    { code: ParserDiagnosticCode.ExpectedSpecification }
                 );
             }
 
@@ -59,7 +61,8 @@ export class SpcDeclarationParser extends ParserBase {
                     if (!this.hasProblemsSince(checkpoint)) {
                         this.problems.error(
                             this.location(),
-                            "Expected a specification after ','."
+                            "Expected a specification after ','.",
+                            { code: ParserDiagnosticCode.ExpectedSpecification }
                         );
                     }
 

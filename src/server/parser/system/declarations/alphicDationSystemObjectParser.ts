@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 // -----------------------------------------------------------------------------
 // DationDeclaration
 //
@@ -69,7 +70,8 @@ export class AlphicDationSystemObjectParser extends TailParser {
         ])) {
             this.context.problems.error(
                 this.location(),
-                'Expected a system name.'
+                'Expected a system name.',
+                { code: ParserDiagnosticCode.ExpectedSystemName }
             );
             return undefined;
         }
@@ -95,7 +97,8 @@ export class AlphicDationSystemObjectParser extends TailParser {
             if (token !== first && !this.isAdjacent(last, token)) {
                 this.context.problems.error(
                     token.location,
-                    'Whitespace is not allowed in system names.'
+                    'Whitespace is not allowed in system names.',
+                    { code: ParserDiagnosticCode.WhitespaceInSystemName }
                 );
                 break;
             }
@@ -152,7 +155,8 @@ export class AlphicDationSystemObjectParser extends TailParser {
 
             this.problems.error(
                 this.location(),
-                `Unknown parameter '${this.tokenText()}'.`
+                `Unknown parameter '${this.tokenText()}'.`,
+                { code: ParserDiagnosticCode.UnknownSystemParameter }
             );
 
             this.synchronize([')']);

@@ -4,6 +4,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { expandMacroText } from '../macroTextExpander';
+import { PreprocDiagnosticCode } from '../preprocDiagnosticCode';
 import { MacroTable } from '../macroTable';
 import type { Location } from '../../core/location';
 
@@ -48,9 +49,21 @@ describe('expandMacroText', () => {
         table.define('A', 'B');
         table.define('B', 'A');
         const errors: string[] = [];
+        const codes: PreprocDiagnosticCode[] = [];
         expandMacroText(table.get('A')!, invocation, name => table.get(name),
-            (_location, message) => errors.push(message));
+            (_location, message, code) => { errors.push(message); codes.push(code); });
+        assert.deepEqual(codes, [PreprocDiagnosticCode.RecursiveMacroExpansion]);
         assert.equal(errors.length, 1);
         assert.ok(errors[0]?.includes('A -> B -> A'));
+    });
+
+    it('reports the distinct depth limit code', () => {
+        const table = new MacroTable();
+        table.define('A', 'B');
+        table.define('B', '1');
+        const codes: PreprocDiagnosticCode[] = [];
+        expandMacroText(table.get('A')!, invocation, name => table.get(name),
+            (_location, _message, code) => codes.push(code), 1);
+        assert.deepEqual(codes, [PreprocDiagnosticCode.MacroExpansionDepthExceeded]);
     });
 });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { TailParser } from '../../tailParser';
 import {
     ConstantFixedTermNode,
@@ -28,7 +29,8 @@ export class ConstantFixedTermTailParser extends TailParser {
             if (!factor) {
                 this.problems.error(
                     this.location(),
-                    `Expected a constant FIXED factor after '${this.tokenText(operator)}'.`
+                    `Expected a constant FIXED factor after '${this.tokenText(operator)}'.`,
+                    { code: ParserDiagnosticCode.ExpectedConstantFixedFactor }
                 );
                 break;
             }

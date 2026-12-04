@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { PreprocDiagnosticCode } from './preprocDiagnosticCode';
 import type { ProblemCollection } from '../core/problemCollection';
 import { TokenKind } from '../lexer/token';
 import type { CompilerDirectivePosition, CompilerDirectiveSyntax, ParserCompilerDirectives, SwitchedCommentPosition, SwitchedCommentSyntax } from '../parser/parserCompilerDirectives';
@@ -73,11 +74,11 @@ export class InternalPreprocessor implements ParserCompilerDirectives {
             case '#ELSE': {
                 const current = this.open[this.open.length - 1];
                 if (!current) {
-                    this.report(directive, '#ELSE without matching #IF/#IFDEF/#IFUDEF.');
+                    this.report(directive, PreprocDiagnosticCode.UnmatchedCompilerElse, '#ELSE without matching #IF/#IFDEF/#IFUDEF.');
                     return;
                 }
                 if (current.elseDirective) {
-                    this.report(directive, 'Multiple #ELSE directives.');
+                    this.report(directive, PreprocDiagnosticCode.DuplicateCompilerElse, 'Multiple #ELSE directives.');
                     return;
                 }
                 if (current.parentActive) this.checkEmptyArguments(directive);
@@ -88,7 +89,7 @@ export class InternalPreprocessor implements ParserCompilerDirectives {
             case '#FIN': {
                 const current = this.open[this.open.length - 1];
                 if (!current) {
-                    this.report(directive, '#FIN without matching #IF/#IFDEF/#IFUDEF.');
+                    this.report(directive, PreprocDiagnosticCode.UnmatchedCompilerFin, '#FIN without matching #IF/#IFDEF/#IFUDEF.');
                     return;
                 }
                 if (current.parentActive) this.checkEmptyArguments(directive);
@@ -103,18 +104,18 @@ export class InternalPreprocessor implements ParserCompilerDirectives {
                 // A malformed frame has already been diagnosed by the parser.
                 if (include && this.isActive()) {
                     if (this.includes) this.includes.execute(include);
-                    else this.report(directive, 'Unsupported compiler directive \'#INCLUDE\'.');
+                    else this.report(directive, PreprocDiagnosticCode.UnsupportedCompilerDirective, 'Unsupported compiler directive \'#INCLUDE\'.');
                 }
                 return;
             default:
-                if (this.isActive()) this.report(directive, `Unsupported compiler directive '${directive.keyword.value}'.`);
+                if (this.isActive()) this.report(directive, PreprocDiagnosticCode.UnsupportedCompilerDirective, `Unsupported compiler directive '${directive.keyword.value}'.`);
         }
     }
 
     /** Call once at translation-unit EOF, not at a grammar scope exit. */
     finish(): void {
         while (this.open.length > 0) {
-            this.report(this.open[this.open.length - 1]!.ifDirective, 'Missing #FIN for compiler conditional.');
+            this.report(this.open[this.open.length - 1]!.ifDirective, PreprocDiagnosticCode.MissingCompilerFin, 'Missing #FIN for compiler conditional.');
             this.close(undefined);
         }
     }
@@ -127,14 +128,14 @@ export class InternalPreprocessor implements ParserCompilerDirectives {
 
     private checkEmptyArguments(directive: CompilerDirectiveSyntax): void {
         const extra = directive.arguments.find(token => token.kind !== TokenKind.Comment && token.kind !== TokenKind.Newline);
-        if (extra) this.report(directive, `Unexpected arguments after ${directive.keyword.value}.`);
+        if (extra) this.report(directive, PreprocDiagnosticCode.UnexpectedCompilerDirectiveArguments, `Unexpected arguments after ${directive.keyword.value}.`);
         else if (directive.termination === 'next-directive') {
-            this.report(directive, `Expected semicolon or newline after ${directive.keyword.value}.`);
+            this.report(directive, PreprocDiagnosticCode.ExpectedCompilerDirectiveTerminator, `Expected semicolon or newline after ${directive.keyword.value}.`);
         }
         // Structural recovery still processes the branch transition/close.
     }
 
-    private report(directive: CompilerDirectiveSyntax, message: string): void {
-        this.problems.error(directive.keyword.location ?? directive.terminator.location, message);
+    private report(directive: CompilerDirectiveSyntax, code: PreprocDiagnosticCode, message: string): void {
+        this.problems.error(directive.keyword.location ?? directive.terminator.location, message, { code });
     }
 }

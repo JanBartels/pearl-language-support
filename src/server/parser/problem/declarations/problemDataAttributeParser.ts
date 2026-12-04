@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ParserBase } from "../../parserBase";
 
 import { ProblemDataAttributeNode } from "../../../ast/problem/declarations/problemDataAttributeNode";
@@ -26,7 +27,8 @@ export class ProblemDataAttributeParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                "Expected a data type after INV."
+                "Expected a data type after INV.",
+                { code: ParserDiagnosticCode.ExpectedDataType }
             );
 
             this.synchronizeProblemDataAttribute();
@@ -46,7 +48,8 @@ export class ProblemDataAttributeParser extends ParserBase {
         if (initialization && this.isKeyword("GLOBAL")) {
             this.problems.error(
                 this.location(),
-                "The GLOBAL attribute must precede INIT."
+                "The GLOBAL attribute must precede INIT.",
+                { code: ParserDiagnosticCode.GlobalAfterInit }
             );
 
             new GlobalAttributeParser(

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { PreprocDiagnosticCode } from './preprocDiagnosticCode';
 import { Logger } from '../utility/logging/logger';
 
 import { ProblemCollection } from '../core/problemCollection';
@@ -228,7 +229,7 @@ export class Preprocessor {
         while (true) {
             if (stream.eof()) {
                 while (this.context.conditionals.depth() > this.initialConditionalDepth) {
-                    this.problems.error(stream.current().location, "Missing #endif.");
+                    this.problems.error(stream.current().location, "Missing #endif.", { code: PreprocDiagnosticCode.MissingEndif });
                     this.context.conditionals.leaveConditional();
                     this.context.conditionalBlocks.leaveConditional();
                 }
@@ -279,7 +280,7 @@ export class Preprocessor {
                     appendExpandedMacro(
                         this.textOutput, definition, token.location,
                         macro => this.context.macroTable.get(macro),
-                        (location, message) => this.problems.error(location, message)
+                        (location, message, code) => this.problems.error(location, message, { code })
                     );
                     this.previousEmitted = token.location;
                     stream.next();
@@ -291,8 +292,9 @@ export class Preprocessor {
 
             // Source comments serve editor features; compiler comments are
             // separately obtained by lexing the fully expanded output.
-            if (isCommentToken(token) && token.commentKind === CommentKind.Block) {
-                this.context.activeBlockComments.push(token);
+            if (isCommentToken(token)) {
+                this.context.physicalComments.push(token);
+                if (token.commentKind === CommentKind.Block) this.context.activeBlockComments.push(token);
             }
             this.currentToken = token;
             this.emitOriginal(token);
@@ -302,6 +304,7 @@ export class Preprocessor {
     }
 
     private handleDirective(token: Token): void {
+        this.recordDirectiveLocation(token);
 
         const text = this.tokenText(token);
 
@@ -331,7 +334,15 @@ export class Preprocessor {
         }
     }
 
+    private recordDirectiveLocation(token: Token): void {
+        const { source, span } = token.location;
+        let end = span.end;
+        while (end < source.length && !/[\r\n]/.test(source.text[end]!)) end++;
+        this.context.directiveLocations.push({ source, span: { start: span.start, end } });
+    }
+
     private handleInvalidDirective(token: Token): void {
+        this.recordDirectiveLocation(token);
 
         const text = this.tokenText(token);
         this.handleUnknownDirective();
@@ -354,7 +365,8 @@ export class Preprocessor {
 
             this.problems.error(
                 nameToken.location,
-                "Expected a macro name after #define."
+                "Expected a macro name after #define.",
+                { code: PreprocDiagnosticCode.ExpectedMacroName }
             );
 
             this.skipToNextLine();
@@ -387,7 +399,8 @@ export class Preprocessor {
 
             this.problems.error(
                 start.location,
-                "Expected '\"' after macro name."
+                "Expected '\"' after macro name.",
+                { code: PreprocDiagnosticCode.ExpectedMacroReplacementQuote }
             );
 
             this.skipToNextLine();
@@ -405,7 +418,7 @@ export class Preprocessor {
             // A replacement may not extend to the next physical line.
             // Preserve the next line for its own directive or source tokens.
             if (token.kind === TokenKind.Newline) {
-                this.problems.error(start.location, "Unterminated macro replacement text.");
+                this.problems.error(start.location, "Unterminated macro replacement text.", { code: PreprocDiagnosticCode.UnterminatedMacroReplacement });
                 return;
             }
             const text = this.input.tokenText(token);
@@ -445,7 +458,8 @@ export class Preprocessor {
 
                         this.problems.error(
                             rest.location,
-                            "Unexpected tokens after macro replacement."
+                            "Unexpected tokens after macro replacement.",
+                            { code: PreprocDiagnosticCode.UnexpectedMacroReplacementToken }
                         );
                     }
                 }
@@ -458,7 +472,8 @@ export class Preprocessor {
         }
         this.problems.error(
             start.location,
-            "Unterminated macro replacement text."
+            "Unterminated macro replacement text.",
+            { code: PreprocDiagnosticCode.UnterminatedMacroReplacement }
         );
     }
 
@@ -470,7 +485,8 @@ export class Preprocessor {
 
             this.problems.error(
                 directive.location,
-                "#else without matching #ifdef/#ifndef."
+                "#else without matching #ifdef/#ifndef.",
+                { code: PreprocDiagnosticCode.UnmatchedElse }
             );
 
             this.skipToNextLine();
@@ -480,7 +496,8 @@ export class Preprocessor {
         if (this.context.conditionalBlocks.hasElse()) {
             this.problems.error(
                 directive.location,
-                "Multiple #else directives."
+                "Multiple #else directives.",
+                { code: PreprocDiagnosticCode.DuplicateElse }
             );
             this.skipToNextLine();
             return;
@@ -503,7 +520,8 @@ export class Preprocessor {
 
             this.problems.error(
                 directive.location,
-                "#endif without matching #ifdef/#ifndef."
+                "#endif without matching #ifdef/#ifndef.",
+                { code: PreprocDiagnosticCode.UnmatchedEndif }
             );
 
             this.skipToNextLine();
@@ -543,7 +561,8 @@ export class Preprocessor {
 
             this.problems.error(
                 token.location,
-                "Expected a macro name after #ifdef."
+                "Expected a macro name after #ifdef.",
+                { code: PreprocDiagnosticCode.ExpectedMacroName }
             );
 
             this.skipToNextLine();
@@ -582,7 +601,8 @@ export class Preprocessor {
 
             this.problems.error(
                 token.location,
-                "Expected a macro name after #ifndef."
+                "Expected a macro name after #ifndef.",
+                { code: PreprocDiagnosticCode.ExpectedMacroName }
             );
 
             this.skipToNextLine();
@@ -613,7 +633,8 @@ export class Preprocessor {
         if (!(this.source instanceof FileSource)) {
             this.problems.error(
                 this.input.current().location,
-                "#include is not permitted while expanding a macro."
+                "#include is not permitted while expanding a macro.",
+                { code: PreprocDiagnosticCode.IncludeInMacroExpansion }
             );
             return;
         }
@@ -639,12 +660,14 @@ export class Preprocessor {
                 if (quoted) {
                     this.problems.error(
                         location,
-                        "Unterminated include file name."
+                        "Unterminated include file name.",
+                        { code: PreprocDiagnosticCode.UnterminatedIncludeFileName }
                     );
                 } else if (path.length === 0) {
                     this.problems.error(
                         location,
-                        "Expected a file name after #include."
+                        "Expected a file name after #include.",
+                        { code: PreprocDiagnosticCode.ExpectedIncludeFileName }
                     );
                 } else {
                     this.includeFile(path, location, directiveLocation, directiveEndOffset);
@@ -657,12 +680,14 @@ export class Preprocessor {
                 if (quoted) {
                     this.problems.error(
                         location,
-                        "Unterminated include file name."
+                        "Unterminated include file name.",
+                        { code: PreprocDiagnosticCode.UnterminatedIncludeFileName }
                     );
                 } else if (path.length === 0) {
                     this.problems.error(
                         location,
-                        "Expected a file name after #include."
+                        "Expected a file name after #include.",
+                        { code: PreprocDiagnosticCode.ExpectedIncludeFileName }
                     );
                 } else {
                     this.includeFile(path, location, directiveLocation, directiveEndOffset);
@@ -731,14 +756,16 @@ export class Preprocessor {
 
             this.problems.error(
                 location,
-                "Unterminated include file name."
+                "Unterminated include file name.",
+                { code: PreprocDiagnosticCode.UnterminatedIncludeFileName }
             );
 
         } else if (path.length === 0) {
 
             this.problems.error(
                 location,
-                "Expected a file name after #include."
+                "Expected a file name after #include.",
+                { code: PreprocDiagnosticCode.ExpectedIncludeFileName }
             );
 
         } else {
@@ -758,7 +785,8 @@ export class Preprocessor {
 
             this.problems.error(
                 token.location,
-                "Expected a macro name after #undef."
+                "Expected a macro name after #undef.",
+                { code: PreprocDiagnosticCode.ExpectedMacroName }
             );
 
             this.skipToNextLine();
@@ -784,7 +812,8 @@ export class Preprocessor {
 
                 this.problems.error(
                     rest.location,
-                    "Unexpected tokens after #undef."
+                    "Unexpected tokens after #undef.",
+                    { code: PreprocDiagnosticCode.UnexpectedUndefToken }
                 );
 
                 this.skipToNextLine();
@@ -809,7 +838,8 @@ export class Preprocessor {
         // Problem melden
         this.problems.error(
             directive.location,
-            `Unknown preprocessor directive '${this.tokenText(directive)}'.`
+            `Unknown preprocessor directive '${this.tokenText(directive)}'.`,
+            { code: PreprocDiagnosticCode.UnknownDirective }
         );
 
         // Rest der Zeile überspringen
@@ -856,7 +886,8 @@ export class Preprocessor {
             this.context.macroDefinitions.push(definition);
         }
         if (redefined) {
-            this.problems.warning(location, `Macro '${name}' has been redefined.`);
+            this.problems.warning(location, `Macro '${name}' has been redefined.`, { code: PreprocDiagnosticCode.MacroRedefined,
+                ...(this.includeSites.length ? { includeOccurrenceId: includeOccurrenceId(this.includeSites) } : {}) });
         }
     }
 
@@ -866,7 +897,8 @@ export class Preprocessor {
     ): void {
 
         if (!this.context.macroTable.undefine(name, location)) {
-            this.problems.warning(location, `Macro '${name}' is not defined.`);
+            this.problems.warning(location, `Macro '${name}' is not defined.`, { code: PreprocDiagnosticCode.MacroNotDefined,
+                ...(this.includeSites.length ? { includeOccurrenceId: includeOccurrenceId(this.includeSites) } : {}) });
         }
     }
 
@@ -892,14 +924,15 @@ export class Preprocessor {
 
             this.problems.error(
                 location,
-                `#include file '${includePath}' not found.`
+                `#include file '${includePath}' not found.`,
+                { code: PreprocDiagnosticCode.IncludeFileNotFound }
             );
 
             return;
         }
 
         if (this.includeDepth >= Preprocessor.MAX_INCLUDE_DEPTH) {
-            this.problems.error(location, `Maximum #include depth (${Preprocessor.MAX_INCLUDE_DEPTH}) exceeded.`);
+            this.problems.error(location, `Maximum #include depth (${Preprocessor.MAX_INCLUDE_DEPTH}) exceeded.`, { code: PreprocDiagnosticCode.IncludeDepthExceeded });
             return;
         }
 

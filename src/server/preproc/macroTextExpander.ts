@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { PreprocDiagnosticCode } from './preprocDiagnosticCode';
 import type { Location } from '../core/location';
 import type { MacroDefinition } from './macroDefinition';
 import type { MacroReference } from './macroReference';
@@ -29,7 +30,7 @@ export function expandMacroText(
     definition: MacroDefinition,
     invocation: Location,
     lookup: (name: string) => MacroDefinition | undefined,
-    onError: (location: Location, message: string) => void,
+    onError: (location: Location, message: string, code: PreprocDiagnosticCode) => void,
     maxDepth = 100
 ): MacroTextExpansion {
     const fragments: MacroTextFragment[] = [];
@@ -39,11 +40,11 @@ export function expandMacroText(
     function visit(macro: MacroDefinition, referenceLocation: Location): void {
         references.push({ definition: macro, location: referenceLocation });
         if (stack.includes(macro.name)) {
-            onError(invocation, `Recursive macro expansion: ${[...stack, macro.name].join(' -> ')}.`);
+            onError(invocation, `Recursive macro expansion: ${[...stack, macro.name].join(' -> ')}.`, PreprocDiagnosticCode.RecursiveMacroExpansion);
             return;
         }
         if (stack.length >= maxDepth) {
-            onError(invocation, `Maximum macro expansion depth (${maxDepth}) exceeded.`);
+            onError(invocation, `Maximum macro expansion depth (${maxDepth}) exceeded.`, PreprocDiagnosticCode.MacroExpansionDepthExceeded);
             return;
         }
         if (macro.replacement === null) return;

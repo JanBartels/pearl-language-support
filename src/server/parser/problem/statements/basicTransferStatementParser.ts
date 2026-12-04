@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { BasicTransferStatementNode } from '../../../ast/problem/statements/basicTransferStatementNode';
 import type { ExpressionNode } from '../../../ast/problem/expressions/expressionNode';
 import type { SourceValue } from '../../../core/sourceValue';
@@ -40,7 +41,8 @@ export class BasicTransferStatementParser extends ParserBase {
                 if (object) objects.push(object);
                 else {
                     this.problems.error(this.location(),
-                        `Expected ${take ? 'a variable' : 'an expression'} in ${this.tokenText(keyword)} data list.`);
+                        `Expected ${take ? 'a variable' : 'an expression'} in ${this.tokenText(keyword)} data list.`,
+                        { code: ParserDiagnosticCode.ExpectedIoDataObject });
                     this.synchronize([',', direction, ';', ...BOUNDARIES]);
                 }
                 this.skipTrivia();
@@ -49,7 +51,7 @@ export class BasicTransferStatementParser extends ParserBase {
                 commas.push(this.tokenValue(comma));
                 this.skipTrivia();
                 if (this.isKeyword(direction) || this.isOperator(';') || this.isKeyword(BOUNDARIES)) {
-                    this.problems.error(this.location(), `Expected a data object after ',' in ${this.tokenText(keyword)}.`);
+                    this.problems.error(this.location(), `Expected a data object after ',' in ${this.tokenText(keyword)}.`, { code: ParserDiagnosticCode.ExpectedIoDataObject });
                     break;
                 }
             }
@@ -58,7 +60,7 @@ export class BasicTransferStatementParser extends ParserBase {
         this.skipTrivia();
         let directionToken = this.acceptKeyword(direction);
         if (!directionToken) {
-            this.problems.error(this.location(), `Expected '${direction}' in ${this.tokenText(keyword)} statement.`);
+            this.problems.error(this.location(), `Expected '${direction}' in ${this.tokenText(keyword)} statement.`, { code: ParserDiagnosticCode.ExpectedIoDirection });
             this.synchronize([direction, ';', ...BOUNDARIES]);
             directionToken = this.acceptKeyword(direction);
         }
@@ -66,7 +68,7 @@ export class BasicTransferStatementParser extends ParserBase {
         this.skipTrivia();
         const dation = directionToken ? new NameExpressionParser(this.context).parse() : undefined;
         if (directionToken && !dation) {
-            this.problems.error(this.location(), `Expected a BASIC DATION after '${direction}'.`);
+            this.problems.error(this.location(), `Expected a BASIC DATION after '${direction}'.`, { code: ParserDiagnosticCode.ExpectedDation });
         }
 
         this.skipTrivia();
@@ -74,14 +76,14 @@ export class BasicTransferStatementParser extends ParserBase {
         if (by) {
             // Unlike the PEARL report, RTOS-UH rejects BY RST, S, CONTROL
             // before any format-specific semantic validation is meaningful.
-            this.problems.error(this.location(by), 'RTOS-UH TAKE and SEND do not support BY options.');
+            this.problems.error(this.location(by), 'RTOS-UH TAKE and SEND do not support BY options.', { code: ParserDiagnosticCode.BasicTransferByNotSupported });
             this.synchronize([';', ...BOUNDARIES]);
         }
 
         this.skipTrivia();
         const semicolon = this.acceptOperator(';');
         if (!semicolon) {
-            this.problems.error(this.location(), `Expected ';' after ${this.tokenText(keyword)} statement.`);
+            this.problems.error(this.location(), `Expected ';' after ${this.tokenText(keyword)} statement.`, { code: ParserDiagnosticCode.ExpectedSemicolon });
             this.synchronize([';', ...BOUNDARIES]);
             this.acceptOperator(';');
         }

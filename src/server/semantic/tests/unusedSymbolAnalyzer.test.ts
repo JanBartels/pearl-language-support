@@ -258,7 +258,7 @@ test('Validator publishes unused warnings and the reusable usage index', async (
     };
     const result = await validator.analyze(
         document as Parameters<InstanceType<typeof Validator>['analyze']>[0],
-        { macros: {}, warnOnCharTruncation: true } as Parameters<InstanceType<typeof Validator>['analyze']>[1]
+        { macros: {} } as Parameters<InstanceType<typeof Validator>['analyze']>[1]
     );
     assert.deepEqual(result.problems.toArray().map(problem => problem.message),
         ["Variable 'Used' is written but never read.",
@@ -609,7 +609,7 @@ Startup: TASK MAIN; Written := 7; END;
 MODEND;`;
     const result = await validator.analyze(
         { uri: 'file:///inactive-usage.P', version: 1, getText: () => text } as Parameters<InstanceType<typeof Validator>['analyze']>[0],
-        { macros: {}, warnOnCharTruncation: true } as Parameters<InstanceType<typeof Validator>['analyze']>[1]
+        { macros: {} } as Parameters<InstanceType<typeof Validator>['analyze']>[1]
     );
     const all = result.problems.toArray();
     const inactive = all.filter(d => d.message.startsWith('Inactive code'));

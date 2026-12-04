@@ -11,6 +11,7 @@ import { LookaheadTokenStream } from './lookaheadTokenStream';
 
 import { Logger } from '../utility/logging/logger';
 import type { ParserSemanticEvents } from './parserSemanticEvents';
+import type { SourceSyntaxCollector } from './sourceSyntaxCollector';
 import type { ParserCompilerDirectives } from './parserCompilerDirectives';
 
 export class Parser {
@@ -20,17 +21,20 @@ export class Parser {
         private readonly problems: ProblemCollection,
         private readonly logger: Logger,
         private readonly semanticEvents?: ParserSemanticEvents,
-        private readonly compilerDirectives?: ParserCompilerDirectives
+        private readonly compilerDirectives?: ParserCompilerDirectives,
+        private readonly sourceSyntax?: SourceSyntaxCollector
     ) {}
 
     parse(): AstNode {
 
         const context = new ParserContext(
-            new LookaheadTokenStream(this.stream),
+            new LookaheadTokenStream(this.stream, this.sourceSyntax
+                ? token => this.sourceSyntax!.consumed(token) : undefined),
             this.problems,
             this.logger,
             this.semanticEvents,
-            this.compilerDirectives
+            this.compilerDirectives,
+            this.sourceSyntax
         );
         
         return new TranslationUnitParser(context).parse();

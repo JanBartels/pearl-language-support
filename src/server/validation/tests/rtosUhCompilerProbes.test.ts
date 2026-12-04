@@ -146,7 +146,7 @@ for (const [directory, prefix, count] of rounds) {
             // Warnings must survive the production Validator, not only its semantic pass.
             for (const warning of context.diagnostics.filter(d => d.severity === SemanticDiagnosticSeverity.Warning && !usageWarnings.has(d.code))) {
                 const line = sourceLine(warning.location, uri);
-                assert.ok([...result.problems].some(p => p.severity === Severity.Warning && p.message === warning.message && sourceLine(p.location, uri) === line), warning.message);
+                assert.ok([...result.problems].some(p => p.severity === Severity.Warning && p.code === warning.code && p.message === warning.message && sourceLine(p.location, uri) === line), warning.message);
             }
             if (id === 'J01') assert.deepEqual(actualErrors.map(p => p.message), [
                 "Unsupported PROBLEM declaration '*'.",

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ParserBase } from "../../parserBase";
 
 import { DclDeclarationNode } from "../../../ast/problem/declarations/dclDeclarationNode";
@@ -32,7 +33,8 @@ export class DclDeclarationParser extends ParserBase {
             if (!this.hasProblemsSince(firstCheckpoint)) {
                 this.problems.error(
                     this.location(),
-                    "Expected a declaration after DCL."
+                    "Expected a declaration after DCL.",
+                    { code: ParserDiagnosticCode.ExpectedDeclaration }
                 );
             }
 
@@ -62,7 +64,8 @@ export class DclDeclarationParser extends ParserBase {
                     if (!this.hasProblemsSince(checkpoint)) {
                         this.problems.error(
                             this.location(),
-                            "Expected a declaration after ','."
+                            "Expected a declaration after ','.",
+                            { code: ParserDiagnosticCode.ExpectedDeclaration }
                         );
                     }
 

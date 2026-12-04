@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { TaskingTimedStartNode } from '../../../ast/problem/statements/taskingTimedStartNode';
 import { TaskingTimeClauseNode } from '../../../ast/problem/statements/taskingTimeClauseNode';
 import { TaskingFrequencyNode } from '../../../ast/problem/statements/taskingFrequencyNode';
@@ -42,7 +43,8 @@ export class TaskingStartConditionParser extends ParserBase {
         const danglingLimit = this.acceptKeyword(['UNTIL', 'DURING']);
         if (danglingLimit) {
             this.problems.error(this.location(danglingLimit),
-                `${this.tokenText(danglingLimit)} requires a preceding ALL frequency.`);
+                `${this.tokenText(danglingLimit)} requires a preceding ALL frequency.`,
+                { code: ParserDiagnosticCode.MissingTaskingFrequency });
             this.synchronize(RECOVERY_BOUNDARIES);
             return undefined;
         }
@@ -65,11 +67,12 @@ export class TaskingStartConditionParser extends ParserBase {
 
     private parseInterruptStart(keyword: Token): TaskingInterruptStartNode {
         const interrupt = new NameExpressionParser(this.context).parse();
-        if (!interrupt) this.problems.error(this.location(), "Expected an interrupt name after 'WHEN'.");
+        if (!interrupt) this.problems.error(this.location(), "Expected an interrupt name after 'WHEN'.", { code: ParserDiagnosticCode.ExpectedInterruptName });
         this.skipTrivia();
         if (this.isKeyword(['AT', 'AFTER', 'ALL', 'EVERY', 'UNTIL', 'DURING', 'WHEN'])) {
             this.problems.error(this.location(),
-                'RTOS-UH does not allow combining WHEN with timed or cyclic scheduling.');
+                'RTOS-UH does not allow combining WHEN with timed or cyclic scheduling.',
+                { code: ParserDiagnosticCode.IncompatibleTaskingStartConditions });
             this.synchronize(RECOVERY_BOUNDARIES);
         }
         return new TaskingInterruptStartNode(this.tokenValue(keyword), interrupt);
@@ -112,7 +115,12 @@ export class TaskingStartConditionParser extends ParserBase {
             : unexpected === 'UNTIL' || unexpected === 'DURING'
                 ? 'Only one limit (UNTIL or DURING) is allowed after ALL.'
                 : `Unexpected additional scheduling clause '${unexpected}'.`;
-        this.problems.error(this.location(), message);
+        const code = unexpected === 'WHEN'
+            ? ParserDiagnosticCode.IncompatibleTaskingStartConditions
+            : unexpected === 'UNTIL' || unexpected === 'DURING'
+                ? ParserDiagnosticCode.DuplicateTaskingFrequencyLimit
+                : ParserDiagnosticCode.UnexpectedSchedulingClause;
+        this.problems.error(this.location(), message, { code });
         this.synchronize(RECOVERY_BOUNDARIES);
     }
 }

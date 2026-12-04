@@ -221,11 +221,11 @@ test('the same diagnostic content survives early analysis, independent of phase 
     assert.deepEqual([...after.namedConstantValues.keys()].map(s => s.name.value), ['Val']);
 });
 
-test('early pipeline preserves analysis options and ordinary runtime parameter resolution', () => {
-    const pass = new ObservingPass(new SemanticAnalysisState({ warnOnCharTruncation: false }));
+test('early pipeline reports truncation and preserves ordinary runtime parameter resolution', () => {
+    const pass = new ObservingPass(new SemanticAnalysisState());
     const f = fixture(prefix + `DCL Index INV FIXED INIT(100), Values(10) FIXED;
         Run: PROC(Index FIXED); DCL C CHAR(1), Text CHAR(3); C = Text; Values(Index) = 1; END;
         MODEND;`, pass);
     assert.deepEqual(f.problems.toArray(), []);
-    assert.deepEqual(f.complete().diagnostics, []);
+    assert.deepEqual(f.complete().diagnostics.map(d => d.code), [SemanticDiagnosticCode.PossibleCharacterTruncation]);
 });

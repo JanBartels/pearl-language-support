@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ProcedureSpecificationParameterNode }
     from '../../../ast/problem/procedures/procedureSpecificationParameterNode';
 import { OneIdentifierOrListNode } from '../../../ast/problem/identifiers/oneIdentifierOrListNode';
@@ -61,7 +62,7 @@ export class ProcedureSpecificationParameterParser extends ParserBase {
         type ??= new ProcedureParameterTypeParser(this.context).parse()
             ?? new ProblemDataTypeParser(this.context).parse();
         if (!type) {
-            this.problems.error(this.location(), 'Expected a parameter type in the procedure signature.');
+            this.problems.error(this.location(), 'Expected a parameter type in the procedure signature.', { code: ParserDiagnosticCode.ExpectedParameterType });
             return undefined;
         }
         this.skipProductionTrivia();

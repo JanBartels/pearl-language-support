@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { SourceValue } from "../../../core/sourceValue";
 
 import { ParserBase } from "../../parserBase";
@@ -68,7 +69,7 @@ export class TypeDeclarationParser extends ParserBase {
 
         if (!type) {
 
-            this.problems.error( this.location(), "Expected a type definition." );
+            this.problems.error( this.location(), "Expected a type definition.", { code: ParserDiagnosticCode.ExpectedTypeDefinition } );
 
             this.synchronize([
                 ";",

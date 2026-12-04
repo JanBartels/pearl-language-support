@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import type { PreprocDiagnosticCode } from './preprocDiagnosticCode';
 import type { Location } from '../core/location';
 import type { MacroDefinition } from './macroDefinition';
 import { expandMacroText } from './macroTextExpander';
@@ -20,7 +21,7 @@ export function appendExpandedMacro(
     definition: MacroDefinition,
     invocation: Location,
     lookup: (name: string) => MacroDefinition | undefined,
-    onError: (location: Location, message: string) => void,
+    onError: (location: Location, message: string, code: PreprocDiagnosticCode) => void,
     maxDepth = 100
 ): void {
     const expansion = expandMacroText(

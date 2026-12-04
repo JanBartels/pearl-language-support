@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ParserBase } from "../../parserBase";
 import { AstKind } from "../../../ast/astKind";
 
@@ -38,7 +39,8 @@ export class DclDeclarationSentenceParser extends ParserBase {
             if (!this.hasProblemsSince(checkpoint)) {
                 this.problems.error(
                     this.location(),
-                    "Expected a declaration attribute."
+                    "Expected a declaration attribute.",
+                    { code: ParserDiagnosticCode.ExpectedDeclarationAttribute }
                 );
             }
 
@@ -53,7 +55,8 @@ export class DclDeclarationSentenceParser extends ParserBase {
         if (dimension && attribute.kind === AstKind.DclDationAttribute) {
             this.problems.error(
                 dimensionLocation,
-                'Arrays of DATION objects are not allowed.'
+                'Arrays of DATION objects are not allowed.',
+                { code: ParserDiagnosticCode.DationArrayNotAllowed }
             );
             dimension = undefined;
         }

@@ -23,6 +23,7 @@ import * as vscode from 'vscode';
 import { PendingNavigationIntent, type NavigationIntent } from './navigationIntent';
 import { IncludeDependencyWatcher, type IncludeWatchSnapshot } from './includeDependencyWatcher';
 import { KnownIncludedSources } from './knownIncludedSources';
+import { diagnosticSuppressionConfigurationChanged, isDiagnosticSuppressionConfigurationOnly } from '../shared/diagnosticSuppressionConfigurationProtocol';
 import { AnalysisWorkerConfigurationCoordinator } from './analysisWorkerConfigurationCoordinator';
 import {
   IncludeContextRequestGate, includeContextQuickPickItems, presentIncludeContextStatus
@@ -308,7 +309,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         didChangeConfiguration: (
           sections: string[] | undefined,
           next: (sections: string[] | undefined) => Promise<void>
-        ) => workerConfiguration.forwardConfiguration(sections, next)
+        ) => workerConfiguration.forwardConfiguration(sections, async changedSections => {
+          if (isDiagnosticSuppressionConfigurationOnly(changedSections) && client) {
+            await client.sendNotification(diagnosticSuppressionConfigurationChanged);
+          } else {
+            await next(changedSections);
+          }
+        })
       },
       // Both Go to Definition and Peek call this provider. Collect provenance
       // here, but do not mutate the server's selected context until an actual

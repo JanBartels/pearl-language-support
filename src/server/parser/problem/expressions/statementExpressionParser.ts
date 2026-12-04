@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import type { SourceValue } from '../../../core/sourceValue';
 import type { ExpressionNode } from '../../../ast/problem/expressions/expressionNode';
 import { TokenKind, type Token } from '../../../lexer/token';
@@ -63,14 +64,15 @@ export class StatementExpressionParser extends ParserBase {
             if (invalidCount === 0 && !unsupported) {
                 this.problems.addAll(tentative);
                 this.problems.error(this.location(),
-                    `Unexpected token in ${description}.`);
+                    `Unexpected token in ${description}.`,
+                    { code: ParserDiagnosticCode.UnexpectedExpressionToken });
             }
             return { expression: undefined, values: this.tokenValues(recorded.tokens) };
         }
         this.problems.addAll(tentative);
         if (!expression && recorded.tokens.every(token => token.kind === TokenKind.Comment
             || token.kind === TokenKind.Newline) && tentative.isEmpty()) {
-            this.problems.error(this.location(), `Expected an expression in ${description}.`);
+            this.problems.error(this.location(), `Expected an expression in ${description}.`, { code: ParserDiagnosticCode.ExpectedExpression });
         }
         return {
             expression: tentative.isEmpty() ? expression : undefined,
@@ -128,11 +130,13 @@ export class StatementExpressionParser extends ParserBase {
             if (value === '=' || value === ':=') {
                 this.problems.error(this.location(token),
                     `Operator '${value}' is not allowed in an expression.${
-                        value === '=' ? " Use '==' for comparisons." : ''}`);
+                        value === '=' ? " Use '==' for comparisons." : ''}`,
+                    { code: ParserDiagnosticCode.InvalidExpressionOperator });
                 invalid++;
             } else if (this.isKeyword('IF')) {
                 this.problems.error(this.location(token),
-                    'RTOS-UH does not support conditional IF expressions.');
+                    'RTOS-UH does not support conditional IF expressions.',
+                    { code: ParserDiagnosticCode.ConditionalExpressionNotSupported });
                 invalid++;
             }
             if (value === '(' || value === '[') brackets.push(value);

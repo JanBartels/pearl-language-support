@@ -4,6 +4,9 @@
 import { ProblemCollection } from '../core/problemCollection';
 import { LexerTokenStream } from '../lexer/lexerTokenStream';
 import { Parser } from '../parser/parser';
+import { SourceSyntaxCollector } from '../parser/sourceSyntaxCollector';
+import { collectSourceSyntaxSites } from './sourceSyntaxProjector';
+import type { Source } from '../source/source';
 import { ConditionalStack } from '../preproc/conditionalStack';
 import { CompilerIncludeManager } from '../preproc/compilerIncludeManager';
 import { collectCompilerControlMetadata } from '../preproc/compilerControlMetadata';
@@ -45,12 +48,11 @@ export function mayContainCompilerIncludes(source: ExpandedSource): boolean {
 /** Shared first compiler pass for validation and snapshot discovery. No LSP,
  * registry or complete semantic traversal. All resolver requests are real. */
 export function runCompilerFirstPass(input: ReturnType<typeof preprocessCompilerInput>,
-    settings: PearlSettings, resolver: IncludeSourceResolver, logger: Logger) {
+    settings: PearlSettings, resolver: IncludeSourceResolver, logger: Logger, collectSyntax = false) {
     const { expanded, context } = input;
     const lexicalProblems = new ProblemCollection();
     const parserProblems = new ProblemCollection();
     const early = new EarlySemanticPass(new SemanticAnalysisState({
-        warnOnCharTruncation: settings.warnOnCharTruncation !== false,
         compilerFamily: settings.compilerFamily === '68k' ? '68k' : 'powerpc'
     }));
     // Keep the existing immutable source and its coordinates on the fast path.
@@ -61,7 +63,8 @@ export function runCompilerFirstPass(input: ReturnType<typeof preprocessCompiler
         ? new CompilerIncludeManager(compilerSource, resolver, parserProblems, context) : undefined;
     const internal = new InternalPreprocessor(early, parserProblems, logger, includes);
     const stream = new LexerTokenStream(source, lexicalProblems, logger, internal);
-    const ast = new Parser(stream, parserProblems, logger, early, internal).parse();
+    const syntax = collectSyntax ? new SourceSyntaxCollector() : undefined;
+    const ast = new Parser(stream, parserProblems, logger, early, internal, syntax).parse();
     internal.finish();
     const state = early.finish();
     compilerSource?.seal();
@@ -77,7 +80,11 @@ export function runCompilerFirstPass(input: ReturnType<typeof preprocessCompiler
     // Closing order differs from opening order for nested conditions. Preserve
     // compiler-source order (including the identity of repeated includes).
     compilerConditions.sort((a, b) => a.keyword.lexicalLocation!.span.start - b.keyword.lexicalLocation!.span.start);
-    return { ast, state, source, metadata, lexicalProblems, parserProblems, compilerConditions,
+    const sourceSyntax = syntax ? collectSourceSyntaxSites(source,
+        new Set<Source>([expanded.source.rootSource, ...context.includeOccurrences.flatMap(o => o.source ? [o.source] : [])]),
+        context.physicalComments, stream.comments, context.directiveLocations, syntax,
+        internal.switchedComments.map(comment => comment.syntax.payload)) : [];
+    return { ast, state, source, metadata, lexicalProblems, parserProblems, compilerConditions, sourceSyntax,
         switchedComments: internal.switchedComments, compilerInactiveRegions,
         compilerControls: collectCompilerControlMetadata(internal.blocks, internal.switchedComments),
         compilerBlockComments: collectBlockComments(stream.comments) };

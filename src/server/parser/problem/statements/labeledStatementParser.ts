@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { LabeledStatementNode } from '../../../ast/problem/statements/labeledStatementNode';
 import type { Token } from '../../../lexer/token';
 import { ParserBase } from '../../parserBase';
@@ -38,7 +39,7 @@ export class LabeledStatementParser extends ParserBase {
         }
 
         if (this.eof() || this.isKeyword('MODEND')) {
-            this.problems.error(this.location(), 'Expected a statement after the label.');
+            this.problems.error(this.location(), 'Expected a statement after the label.', { code: ParserDiagnosticCode.ExpectedLabeledStatement });
             return new LabeledStatementNode([label], [separator], undefined);
         }
 

@@ -123,7 +123,7 @@ test('Validator forwards unused macro warnings with the existing Unnecessary tag
         'P=MPC603; SC=2000; MODULE M; PROBLEM; DCL A USED; T: TASK MAIN; A := 1; END; MODEND;';
     const result = await validator.analyze(
         { uri: rootUri, version: 1, getText: () => text } as Parameters<InstanceType<typeof Validator>['analyze']>[0],
-        { macros: {}, warnOnCharTruncation: true } as Parameters<InstanceType<typeof Validator>['analyze']>[1]
+        { macros: {} } as Parameters<InstanceType<typeof Validator>['analyze']>[1]
     );
     const unused = result.problems.toArray().filter(p => p.message === "Macro 'UNUSED' is unused.");
     assert.equal(unused.length, 1);
@@ -183,7 +183,7 @@ test('Validator and worker transport preserve guard classification and unused di
     const text = 'MODULE X; PROBLEM;\n#include "defs.inc"\nMODEND;';
     const original = await validator.analyze(
         { uri: rootUri, version: 1, getText: () => text } as Parameters<InstanceType<typeof Validator>['analyze']>[0],
-        { macros: {}, warnOnCharTruncation: true } as Parameters<InstanceType<typeof Validator>['analyze']>[1]
+        { macros: {} } as Parameters<InstanceType<typeof Validator>['analyze']>[1]
     );
     const result = decodeAnalysisResult(structuredClone(encodeAnalysisResult(original)));
     for (const analysis of [original, result]) {

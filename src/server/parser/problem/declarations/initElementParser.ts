@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { SourceValue } from '../../../core/sourceValue';
 import { mapToOriginalLocation } from '../../../core/sourceOffset';
 import { originalSourceFragments } from '../../../source/source';
@@ -273,7 +274,8 @@ export class InitElementParser extends ParserBase {
         // recovery, but report its syntax error at the sign itself.
         if (sign.value === '+' && sign.location) {
             this.problems.error(sign.location,
-                "A leading '+' is not allowed in FLOAT or DURATION initial values.");
+                "A leading '+' is not allowed in FLOAT or DURATION initial values.",
+                { code: ParserDiagnosticCode.InvalidInitialValueSign });
         }
         return new InitElementNode({
             kind: 'signedConstantExpression',

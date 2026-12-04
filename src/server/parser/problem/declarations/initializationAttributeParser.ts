@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ParserBase } from "../../parserBase";
 
 import { InitializationAttributeNode } from "../../../ast/problem/declarations/initializationAttributeNode";
@@ -45,7 +46,8 @@ export class InitializationAttributeParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                "Expected an initialization value."
+                "Expected an initialization value.",
+                { code: ParserDiagnosticCode.ExpectedInitialValue }
             );
 
             this.synchronize([
@@ -82,7 +84,8 @@ export class InitializationAttributeParser extends ParserBase {
 
                 this.problems.error(
                     this.location(),
-                    "Expected an initialization value after ','."
+                    "Expected an initialization value after ','.",
+                    { code: ParserDiagnosticCode.ExpectedInitialValue }
                 );
 
                 this.synchronize([

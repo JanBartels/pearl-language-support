@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { TaskingStatementNode } from '../../../ast/problem/statements/taskingStatementNode';
 import type { TaskingStartConditionNode } from '../../../ast/problem/statements/taskingStatementNode';
 import { TaskingTimedStartNode } from '../../../ast/problem/statements/taskingTimedStartNode';
@@ -33,7 +34,8 @@ export class TaskingStatementParser extends ParserBase {
         if (!verb) {
             if (startCondition) {
                 this.problems.error(this.location(),
-                    'Expected ACTIVATE, CONTINUE, or RESUME after the task start condition.');
+                    'Expected ACTIVATE, CONTINUE, or RESUME after the task start condition.',
+                    { code: ParserDiagnosticCode.ExpectedScheduledTaskOperation });
                 this.recoverStatement();
             }
             return undefined;
@@ -41,16 +43,19 @@ export class TaskingStatementParser extends ParserBase {
         const operation = this.tokenText(verb);
         if (startCondition && !['ACTIVATE', 'CONTINUE', 'RESUME'].includes(operation)) {
             this.problems.error(this.location(verb),
-                `Start conditions are not allowed with '${operation}'.`);
+                `Start conditions are not allowed with '${operation}'.`,
+                { code: ParserDiagnosticCode.TaskingStartConditionNotAllowed });
         }
         if (startCondition instanceof TaskingTimedStartNode
             && startCondition.frequency && operation !== 'ACTIVATE') {
             this.problems.error(this.location(verb),
-                'Cyclic start conditions (ALL/EVERY) are only allowed with ACTIVATE.');
+                'Cyclic start conditions (ALL/EVERY) are only allowed with ACTIVATE.',
+                { code: ParserDiagnosticCode.CyclicStartConditionNotAllowed });
         }
         if (!startCondition && operation === 'RESUME') {
             this.problems.error(this.location(verb),
-                'RESUME requires an AT, AFTER or WHEN start condition.');
+                'RESUME requires an AT, AFTER or WHEN start condition.',
+                { code: ParserDiagnosticCode.MissingResumeStartCondition });
         }
 
         const task = ['ACTIVATE', 'TERMINATE', 'SUSPEND', 'CONTINUE', 'PREVENT']
@@ -58,7 +63,7 @@ export class TaskingStatementParser extends ParserBase {
             ? new NameExpressionParser(this.context).parse()
             : undefined;
         if (operation === 'ACTIVATE' && !task) {
-            this.problems.error(this.location(), 'ACTIVATE requires a task name.');
+            this.problems.error(this.location(), 'ACTIVATE requires a task name.', { code: ParserDiagnosticCode.MissingActivateTaskName });
         }
 
         this.skipTrivia();
@@ -69,7 +74,8 @@ export class TaskingStatementParser extends ParserBase {
             // Consume the clause for recovery, but report RTOS-UH's actual
             // grammar restriction at the keyword rather than at ';'.
             this.problems.error(this.location(priorityKeyword),
-                'CONTINUE does not allow PRIO or PRIORITY.');
+                'CONTINUE does not allow PRIO or PRIORITY.',
+                { code: ParserDiagnosticCode.ContinuePriorityNotAllowed });
         }
         const parsedPriority = priorityKeyword
             ? new StatementExpressionParser(this.context).parseUntil(
@@ -80,7 +86,8 @@ export class TaskingStatementParser extends ParserBase {
         const semicolon = this.acceptOperator(';');
         if (!semicolon) {
             this.problems.error(this.location(),
-                `Expected ';' after ${operation} statement.`);
+                `Expected ';' after ${operation} statement.`,
+                { code: ParserDiagnosticCode.ExpectedSemicolon });
             this.recoverStatement();
         }
         return new TaskingStatementNode(

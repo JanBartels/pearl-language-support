@@ -13,7 +13,7 @@ import type { Logger } from '../logging/logger';
 
 const logger: Logger = { info() {}, warn() {}, error() {} };
 const settings: PearlSettings = {
-    maxNumberOfProblems: 100, warnOnCharTruncation: true,
+    maxNumberOfProblems: 100,
     traceServer: 'off', macros: {}
 };
 

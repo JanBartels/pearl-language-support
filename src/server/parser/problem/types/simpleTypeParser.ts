@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ParserBase } from "../../parserBase";
 
 import { SimpleTypeNode } from "../../../ast/problem/types/simpleTypeNode";
@@ -48,7 +49,8 @@ export class SimpleTypeParser extends ParserBase {
 
                 this.problems.error(
                     this.location(),
-                    "Expected a constant FIXED expression."
+                    "Expected a constant FIXED expression.",
+                    { code: ParserDiagnosticCode.ExpectedConstantFixedExpression }
                 );
 
                 /*

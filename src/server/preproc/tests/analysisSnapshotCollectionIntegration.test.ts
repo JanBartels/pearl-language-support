@@ -26,7 +26,7 @@ import type { Logger } from '../../utility/logging/logger';
 const logger: Logger = { info() {}, warn() {}, error() {} };
 const settings: PearlSettings = {
     traceServer: 'off', maxNumberOfProblems: 100,
-    warnOnCharTruncation: true, macros: { Outside: 'sub' }
+    macros: { Outside: 'sub' }
 };
 function src(uri: string, text: string): AnalysisSourceSnapshot {
     return { uri, languageId: 'pearl', version: 1, text };

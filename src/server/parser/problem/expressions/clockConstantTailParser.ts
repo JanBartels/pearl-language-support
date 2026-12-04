@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { SourceValue } from '../../../core/sourceValue';
 
 import { ClockConstantNode } from '../../../ast/problem/expressions/clockConstantNode';
@@ -46,7 +47,8 @@ export class ClockConstantTailParser extends TailParser {
         if (!/^\d+(?:\.\d+)?$/.test(secondsText)) {
             this.problems.error(
                 this.location(seconds),
-                'CLOCK seconds must be an integer or a decimal fraction without an exponent.'
+                'CLOCK seconds must be an integer or a decimal fraction without an exponent.',
+                { code: ParserDiagnosticCode.InvalidClockSeconds }
             );
             return undefined;
         }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { BlockNode } from "../../../ast/problem/statements/blockNode";
 import { ParserBase } from "../../parserBase";
 import { BodyParser } from "./bodyParser";
@@ -20,7 +21,7 @@ export class BlockParser extends ParserBase {
 
         const end = this.acceptKeyword("END");
         if (!end) {
-            this.problems.error(this.location(), "Expected 'END' after BEGIN body.");
+            this.problems.error(this.location(), "Expected 'END' after BEGIN body.", { code: ParserDiagnosticCode.ExpectedBodyEnd });
         }
 
         // END identifiers name blocks for later EXIT statements.

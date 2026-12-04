@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../parserDiagnosticCode';
 import { ParserBase } from "../parserBase";
 import { TranslationUnitNode } from "../../ast/module/translationUnitNode";
 import { ModuleParser } from "./moduleParser";
@@ -26,7 +27,7 @@ export class TranslationUnitParser extends ParserBase {
             if (this.eof()) break;
             if (directives.process('translation-unit', definition => root.addChild(definition))) continue;
 
-            const compilerControl = new CompilerControlParser(this.context).parse();
+            const compilerControl = this.captureSourceSyntax(() => new CompilerControlParser(this.context).parse());
 
             if (compilerControl) {
                 root.addChild(compilerControl);
@@ -38,7 +39,7 @@ export class TranslationUnitParser extends ParserBase {
             if (this.eof()) break;
 
             if (this.isKeyword(["MODULE", "SHELLMODULE"])) {
-                const module = new ModuleParser(this.context).parse(pending);
+                const module = this.captureSourceSyntax(() => new ModuleParser(this.context).parse(pending));
                 if (module) {
                     root.addChild(module);
                     pending.length = 0;
@@ -59,11 +60,15 @@ export class TranslationUnitParser extends ParserBase {
      */
     private recoverUnknownCompilerControl(): void {
         const token = this.current();
+        const unknownControl = this.tokenKind(token) === TokenKind.Identifier;
         this.problems.error(
             this.location(token),
-            this.tokenKind(token) === TokenKind.Identifier
+            unknownControl
                 ? `Unknown compiler control '${this.tokenText(token)}'.`
-                : `Unexpected token '${this.tokenText(token)}' before MODULE.`
+                : `Unexpected token '${this.tokenText(token)}' before MODULE.`,
+            { code: unknownControl
+                ? ParserDiagnosticCode.UnknownCompilerControl
+                : ParserDiagnosticCode.UnexpectedTokenBeforeModule }
         );
         this.synchronize([';', 'MODULE', 'SHELLMODULE']);
         this.acceptSemicolon();

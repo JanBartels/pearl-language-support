@@ -66,7 +66,72 @@ Die Hover-Ausgaben beschreiben die Sprache und nicht den Entwicklungsstand des L
 
 ### Diagnosen
 
-Die Problems-Ansicht und die Markierungen im Editor verwenden englische Diagnosemeldungen mit derselben Terminologie wie Hover und Signature Help. Typkonflikte nennen nach Möglichkeit den erwarteten und den tatsächlichen Typ, Aufruffehler den betroffenen Parameter bzw. die Argumentposition. Quelltextnamen und Literale bleiben unverändert. Bei Diagnosen aus mehreren Include-Kontexten bezeichnet **Affected contexts** die betroffenen Kontexte. Die Compilerprüfungen, Schweregrade und bisherigen Diagnosecodes bleiben unverändert.
+Die Problems-Ansicht und die Markierungen im Editor verwenden englische Diagnosemeldungen mit derselben Terminologie wie Hover und Signature Help. Typkonflikte nennen nach Möglichkeit den erwarteten und den tatsächlichen Typ, Aufruffehler den betroffenen Parameter bzw. die Argumentposition. Quelltextnamen und Literale bleiben unverändert. Bei Diagnosen aus mehreren Include-Kontexten bezeichnet **Affected contexts** die betroffenen Kontexte. Die Compilerprüfungen und internen Schweregrade bleiben unverändert. Alle produktiven Diagnosen haben stabile Codes; die publizierten Schweregrade können sich bei bewusst unterdrückten Warnungen mit Unnecessary-Tag zu Hint ändern.
+
+#### Globale Warnungsschalter
+
+Seit V0.5.8 werden ausschließlich die unten beschriebenen Einstellungen verwendet. Frühere Testversionen mit `pearl.warnOnCharTruncation`, `pearl.warnUnusedSymbol` oder `pearl.diagnostics.suppress` müssen ihre Einstellungen manuell umstellen; es gibt keine Aliase. Bei den beiden neuen Schaltern bedeutet `true` Unterdrückung.
+
+Beide booleschen Einstellungen haben den Standardwert `false` (Warnungen sichtbar):
+
+- `pearl.diagnostics.disableCharTruncation`: bei `true` wird `semantic.possible-character-truncation` unterdrückt.
+- `pearl.diagnostics.disableUnusedSymbol`: bei `true` wird `semantic.unused-symbol` unterdrückt. Die optische Unused-Kennzeichnung bleibt im eindeutigen oder ausgewählten Kontext erhalten.
+
+Beide Schalter wirken wie zusätzliche dateiunbeschränkte Unterdrückungsregeln im zuständigen Workspace-Ordner bzw. im Einzeldateibetrieb ohne Workspace. Sie lösen keine erneute Analyse aus; der Compiler liefert stets die vollständigen Diagnosen. `false` hebt andere Regeln nicht auf. Unbenutzte Makros und Warnungen über reine Lese- oder Schreibzugriffe sind separat steuerbar.
+
+#### Warnungen gezielt unterdrücken
+
+Über die VS-Code-Projekteinstellungen (`.vscode/settings.json`) lassen sich einzelne Warnungscodes für physische Quelldateien unterdrücken, ohne die Analyse oder die Symbolverwendungsinformationen zu verändern:
+
+```json
+{
+    "pearl.diagnostics.disable": [
+        {
+            "files": ["Include/API/**", "Include/Compatibility.INC"],
+            "codes": ["semantic.unused-symbol", "preproc.unused-macro"]
+        }
+    ]
+}
+```
+
+- `codes` enthält einen oder mehrere exakte Diagnosecodes aus [DIAGNOSTIC_CODES.md](src/server/DIAGNOSTIC_CODES.md). Nur Warnungen sind unterdrückbar; Fehler, Informationen und Hints bleiben sichtbar.
+- `files` ist optional. Ohne diese Angabe gilt die Regel für den gesamten zuständigen Workspace-Ordner. Mehrere Regeln und Muster wirken additiv. Eine leere `files`-Liste ist ungültig, nicht gleichbedeutend mit allen Dateien.
+- Dateimuster beziehen sich auf den Workspace-Ordner der **physischen Datei**, nicht auf das einbindende Programm. `*` steht für beliebig viele Zeichen innerhalb eines Pfadsegments, `?` für ein Zeichen und `**` als vollständiges Segment für null oder mehr Verzeichnisebenen. Verwende `/` auch unter Windows; die Muster sind groß-/kleinschreibungssensitiv. Absolute Pfade, `.`/`..`, Zeichenklassen und Alternativen in geschweiften Klammern werden nicht unterstützt.
+- In Multi-Root-Workspaces zählt der tiefste enthaltende Workspace-Ordner. Dateien außerhalb aller Workspace-Ordner werden nicht durch Projektregeln erfasst. Ohne Workspace sind nur Regeln ohne `files` aus den effektiven ungebundenen Einstellungen wirksam.
+- Unbekannte Codes und fehlerhafte Regeln werden im Ausgabekanal **PEARL LSP Debug** gemeldet. Unbekannte Codes werden einzeln ignoriert; ungültige Dateimuster verwerfen die jeweilige Regel vollständig.
+
+Die Änderung der Einstellung allein erfordert keine erneute Compileranalyse. Bei noch nicht geladenen Einstellungen kann die ursprüngliche Warnung kurzzeitig sichtbar sein; die Publikation wird nach dem Laden korrigiert. Bei unterdrückten Unused-Warnungen bleibt die bisherige Abdunkelung im eindeutigen oder ausgewählten Include-Kontext als Hint erhalten; die projektweite Übersicht erhält keine zusätzliche Abdunkelung.
+
+#### Warnungen durch Quelltextkommentare unterdrücken
+
+```pearl
+! pearl-lsp: disable-next semantic.unused-symbol
+DCL Version CHAR(22)
+    INIT ( ''\AEB1BF9504C5\'HTTPServ=4.1.0'\FF\'' );
+```
+
+Die Direktiven sind in physischen `!`- und `/* ... */`-Kommentaren möglich:
+
+| Direktive | Geltungsbereich |
+| --- | --- |
+| `disable` | Ab Kommentarende bis zum passenden `enable` oder Dateiende |
+| `enable` | Beendet die lokale Bereichsunterdrückung für den angegebenen Code |
+| `disable-next` | Nächste vollständige syntaktische Konstruktion oder einzelne Präprozessordirektive |
+| `disable-next-line` | Unmittelbar folgende physische Zeile, auch eine Leer- oder Kommentarzeile |
+
+Mehrere exakte Codes werden durch Kommas getrennt, beispielsweise:
+
+```pearl
+! pearl-lsp: disable semantic.unused-symbol, preproc.unused-macro
+! ... API-Deklarationen ...
+! pearl-lsp: enable semantic.unused-symbol, preproc.unused-macro
+```
+
+`disable-next` kann eine mehrzeilige PUT-/GET-Anweisung einschließlich Formatliste oder eine vollständige Block-, TASK- oder PROC-Konstruktion erfassen. Zwischen Kommentar und Ziel dürfen Leerraum und weitere aktive physische Kommentare stehen. Eine einzelne `#IF`-Direktive erfasst nicht den gesamten bedingten Block; `#INCLUDE` erfasst nicht die eingebundene Datei. Bei nicht eindeutig bestimmbaren oder dateiübergreifenden Zielen wird keine andere Konstruktion ersatzweise unterdrückt.
+
+Die Regeln gelten nur in der jeweiligen physischen Datei und aktiven Include-Ausführung. Ein offener Bereich in der einbindenden Datei bleibt nach dem Include bis zum passenden `enable` oder Dateiende wirksam; er gilt nicht in der eingebundenen Datei. Maßgeblich ist der Start der primären Diagnoseposition (nicht eine Zusatzposition). Inaktive, durch Makros erzeugte und geschaltete Kommentare sind keine Unterdrückungsdirektiven. Ein wiederholtes `disable` desselben Codes ist idempotent. `enable` hebt weder Projektregeln noch einzelne `disable-next`-Regeln auf. Unbekannte Codes, ungültige Syntax, fehlende `disable-next`-Ziele und `enable` ohne zugehöriges `disable` werden als LSP-Fehler am Kommentar gemeldet. Fehler sind ebenso wie Informationen und Hints nicht unterdrückbar. Die Unused-Abdunkelung bleibt wie bei Projektregeln erhalten. Eine über mehrere Ausführungen aggregierte Unused-Makro-Warnung wird durch lokale Kommentare nur dann unterdrückt, wenn alle zugehörigen Definitionen abgedeckt sind. Eine fehlende physische Folgezeile bei `disable-next-line` bleibt wirkungslos.
+
+Die [vollständige Codeübersicht](src/server/DIAGNOSTIC_CODES.md) kennzeichnet insbesondere die aktuell erzeugbaren Warnungen.
 
 ### Benutzerdefinierte Operatoren (RTOS-UH)
 

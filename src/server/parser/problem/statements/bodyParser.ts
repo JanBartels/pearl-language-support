@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { AstNode } from "../../../ast/astNode";
 import { ParserBase } from "../../parserBase";
 import { DeclarationListParser } from "./declarationListParser";
@@ -47,17 +48,20 @@ export class BodyParser extends ParserBase {
                 const empty = new StatementParser(this.context).parse();
                 if (empty) nodes.push(empty);
                 this.problems.warning(location,
-                    'Superfluous semicolon before the statements.');
+                    'Superfluous semicolon before the statements.',
+                    { code: ParserDiagnosticCode.SuperfluousSemicolon });
                 continue;
             }
 
             if (declarations.isDeclarationStart()) {
                 if (!allowDeclarations) {
                     this.problems.error(this.location(),
-                        "Declarations inside IF/CASE branches require BEGIN ... END.");
+                        "Declarations inside IF/CASE branches require BEGIN ... END.",
+                        { code: ParserDiagnosticCode.DeclarationInConditionalBranch });
                 } else if (statementsStarted) {
                     this.problems.error(this.location(),
-                        "Declarations must precede statements in this body.");
+                        "Declarations must precede statements in this body.",
+                        { code: ParserDiagnosticCode.DeclarationAfterStatement });
                 }
 
                 const declaration = declarations.parse();

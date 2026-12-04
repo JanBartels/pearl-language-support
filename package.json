@@ -2,7 +2,7 @@
   "name": "pearl-language-support",
   "displayName": "PEARL Language Support",
   "description": "VS Code Extension mit Language Server für die Sprache PEARL",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "publisher": "none",
   "author": {
     "name": "Jan Bartels"
@@ -91,11 +91,42 @@
             "type": "string"
           }
         },
-        "pearl.warnOnCharTruncation": {
+        "pearl.diagnostics.disableCharTruncation": {
           "scope": "resource",
           "type": "boolean",
-          "default": true,
-          "description": "Warnung ausgeben, wenn bei der Zuweisung oder Übergabe eines CHAR-Wertes Zeichen abgeschnitten werden können."
+          "default": false,
+          "description": "Warnungen über möglichen Zeichenverlust bei CHAR-Wertübertragungen unterdrücken."
+        },
+        "pearl.diagnostics.disableUnusedSymbol": {
+          "scope": "resource",
+          "type": "boolean",
+          "default": false,
+          "description": "Warnungen für unbenutzte Symbole unterdrücken. Die optische Kennzeichnung bleibt in eindeutigen oder ausgewählten Kontexten erhalten."
+        },
+        "pearl.diagnostics.disable": {
+          "scope": "resource",
+          "type": "array",
+          "default": [],
+          "markdownDescription": "Suppress selected warning codes in physical source files. `files` is optional (whole workspace folder); patterns are relative to that folder, case-sensitive, with `/`, `*`, `?` and `**` as a whole segment. Errors, information and hints remain visible. Unused dimming is retained where the selected context supports it.",
+          "items": {
+            "type": "object",
+            "required": ["codes"],
+            "additionalProperties": false,
+            "properties": {
+              "codes": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 },
+                "description": "Exact PEARL diagnostic codes (no wildcards)."
+              },
+              "files": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 },
+                "description": "Workspace-relative file patterns; omit to apply throughout this folder."
+              }
+            }
+          }
         },
         "pearl.translationUnits.discoveryDepth": {
           "scope": "resource",

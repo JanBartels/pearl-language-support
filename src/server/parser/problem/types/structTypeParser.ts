@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ParserBase } from "../../parserBase";
 
 import { StructTypeNode } from "../../../ast/problem/types/structTypeNode";
@@ -76,7 +77,8 @@ export class StructTypeParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                "Expected ',' or ']' after structure component."
+                "Expected ',' or ']' after structure component.",
+                { code: ParserDiagnosticCode.ExpectedStructureComponentSeparator }
             );
 
             this.synchronize([

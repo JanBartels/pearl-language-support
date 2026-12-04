@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../parserDiagnosticCode';
 import { ParserBase } from '../parserBase';
 import type { CompilerDirectivePosition } from '../parserCompilerDirectives';
 import { CompilerIncludeParser } from './compilerIncludeParser';
@@ -15,6 +16,7 @@ export class CompilerDirectiveParser extends ParserBase {
         if (this.processSwitchedComment(position)) return true;
         const syntax = this.readCompilerDirective();
         if (!syntax) return false;
+        this.context.sourceSyntax?.directive(syntax);
         let definition: DefineDeclarationNode | undefined;
         if (syntax.keyword.value === '#DEFINE') {
             definition = new DefineDirectiveParser(this.context, syntax).parse();
@@ -28,7 +30,7 @@ export class CompilerDirectiveParser extends ParserBase {
         const receiver = this.context.compilerDirectives;
         if (receiver) receiver.processDirective(syntax, position, definition, include);
         else if (syntax.keyword.value !== '#DEFINE' && (syntax.keyword.value !== '#INCLUDE' || include)) {
-            this.problems.error(syntax.keyword.location!, `Unsupported compiler directive '${syntax.keyword.value}'.`);
+            this.problems.error(syntax.keyword.location!, `Unsupported compiler directive '${syntax.keyword.value}'.`, { code: ParserDiagnosticCode.UnsupportedCompilerDirective });
         }
         return true;
     }

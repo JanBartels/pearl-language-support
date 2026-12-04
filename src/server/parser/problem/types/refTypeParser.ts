@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ParserBase } from "../../parserBase";
 
 import {
@@ -48,7 +49,8 @@ export class RefTypeParser extends ParserBase {
             if (arrayInv) {
                 if (inv) {
                     this.problems.error(this.location(arrayInv),
-                        "Duplicate INV qualifier in REF type.");
+                        "Duplicate INV qualifier in REF type.",
+                        { code: ParserDiagnosticCode.DuplicateRefInv });
                 } else {
                     inv = arrayInv;
                 }
@@ -63,7 +65,7 @@ export class RefTypeParser extends ParserBase {
 
         if (!target) {
 
-            this.problems.error( this.location(), "Expected a referenced type after REF." );
+            this.problems.error( this.location(), "Expected a referenced type after REF.", { code: ParserDiagnosticCode.ExpectedReferencedType } );
 
             return undefined;
         }

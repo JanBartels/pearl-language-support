@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { PreprocDiagnosticCode } from './preprocDiagnosticCode';
 import type { MacroDefinition } from './macroDefinition';
 import type { MacroOccurrenceIndex } from './macroOccurrenceIndex';
 
 /** Stable diagnostic category; presentation logic must not parse message text. */
-export const UNUSED_MACRO_DIAGNOSTIC_CODE = 'preproc.unused-macro';
+export const UNUSED_MACRO_DIAGNOSTIC_CODE = PreprocDiagnosticCode.UnusedMacro;
 
 /**
  * Determine unused source #defines from the preprocessor's actual bindings.

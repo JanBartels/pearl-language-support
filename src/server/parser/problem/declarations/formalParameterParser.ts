@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { FormalParameterNode } from '../../../ast/problem/declarations/formalParameterNode';
 import { ParserBase } from '../../parserBase';
 import { OneIdentifierOrListParser } from '../identifiers/oneIdentifierOrListParser';
@@ -24,7 +25,7 @@ export class FormalParameterParser extends ParserBase {
             ?? new ProblemDataTypeParser(this.context).parse();
         if (!type) {
             if (identifiers) {
-                this.problems.error(this.location(), 'Expected a parameter type.');
+                this.problems.error(this.location(), 'Expected a parameter type.', { code: ParserDiagnosticCode.ExpectedParameterType });
             }
             return undefined;
         }

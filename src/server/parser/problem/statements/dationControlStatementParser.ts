@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { DationControlOptionNode } from '../../../ast/problem/statements/dationControlOptionNode';
 import { DationControlStatementNode } from '../../../ast/problem/statements/dationControlStatementNode';
 import type { SourceValue } from '../../../core/sourceValue';
@@ -27,7 +28,7 @@ export class DationControlStatementParser extends ParserBase {
 
         const dation = new NameExpressionParser(this.context).parse();
         if (!dation) {
-            this.problems.error(this.location(), `Expected a DATION after ${this.tokenText(keyword)}.`);
+            this.problems.error(this.location(), `Expected a DATION after ${this.tokenText(keyword)}.`, { code: ParserDiagnosticCode.ExpectedDation });
         }
 
         this.skipTrivia();
@@ -40,7 +41,7 @@ export class DationControlStatementParser extends ParserBase {
                 this.skipTrivia();
                 if (this.isOperator(';') || this.isKeyword(BOUNDARIES)) {
                     if (expectsOption) {
-                        this.problems.error(this.location(), "Expected an option after 'BY' or ','.");
+                        this.problems.error(this.location(), "Expected an option after 'BY' or ','.", { code: ParserDiagnosticCode.ExpectedDationControlOption });
                     }
                     break;
                 }
@@ -58,7 +59,7 @@ export class DationControlStatementParser extends ParserBase {
         this.skipTrivia();
         const semicolon = this.acceptOperator(';');
         if (!semicolon) {
-            this.problems.error(this.location(), `Expected ';' after ${this.tokenText(keyword)} statement.`);
+            this.problems.error(this.location(), `Expected ';' after ${this.tokenText(keyword)} statement.`, { code: ParserDiagnosticCode.ExpectedSemicolon });
             this.synchronize([';', ...BOUNDARIES]);
             this.acceptOperator(';');
         }
@@ -77,7 +78,8 @@ export class DationControlStatementParser extends ParserBase {
         const invalidRst = this.acceptKeyword('RST');
         if (invalidRst) {
             this.problems.error(this.location(invalidRst),
-                'RTOS-UH OPEN and CLOSE do not support RST(...).');
+                'RTOS-UH OPEN and CLOSE do not support RST(...).',
+                { code: ParserDiagnosticCode.DationControlRstNotSupported });
             this.skipTrivia();
             if (this.acceptOperator('(')) {
                 this.synchronize([')', ',', ';', ...BOUNDARIES]);
@@ -88,7 +90,7 @@ export class DationControlStatementParser extends ParserBase {
 
         const keyword = this.acceptKeyword(OPTIONS);
         if (!keyword) {
-            this.problems.error(this.location(), 'Expected an OPEN or CLOSE BY option.');
+            this.problems.error(this.location(), 'Expected an OPEN or CLOSE BY option.', { code: ParserDiagnosticCode.ExpectedDationControlOption });
             this.synchronize([',', ';', ...BOUNDARIES]);
             return undefined;
         }
@@ -100,19 +102,19 @@ export class DationControlStatementParser extends ParserBase {
         this.skipTrivia();
         const opening = this.acceptOperator('(');
         if (!opening) {
-            this.problems.error(this.location(), `Expected '(' after ${value.value}.`);
+            this.problems.error(this.location(), `Expected '(' after ${value.value}.`, { code: ParserDiagnosticCode.ExpectedOpeningParenthesis });
             return new DationControlOptionNode(value, undefined, undefined, undefined);
         }
 
         const argument = new ExpressionParser(this.context).parse();
         if (!argument) {
-            this.problems.error(this.location(), 'Expected a CHARACTER expression in IDF(...).');
+            this.problems.error(this.location(), 'Expected a CHARACTER expression in IDF(...).', { code: ParserDiagnosticCode.ExpectedIdfExpression });
         }
 
         this.skipTrivia();
         let closing = this.acceptOperator(')');
         if (!closing) {
-            this.problems.error(this.location(), `Expected ')' after ${value.value} argument.`);
+            this.problems.error(this.location(), `Expected ')' after ${value.value} argument.`, { code: ParserDiagnosticCode.ExpectedClosingParenthesis });
             this.synchronize([')', ',', ';', ...BOUNDARIES]);
             closing = this.acceptOperator(')');
         }

@@ -17,7 +17,10 @@ export class DeclarationListParser extends ParserBase {
 
     override parse(): AstNode | undefined {
         this.skipTrivia();
+        return this.captureSourceSyntax(() => this.parseProduction());
+    }
 
+    private parseProduction(): AstNode | undefined {
         if (this.isFormatDeclarationStart()) {
             const identifier = this.acceptIdentifier()!;
             this.skipTrivia();

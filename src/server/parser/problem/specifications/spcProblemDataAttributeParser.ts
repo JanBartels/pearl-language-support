@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ParserBase } from "../../parserBase";
 
 import { SpcProblemDataAttributeNode } from "../../../ast/problem/specifications/spcProblemDataAttributeNode";
@@ -26,7 +27,8 @@ export class SpcProblemDataAttributeParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                "Expected a data type after INV."
+                "Expected a data type after INV.",
+                { code: ParserDiagnosticCode.ExpectedDataType }
             );
 
             this.synchronizeSpcProblemDataAttribute();
@@ -45,7 +47,8 @@ export class SpcProblemDataAttributeParser extends ParserBase {
         ])) {
             this.problems.error(
                 this.location(),
-                "An initialization attribute is not allowed in SPC."
+                "An initialization attribute is not allowed in SPC.",
+                { code: ParserDiagnosticCode.InitNotAllowedInSpecification }
             );
 
             new InitializationAttributeParser(

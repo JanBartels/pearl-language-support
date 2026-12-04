@@ -6,6 +6,7 @@ import { MacroTable } from './macroTable';
 import { ConditionalStack } from './conditionalStack';
 import { PreprocessorConditionalBlockStack } from './preprocessorConditionalBlockStack';
 import type { MacroDefinition } from './macroDefinition';
+import type { Location } from '../core/location';
 import type { CommentToken } from '../lexer/token';
 import type { IncludeOccurrence } from './includeOccurrence';
 
@@ -20,6 +21,10 @@ export class PreprocessorContext {
    * nested includes and macro expansions, with their original Source identity.
    * The AST deliberately does not own these documentation comments. */
   readonly activeBlockComments: CommentToken[] = [];
+
+  /** Original comment tokens and executed external directive frames, before compiler activity. */
+  readonly physicalComments: CommentToken[] = [];
+  readonly directiveLocations: Location[] = [];
 
   /** Active include source URIs in this particular preprocessor run. */
   readonly includedSourceUris = new Set<string>();

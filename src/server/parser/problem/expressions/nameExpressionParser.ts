@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { Token } from '../../../lexer/token';
 import { NameArgumentListNode } from '../../../ast/problem/expressions/nameArgumentListNode';
 import { NameExpressionNode } from '../../../ast/problem/expressions/nameExpressionNode';
@@ -32,7 +33,7 @@ export class NameExpressionParser extends ParserBase {
             const segmentName = this.acceptIdentifier()
                 ?? this.acceptKeyword(['BIT', 'CHAR', 'CHARACTER']);
             if (!segmentName) {
-                this.problems.error(this.location(), "Expected a structure component name after '.'.");
+                this.problems.error(this.location(), "Expected a structure component name after '.'.", { code: ParserDiagnosticCode.ExpectedStructureComponentName });
                 // Preserve the dot as a syntax element of the incomplete name.
                 segments.push(new NameSegmentNode(SourceValue.synthetic('<error>'),
                     this.tokenValue(dot)));
@@ -60,7 +61,7 @@ export class NameExpressionParser extends ParserBase {
                 const expression = new ExpressionParser(this.context).parse();
                 expressions.push(expression);
                 if (!expression) {
-                    this.problems.error(this.location(), 'Expected an expression in the parenthesized argument or index list.');
+                    this.problems.error(this.location(), 'Expected an expression in the parenthesized argument or index list.', { code: ParserDiagnosticCode.ExpectedExpression });
                 }
                 this.skipProductionTrivia();
                 const comma = this.acceptOperator(',');
@@ -69,7 +70,7 @@ export class NameExpressionParser extends ParserBase {
                 this.skipProductionTrivia();
                 if (this.isOperator(')')) {
                     expressions.push(undefined);
-                    this.problems.error(this.location(), "Expected an expression after ','.");
+                    this.problems.error(this.location(), "Expected an expression after ','.", { code: ParserDiagnosticCode.ExpectedExpression });
                     break;
                 }
                 // An empty slot before a comma remains visible in the AST.
@@ -79,7 +80,7 @@ export class NameExpressionParser extends ParserBase {
         this.skipProductionTrivia();
         const closing = this.acceptOperator(')');
         if (!closing) {
-            this.problems.error(this.location(), "Expected ')' after the argument or index list.");
+            this.problems.error(this.location(), "Expected ')' after the argument or index list.", { code: ParserDiagnosticCode.ExpectedClosingParenthesis });
         }
         return new NameArgumentListNode(opening, expressions, commas,
             closing ? this.tokenValue(closing) : undefined);

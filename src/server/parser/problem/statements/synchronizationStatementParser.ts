@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { SynchronizationStatementNode } from '../../../ast/problem/statements/synchronizationStatementNode';
 import { NameExpressionNode } from '../../../ast/problem/expressions/nameExpressionNode';
 import { SourceValue } from '../../../core/sourceValue';
@@ -23,7 +24,8 @@ export class SynchronizationStatementParser extends ParserBase {
             const operand = new NameExpressionParser(this.context).parse();
             if (!operand) {
                 this.problems.error(this.location(),
-                    `Expected a synchronization object after '${this.tokenValue(keyword).value}'.`);
+                    `Expected a synchronization object after '${this.tokenValue(keyword).value}'.`,
+                    { code: ParserDiagnosticCode.ExpectedSynchronizationObject });
                 break;
             }
             operands.push(operand);

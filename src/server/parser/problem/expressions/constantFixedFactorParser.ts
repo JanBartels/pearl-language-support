@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { SourceValue } from '../../../core/sourceValue';
 import { ParserBase } from '../../parserBase';
 import {
@@ -32,7 +33,8 @@ export class ConstantFixedFactorParser extends ParserBase {
             if (sign) {
                 this.problems.error(
                     this.location(),
-                    'Expected a constant FIXED factor after sign.'
+                    'Expected a constant FIXED factor after sign.',
+                    { code: ParserDiagnosticCode.ExpectedConstantFixedFactor }
                 );
             }
 
@@ -63,7 +65,8 @@ export class ConstantFixedFactorParser extends ParserBase {
             if (!expression) {
                 this.problems.error(
                     this.location(),
-                    "Expected a constant FIXED expression after '('."
+                    "Expected a constant FIXED expression after '('.",
+                    { code: ParserDiagnosticCode.ExpectedConstantFixedExpression }
                 );
 
                 this.expectRightParenthesis();
@@ -127,7 +130,8 @@ export class ConstantFixedFactorParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                "Expected a character or bit string constant after 'TOFIXED'."
+                "Expected a character or bit string constant after 'TOFIXED'.",
+                { code: ParserDiagnosticCode.ExpectedTofixedConstant }
             );
 
             if (parenthesized) {
@@ -219,7 +223,8 @@ export class ConstantFixedFactorParser extends ParserBase {
             if (!expression) {
                 this.problems.error(
                     this.location(),
-                    "Expected a constant FIXED expression after 'FIT'."
+                    "Expected a constant FIXED expression after 'FIT'.",
+                    { code: ParserDiagnosticCode.ExpectedConstantFixedExpression }
                 );
             } else {
                 fit = {

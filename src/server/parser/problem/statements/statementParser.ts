@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { isLookaheadBoundary } from '../../../lexer/tokenStream';
 import { AstNode } from "../../../ast/astNode";
 import { TokenKind, type Token } from "../../../lexer/token";
@@ -29,7 +30,10 @@ export class StatementParser extends ParserBase {
 
     override parse(): AstNode | undefined {
         this.skipTrivia();
+        return this.captureSourceSyntax(() => this.parseProduction());
+    }
 
+    private parseProduction(): AstNode | undefined {
         if (this.isKeyword("BEGIN")) {
             return new BlockParser(this.context).parse();
         }
@@ -136,7 +140,8 @@ export class StatementParser extends ParserBase {
         // An unmatched conditional delimiter must not trap the parser in a loop.
         if (this.isKeyword(["THEN", "ELSE", "ALT", "OUT", "FIN"])) {
             this.problems.error(this.location(),
-                `Unexpected '${this.tokenText()}' outside its conditional statement.`);
+                `Unexpected '${this.tokenText()}' outside its conditional statement.`,
+                { code: ParserDiagnosticCode.UnexpectedConditionalClause });
             this.next();
             return undefined;
         }

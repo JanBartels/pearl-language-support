@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { PreprocDiagnosticCode } from './preprocDiagnosticCode';
 import type { ProblemCollection } from '../core/problemCollection';
 import { mapToOriginalLocation } from '../core/sourceOffset';
 import type { CompilerIncludeSyntax } from '../parser/preproc/compilerIncludeParser';
@@ -51,10 +52,10 @@ export class CompilerIncludeManager {
         }
         const origin = mapToOriginalLocation(keyword);
         const parentOccurrence = this.metadata.parentOf(keyword);
-        const report = (message: string) => this.problems.error(include.path.location ?? origin, message,
-            parentOccurrence ? { includeOccurrenceId: parentOccurrence.id } : undefined);
+        const report = (code: PreprocDiagnosticCode, message: string) => this.problems.error(include.path.location ?? origin, message,
+            { code, ...(parentOccurrence ? { includeOccurrenceId: parentOccurrence.id } : {}) });
         if (this.active.length >= CompilerIncludeManager.MAX_DEPTH) {
-            report('Maximum #INCLUDE depth (8) exceeded.');
+            report(PreprocDiagnosticCode.CompilerIncludeDepthExceeded, 'Maximum #INCLUDE depth (8) exceeded.');
             return;
         }
         // The entire external expansion is the compiler's root input. Its
@@ -71,11 +72,11 @@ export class CompilerIncludeManager {
         const watchUri = document?.uri ?? this.resolver.resolveIncludeUri?.(includingUri, include.path.value);
         if (watchUri) this.metadata.watch(watchUri);
         if (!document) {
-            report(`#INCLUDE file '${include.path.value}' not found.`);
+            report(PreprocDiagnosticCode.CompilerIncludeFileNotFound, `#INCLUDE file '${include.path.value}' not found.`);
             return;
         }
         if (isRecursive(document.uri)) {
-            report(`Recursive #INCLUDE '${include.path.value}'.`);
+            report(PreprocDiagnosticCode.RecursiveCompilerInclude, `Recursive #INCLUDE '${include.path.value}'.`);
             return;
         }
         const file = new FileSource(document.uri, document.getText());

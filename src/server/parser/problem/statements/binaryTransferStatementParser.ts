@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { BinaryTransferSFormatNode } from '../../../ast/problem/statements/binaryTransferSFormatNode';
 import { BinaryTransferStatementNode } from '../../../ast/problem/statements/binaryTransferStatementNode';
 import type { ExpressionNode } from '../../../ast/problem/expressions/expressionNode';
@@ -46,10 +47,11 @@ export class BinaryTransferStatementParser extends ParserBase {
                     : new ExpressionParser(this.context).parse();
                 if (rejectedSegment) {
                     this.problems.error(rejectedSegment.opening.location ?? this.location(),
-                        'RTOS-UH READ and WRITE do not support array segments. Transfer the complete array.');
+                        'RTOS-UH READ and WRITE do not support array segments. Transfer the complete array.',
+                        { code: ParserDiagnosticCode.BinaryTransferArraySegmentNotSupported });
                 }
                 if (!value) {
-                    this.problems.error(this.location(), `Expected ${read ? 'a variable' : 'an expression'} in ${this.tokenText(keyword)} list.`);
+                    this.problems.error(this.location(), `Expected ${read ? 'a variable' : 'an expression'} in ${this.tokenText(keyword)} list.`, { code: ParserDiagnosticCode.ExpectedIoDataObject });
                     this.synchronize([',', direction, ';', ...BOUNDARIES]);
                 } else {
                     objects.push(value);
@@ -60,7 +62,7 @@ export class BinaryTransferStatementParser extends ParserBase {
                 objectCommas.push(this.tokenValue(comma));
                 this.skipTrivia();
                 if (this.isKeyword(direction) || this.isOperator(';') || this.isKeyword(BOUNDARIES)) {
-                    this.problems.error(this.location(), `Expected ${read ? 'a variable' : 'an expression'} after ','.`);
+                    this.problems.error(this.location(), `Expected ${read ? 'a variable' : 'an expression'} after ','.`, { code: ParserDiagnosticCode.ExpectedIoDataObject });
                     break;
                 }
             }
@@ -69,14 +71,14 @@ export class BinaryTransferStatementParser extends ParserBase {
         this.skipTrivia();
         const directionToken = this.acceptKeyword(direction);
         if (!directionToken) {
-            this.problems.error(this.location(), `Expected '${direction}' in ${this.tokenText(keyword)} statement.`);
+            this.problems.error(this.location(), `Expected '${direction}' in ${this.tokenText(keyword)} statement.`, { code: ParserDiagnosticCode.ExpectedIoDirection });
             this.synchronize([direction, ';', ...BOUNDARIES]);
         }
         const recoveredDirection = directionToken ?? this.acceptKeyword(direction);
         this.skipTrivia();
         const dation = recoveredDirection ? new ExpressionParser(this.context).parse() : undefined;
         if (recoveredDirection && !dation) {
-            this.problems.error(this.location(), `Expected a DATION expression after '${direction}'.`);
+            this.problems.error(this.location(), `Expected a DATION expression after '${direction}'.`, { code: ParserDiagnosticCode.ExpectedDation });
         }
 
         this.skipTrivia();
@@ -88,7 +90,7 @@ export class BinaryTransferStatementParser extends ParserBase {
                 this.skipTrivia();
                 if (this.isOperator(';') || this.isKeyword(BOUNDARIES)) {
                     if (formats.length === formatCommas.length) {
-                        this.problems.error(this.location(), "Expected S(...) after 'BY' or ','.");
+                        this.problems.error(this.location(), "Expected S(...) after 'BY' or ','.", { code: ParserDiagnosticCode.ExpectedBinaryTransferFormat });
                     }
                     break;
                 }
@@ -104,7 +106,7 @@ export class BinaryTransferStatementParser extends ParserBase {
         this.skipTrivia();
         const semicolon = this.acceptOperator(';');
         if (!semicolon) {
-            this.problems.error(this.location(), `Expected ';' after ${this.tokenText(keyword)} statement.`);
+            this.problems.error(this.location(), `Expected ';' after ${this.tokenText(keyword)} statement.`, { code: ParserDiagnosticCode.ExpectedSemicolon });
             this.synchronize([';', ...BOUNDARIES]);
             this.acceptOperator(';');
         }
@@ -119,22 +121,22 @@ export class BinaryTransferStatementParser extends ParserBase {
     private parseSFormat(): BinaryTransferSFormatNode | undefined {
         const keyword = this.acceptKeyword('S');
         if (!keyword) {
-            this.problems.error(this.location(), 'RTOS-UH READ and WRITE require S(...) in the BY clause, with a FIXED(31) variable as its argument.');
+            this.problems.error(this.location(), 'RTOS-UH READ and WRITE require S(...) in the BY clause, with a FIXED(31) variable as its argument.', { code: ParserDiagnosticCode.InvalidBinaryTransferFormat });
             this.synchronize([',', ';', ...BOUNDARIES]);
             return undefined;
         }
         this.skipTrivia();
         const opening = this.acceptOperator('(');
         if (!opening) {
-            this.problems.error(this.location(), "Expected '(' after S.");
+            this.problems.error(this.location(), "Expected '(' after S.", { code: ParserDiagnosticCode.ExpectedOpeningParenthesis });
             return new BinaryTransferSFormatNode(this.tokenValue(keyword), undefined, undefined, undefined);
         }
         const variable = new NameExpressionParser(this.context).parse();
-        if (!variable) this.problems.error(this.location(), 'Expected a FIXED(31) variable in S(...).');
+        if (!variable) this.problems.error(this.location(), 'Expected a FIXED(31) variable in S(...).', { code: ParserDiagnosticCode.ExpectedBinaryTransferStatusVariable });
         this.skipTrivia();
         let closing = this.acceptOperator(')');
         if (!closing) {
-            this.problems.error(this.location(), "Expected ')' after S variable.");
+            this.problems.error(this.location(), "Expected ')' after S variable.", { code: ParserDiagnosticCode.ExpectedClosingParenthesis });
             this.synchronize([')', ',', ';', ...BOUNDARIES]);
             closing = this.acceptOperator(')');
         }

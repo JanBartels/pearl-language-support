@@ -114,13 +114,16 @@ test('argument diagnostics work with and without the late parameter-name index',
 });
 
 test('analysis options and mutable semantic results remain local to each state', () => {
-    const state = new SemanticAnalysisState({ warnOnCharTruncation: false });
+    const state = new SemanticAnalysisState();
     const other = new SemanticAnalysisState();
     const source = new FileSource('file:///argument.pearl', 'X');
     const argument = new SourceValue('X', { source, span: { start: 0, end: 1 } });
     state.reportCharacterTruncation(argument, 2, 4, { kind: 'assignment' });
     other.reportCharacterTruncation(argument, 2, 4, { kind: 'assignment' });
-    assert.deepEqual(state.diagnostics, []);
+    assert.equal(state.diagnostics.length, 1);
+    assert.equal(other.diagnostics.length, 1);
+    assert.notEqual(state.diagnostics, other.diagnostics);
+    state.diagnostics.length = 0;
     assert.equal(other.diagnostics.length, 1);
     assert.notEqual(state.bindings, other.bindings);
     assert.notEqual(state.namedConstantValues, other.namedConstantValues);

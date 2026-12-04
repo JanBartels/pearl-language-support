@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { AstNode } from "../../../ast/astNode";
 
 import { ParserBase } from "../../parserBase";
@@ -24,7 +25,7 @@ export class ProblemNamedDeclarationParser extends ParserBase {
         this.skipTrivia();
         const colon = this.acceptOperator(":");
         if (!colon) {
-            this.problems.error(this.location(), "Expected ':' after declaration name.");
+            this.problems.error(this.location(), "Expected ':' after declaration name.", { code: ParserDiagnosticCode.ExpectedDeclarationColon });
             this.synchronize([
                 ";",
                 "MODEND"
@@ -50,7 +51,8 @@ export class ProblemNamedDeclarationParser extends ParserBase {
 
         this.problems.error(
             this.location(),
-            `Unsupported named PROBLEM declaration '${this.tokenText()}'.`
+            `Unsupported named PROBLEM declaration '${this.tokenText()}'.`,
+            { code: ParserDiagnosticCode.UnsupportedNamedDeclaration }
         );
 
         /*

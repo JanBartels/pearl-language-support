@@ -11,7 +11,7 @@ import type { PearlSettings } from '../../settings/pearlSettings';
 import type { AnalysisExecutionInput } from '../analysisExecutor';
 
 const settings: PearlSettings = {
-    maxNumberOfProblems: 100, warnOnCharTruncation: true,
+    maxNumberOfProblems: 100,
     traceServer: 'off', macros: {}
 };
 const quiet = { info() {}, warn() {}, error() {} };

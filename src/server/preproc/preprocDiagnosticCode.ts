@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jan Bartels
+
+/** Stable diagnostic identities; independent of message text and recovery. */
+export enum PreprocDiagnosticCode {
+    CompilerIncludeDepthExceeded = 'preproc.compiler-include-depth-exceeded',
+    CompilerIncludeFileNotFound = 'preproc.compiler-include-file-not-found',
+    DuplicateCompilerElse = 'preproc.duplicate-compiler-else',
+    DuplicateElse = 'preproc.duplicate-else',
+    ExpectedCompilerDirectiveTerminator = 'preproc.expected-compiler-directive-terminator',
+    ExpectedIncludeFileName = 'preproc.expected-include-file-name',
+    ExpectedMacroName = 'preproc.expected-macro-name',
+    ExpectedMacroReplacementQuote = 'preproc.expected-macro-replacement-quote',
+    InactiveCode = 'preproc.inactive-code',
+    InactiveCompilerCode = 'preproc.inactive-compiler-code',
+    IncludeDepthExceeded = 'preproc.include-depth-exceeded',
+    IncludeFileNotFound = 'preproc.include-file-not-found',
+    IncludeInMacroExpansion = 'preproc.include-in-macro-expansion',
+    MacroExpansionDepthExceeded = 'preproc.macro-expansion-depth-exceeded',
+    MacroNotDefined = 'preproc.macro-not-defined',
+    MacroRedefined = 'preproc.macro-redefined',
+    MissingCompilerFin = 'preproc.missing-compiler-fin',
+    MissingEndif = 'preproc.missing-endif',
+    RecursiveCompilerInclude = 'preproc.recursive-compiler-include',
+    RecursiveMacroExpansion = 'preproc.recursive-macro-expansion',
+    UnexpectedCompilerDirectiveArguments = 'preproc.unexpected-compiler-directive-arguments',
+    UnexpectedMacroReplacementToken = 'preproc.unexpected-macro-replacement-token',
+    UnexpectedUndefToken = 'preproc.unexpected-undef-token',
+    UnknownDirective = 'preproc.unknown-directive',
+    UnmatchedCompilerElse = 'preproc.unmatched-compiler-else',
+    UnmatchedCompilerFin = 'preproc.unmatched-compiler-fin',
+    UnmatchedElse = 'preproc.unmatched-else',
+    UnmatchedEndif = 'preproc.unmatched-endif',
+    UnsupportedCompilerDirective = 'preproc.unsupported-compiler-directive',
+    UnterminatedIncludeFileName = 'preproc.unterminated-include-file-name',
+    UnterminatedMacroReplacement = 'preproc.unterminated-macro-replacement',
+    UnusedMacro = 'preproc.unused-macro',
+}

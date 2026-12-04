@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { SourceValue } from '../../../core/sourceValue';
 import { ProblemDataTypeNode } from '../../../ast/problem/types/problemDataTypeNode';
 import { ProcedureDeclarationNode } from '../../../ast/problem/declarations/procedureDeclarationNode';
@@ -45,7 +46,7 @@ export class ProcedureDeclarationTailParser extends TailParser {
             this.expectLeftParenthesis("Expected '(' after RETURNS.");
             resultType = new ProblemDataTypeParser(this.context).parse();
             if (!resultType) {
-                this.problems.error(this.location(), 'Expected a procedure result type.');
+                this.problems.error(this.location(), 'Expected a procedure result type.', { code: ParserDiagnosticCode.ExpectedProcedureResultType });
             }
             if (!this.expectRightParenthesis("Expected ')' after result type.")) {
                 this.synchronize([')', 'GLOBAL', ';', 'END', 'MODEND']);
@@ -71,7 +72,7 @@ export class ProcedureDeclarationTailParser extends TailParser {
         this.skipTrivia();
         const end = this.acceptKeyword('END');
         if (!end) {
-            this.problems.error(this.location(), "Expected 'END' after PROC body.");
+            this.problems.error(this.location(), "Expected 'END' after PROC body.", { code: ParserDiagnosticCode.ExpectedBodyEnd });
         } else {
             this.expectSemicolon("Expected ';' after PROC END.");
         }

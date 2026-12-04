@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ExpressionNode } from '../../../ast/problem/expressions/expressionNode';
 import { DyadicExpressionNode } from '../../../ast/problem/expressions/dyadicExpressionNode';
 import { MonadicExpressionNode } from '../../../ast/problem/expressions/monadicExpressionNode';
@@ -61,14 +62,16 @@ export class ExpressionParser extends ParserBase {
             // the latter, so this is an intentional dialect restriction.
             if (this.tokenText(operatorToken) === 'SHIFT' && this.isOperator('-')) {
                 this.problems.error(this.location(),
-                    "A negative SHIFT distance must be enclosed in parentheses (e.g., SHIFT (-2)).");
+                    "A negative SHIFT distance must be enclosed in parentheses (e.g., SHIFT (-2)).",
+                    { code: ParserDiagnosticCode.UnparenthesizedNegativeShift });
             }
             const right = this.parseWithMinimumPower(
                 operator.rightAssociative ? operator.power : operator.power + 1
             );
             if (!right) {
                 this.problems.error(this.location(),
-                    `Expected an expression after '${this.tokenText(operatorToken)}'.`);
+                    `Expected an expression after '${this.tokenText(operatorToken)}'.`,
+                    { code: ParserDiagnosticCode.ExpectedExpression });
             }
             left = new DyadicExpressionNode(left, this.tokenValue(operatorToken), right);
             if (!right) break;
@@ -82,7 +85,7 @@ export class ExpressionParser extends ParserBase {
             const keyword = this.tokenValue(this.current());
             this.next();
             const sema = new NameExpressionParser(this.context).parse();
-            if (!sema) this.problems.error(this.location(), 'Expected a SEMA name after TRY.');
+            if (!sema) this.problems.error(this.location(), 'Expected a SEMA name after TRY.', { code: ParserDiagnosticCode.ExpectedSemaName });
             return new TryExpressionNode(keyword, sema);
         }
         // A non-reserved operator name followed by (...) may also be the
@@ -100,7 +103,8 @@ export class ExpressionParser extends ParserBase {
                 this.tokenText(operator) === '+' || this.tokenText(operator) === '-' ? 7 : 8);
             if (!operand) {
                 this.problems.error(this.location(),
-                    `Expected an operand after '${this.tokenText(operator)}'.`);
+                    `Expected an operand after '${this.tokenText(operator)}'.`,
+                    { code: ParserDiagnosticCode.ExpectedOperand });
             }
             return new MonadicExpressionNode(this.tokenValue(operator), operand);
         }
@@ -112,7 +116,8 @@ export class ExpressionParser extends ParserBase {
         }
         if (this.isKeyword('IF')) {
             this.problems.error(this.location(),
-                'RTOS-UH does not support conditional IF expressions.');
+                'RTOS-UH does not support conditional IF expressions.',
+                { code: ParserDiagnosticCode.ConditionalExpressionNotSupported });
             return undefined;
         }
         if (this.isNumberLiteral()) {
@@ -143,12 +148,12 @@ export class ExpressionParser extends ParserBase {
             this.next();
             const expression = this.parseWithMinimumPower(1);
             if (!expression) {
-                this.problems.error(this.location(), "Expected an expression after '('.");
+                this.problems.error(this.location(), "Expected an expression after '('.", { code: ParserDiagnosticCode.ExpectedExpression });
             }
             this.skipProductionTrivia();
             const closingToken = this.acceptOperator(')');
             if (!closingToken) {
-                this.problems.error(this.location(), "Expected ')' after expression.");
+                this.problems.error(this.location(), "Expected ')' after expression.", { code: ParserDiagnosticCode.ExpectedClosingParenthesis });
             }
             return new ParenthesizedExpressionNode(opening, expression,
                 closingToken ? this.tokenValue(closingToken) : undefined);
@@ -209,12 +214,12 @@ export class ExpressionParser extends ParserBase {
         this.skipProductionTrivia();
         const precisionToken = this.acceptIntegerLiteral();
         if (!precisionToken) {
-            this.problems.error(this.location(), 'Expected the precision of the numeric literal.');
+            this.problems.error(this.location(), 'Expected the precision of the numeric literal.', { code: ParserDiagnosticCode.ExpectedLiteralPrecision });
         }
         this.skipProductionTrivia();
         const closing = this.acceptOperator(')');
         if (!closing) {
-            this.problems.error(this.location(), "Expected ')' after numeric literal precision.");
+            this.problems.error(this.location(), "Expected ')' after numeric literal precision.", { code: ParserDiagnosticCode.ExpectedClosingParenthesis });
         }
         return new LiteralExpressionNode(
             literal,

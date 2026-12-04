@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 // -----------------------------------------------------------------------------
 // DationDeclaration
 //
@@ -63,7 +64,8 @@ export class BasicDationSystemObjectParser extends TailParser {
         if (!direction) {
             this.problems.error(
                 this.location(),
-                "Expected a transfer direction."
+                "Expected a transfer direction.",
+                { code: ParserDiagnosticCode.ExpectedTransferDirection }
             );
             this.synchronizeBUDeclaration();
         }

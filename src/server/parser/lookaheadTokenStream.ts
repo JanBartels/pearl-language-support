@@ -17,7 +17,8 @@ import { isLookaheadBoundary, type ForwardTokenStream, type TokenStream } from '
 export class LookaheadTokenStream implements TokenStream {
     private readonly pending: Token[] = [];
 
-    constructor(private readonly input: ForwardTokenStream) {}
+    constructor(private readonly input: ForwardTokenStream,
+        private readonly onConsume?: (token: Token) => void) {}
 
     current(): Token {
         if (this.pending.length === 0) this.pending.push(this.input.current());
@@ -45,7 +46,8 @@ export class LookaheadTokenStream implements TokenStream {
         if (this.eof()) return;
         // Only consuming the current directive releases its lookahead barrier.
         // Never fetch the successor as a side effect of consumption.
-        this.pending.shift();
+        const consumed = this.pending.shift()!;
+        this.onConsume?.(consumed);
         if (this.pending.length === 0) this.input.next();
     }
     eof(): boolean { return this.current().kind === TokenKind.EOF; }

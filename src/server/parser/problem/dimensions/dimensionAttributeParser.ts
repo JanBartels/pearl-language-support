@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ParserBase } from "../../parserBase";
 
 import { DimensionAttributeNode } from "../../../ast/problem/dimensions/dimensionAttributeNode";
@@ -30,7 +31,8 @@ export class DimensionAttributeParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                "Expected dimension bounds."
+                "Expected dimension bounds.",
+                { code: ParserDiagnosticCode.ExpectedDimensionBounds }
             );
 
             this.synchronize([
@@ -57,7 +59,8 @@ export class DimensionAttributeParser extends ParserBase {
 
                 this.problems.error(
                     this.location(),
-                    "Expected dimension bounds after ','."
+                    "Expected dimension bounds after ','.",
+                    { code: ParserDiagnosticCode.ExpectedDimensionBounds }
                 );
 
                 this.synchronize([

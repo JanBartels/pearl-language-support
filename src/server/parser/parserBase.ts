@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from './parserDiagnosticCode';
 import { canonicalOperator, Token, TokenKind } from '../lexer/token';
 import { isCompilerControlBoundary } from '../lexer/tokenStream';
 import { isReservedPearlWord } from '../lexer/pearlIdentifier';
@@ -22,6 +23,12 @@ export abstract class ParserBase {
     ) {}
 
     abstract parse(): AstNode | undefined;
+
+    /** Observe a complete grammar production at its dispatch boundary. */
+    protected captureSourceSyntax<T extends AstNode>(parse: () => T | undefined): T | undefined {
+        return this.context.sourceSyntax
+            ? this.context.sourceSyntax.capture(this.current(), this.problems, parse) : parse();
+    }
 
     protected get problems(): ProblemCollection {
         return this.context.problems;
@@ -218,7 +225,8 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? `Expected ${expected}.`
+            message ?? `Expected ${expected}.`,
+            { code: ParserDiagnosticCode.ExpectedKeyword }
         );
 
         return undefined;
@@ -264,9 +272,7 @@ export abstract class ParserBase {
             return token;
         }
 
-        const list = Array.isArray(operators)
-            ? operators
-            : [operators];
+        const list = typeof operators === 'string' ? [operators] : operators;
 
         const expected =
             list.length === 1
@@ -275,10 +281,27 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? `Expected ${expected}.`
+            message ?? `Expected ${expected}.`,
+            { code: this.expectedOperatorCode(list) }
         );
 
         return undefined;
+    }
+
+    /** Delimiter expectations are independent of the caller's wording. */
+    private expectedOperatorCode(operators: readonly string[]): ParserDiagnosticCode {
+        if (operators.length !== 1) return ParserDiagnosticCode.ExpectedOperator;
+        switch (operators[0]) {
+            case ';': return ParserDiagnosticCode.ExpectedSemicolon;
+            case ',': return ParserDiagnosticCode.ExpectedComma;
+            case ':': return ParserDiagnosticCode.ExpectedColon;
+            case '=': return ParserDiagnosticCode.ExpectedEquals;
+            case '(': return ParserDiagnosticCode.ExpectedOpeningParenthesis;
+            case ')': return ParserDiagnosticCode.ExpectedClosingParenthesis;
+            case '[': return ParserDiagnosticCode.ExpectedOpeningBracket;
+            case ']': return ParserDiagnosticCode.ExpectedClosingBracket;
+            default: return ParserDiagnosticCode.ExpectedOperator;
+        }
     }
 
     protected isIdentifier(
@@ -313,7 +336,8 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? "Expected an identifier."
+            message ?? "Expected an identifier.",
+            { code: ParserDiagnosticCode.ExpectedIdentifier }
         );
 
         return undefined;
@@ -349,7 +373,8 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? "Expected an integer literal."
+            message ?? "Expected an integer literal.",
+            { code: ParserDiagnosticCode.ExpectedIntegerLiteral }
         );
 
         return undefined;
@@ -385,7 +410,8 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? "Expected a floating-point literal."
+            message ?? "Expected a floating-point literal.",
+            { code: ParserDiagnosticCode.ExpectedFloatingPointLiteral }
         );
 
         return undefined;
@@ -422,7 +448,8 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? "Expected a numeric literal."
+            message ?? "Expected a numeric literal.",
+            { code: ParserDiagnosticCode.ExpectedNumberLiteral }
         );
 
         return undefined;
@@ -444,7 +471,8 @@ export abstract class ParserBase {
         if (!Number.isInteger(value)) {
             this.problems.error(
                 literal.location!,
-                `${name} must be an integer.`
+                `${name} must be an integer.`,
+                { code: ParserDiagnosticCode.ExpectedIntegerValue }
             );
             return false;
         }
@@ -452,7 +480,8 @@ export abstract class ParserBase {
         if (value < minimum || value > maximum) {
             this.problems.error(
                 literal.location!,
-                `${name} must be in the range ${minimum} to ${maximum}.`
+                `${name} must be in the range ${minimum} to ${maximum}.`,
+                { code: ParserDiagnosticCode.IntegerOutOfRange }
             );
             return false;
         }
@@ -491,7 +520,8 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? 'Expected a hexadecimal literal.'
+            message ?? 'Expected a hexadecimal literal.',
+            { code: ParserDiagnosticCode.ExpectedHexLiteral }
         );
 
         return undefined;
@@ -517,7 +547,8 @@ export abstract class ParserBase {
                 : allowed.join(' or ');
             this.problems.error(
                 literal.location!,
-                `${name} requires ${requirement} hexadecimal digits.`
+                `${name} requires ${requirement} hexadecimal digits.`,
+                { code: ParserDiagnosticCode.InvalidHexLiteralLength }
             );
             return false;
         }
@@ -577,7 +608,8 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? 'Expected a hexadecimal digit sequence.'
+            message ?? 'Expected a hexadecimal digit sequence.',
+            { code: ParserDiagnosticCode.ExpectedHexDigitSequence }
         );
 
         return undefined;
@@ -598,7 +630,8 @@ export abstract class ParserBase {
         if (count < minimumDigits || count > maximumDigits) {
             this.problems.error(
                 literal.location!,
-                `${name} must consist of ${minimumDigits} to ${maximumDigits} hexadecimal digits.`
+                `${name} must consist of ${minimumDigits} to ${maximumDigits} hexadecimal digits.`,
+                { code: ParserDiagnosticCode.InvalidHexDigitSequenceLength }
             );
             return false;
         }
@@ -636,7 +669,8 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? "Expected a string literal."
+            message ?? "Expected a string literal.",
+            { code: ParserDiagnosticCode.ExpectedStringLiteral }
         );
 
         return undefined;
@@ -673,7 +707,8 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(token),
-            message ?? "Expected a bit literal."
+            message ?? "Expected a bit literal.",
+            { code: ParserDiagnosticCode.ExpectedBitLiteral }
         );
 
         return undefined;
@@ -899,7 +934,8 @@ export abstract class ParserBase {
 
         this.context.problems.error(
             this.location(),
-            message ?? 'Expected a hexadecimal number.'
+            message ?? 'Expected a hexadecimal number.',
+            { code: ParserDiagnosticCode.ExpectedHexNumber }
         );
 
         return undefined;

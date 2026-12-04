@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import type { Token } from '../../../lexer/token';
 import { ActualParameterNode } from '../../../ast/problem/statements/actualParameterNode';
 import { ActualParameterListNode } from '../../../ast/problem/statements/actualParameterListNode';
@@ -29,13 +30,13 @@ export class ActualParameterListParser extends ParserBase {
                 this.next();
                 if (lastWasComma) {
                     parameters.push(new ActualParameterNode([]));
-                    this.problems.error(this.location(), "Expected a CALL argument after ','.");
+                    this.problems.error(this.location(), "Expected a CALL argument after ','.", { code: ParserDiagnosticCode.ExpectedCallArgument });
                 }
                 break;
             }
             if (this.isOperator(';') || this.isStatementBoundary()) break;
             if (this.isOperator(',')) {
-                this.problems.error(this.location(), 'Expected a CALL argument.');
+                this.problems.error(this.location(), 'Expected a CALL argument.', { code: ParserDiagnosticCode.ExpectedCallArgument });
                 parameters.push(new ActualParameterNode([]));
                 commas.push(this.tokenValue(this.current()));
                 this.next();
@@ -63,10 +64,10 @@ export class ActualParameterListParser extends ParserBase {
             if (lastWasComma || parameters.length === 0) {
                 parameters.push(new ActualParameterNode([]));
                 if (lastWasComma) {
-                    this.problems.error(this.location(), "Expected a CALL argument after ','.");
+                    this.problems.error(this.location(), "Expected a CALL argument after ','.", { code: ParserDiagnosticCode.ExpectedCallArgument });
                 }
             }
-            this.problems.error(this.location(), "Expected ')' after CALL arguments.");
+            this.problems.error(this.location(), "Expected ')' after CALL arguments.", { code: ParserDiagnosticCode.ExpectedClosingParenthesis });
         }
         return new ActualParameterListNode(
             this.tokenValue(openParenthesis), parameters, commas, closeParenthesis,

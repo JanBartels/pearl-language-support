@@ -17,11 +17,10 @@ import type { DocumentRegistry } from '../../utility/documentRegistry';
 import type { Logger } from '../../utility/logging/logger';
 import { SemanticAnalyzer } from '../semanticAnalyzer';
 import { SemanticDiagnosticCode, SemanticDiagnosticSeverity } from '../semanticDiagnostic';
-import { defaultSettings } from '../../settings/pearlSettings';
 
 const logger: Logger = { info() {}, warn() {}, error() {} };
 
-function analyze(code: string, warnOnCharTruncation?: boolean) {
+function analyze(code: string) {
     const source = new FileSource('file:///char-warnings.pearl',
         `P=MPC603; SC=2000; MODULE M; PROBLEM; ${code} MODEND;`);
     const problems = new ProblemCollection();
@@ -32,9 +31,7 @@ function analyze(code: string, warnOnCharTruncation?: boolean) {
     const stream = Preprocessor.create(tokens, source, context, problems, [],
         new PreprocessorConditionalBlockCollection(), logger);
     const root = new Parser(stream, problems, logger).parse();
-    const options = warnOnCharTruncation === undefined
-        ? {} : { warnOnCharTruncation };
-    const semantic = new SemanticAnalyzer().analyze(root, context.activeBlockComments, options);
+    const semantic = new SemanticAnalyzer().analyze(root, context.activeBlockComments);
     return {
         syntax: problems.toArray(),
         diagnostics: semantic.diagnostics,
@@ -45,8 +42,7 @@ function analyze(code: string, warnOnCharTruncation?: boolean) {
 
 const truncation = SemanticDiagnosticCode.PossibleCharacterTruncation;
 
-test('warning enabled by default, including VS Code settings default', () => {
-    assert.equal(defaultSettings.warnOnCharTruncation, true);
+test('compiler always reports CHAR truncation warnings', () => {
     const result = analyze(`R: PROC;
         DCL Short CHAR(3), Long CHAR(8);
         Short := Long;
@@ -54,7 +50,7 @@ test('warning enabled by default, including VS Code settings default', () => {
     assert.deepEqual(result.syntax, []);
     assert.deepEqual(result.errors, []);
     assert.deepEqual(result.warnings.map(w => w.code), [truncation]);
-    assert.match(result.warnings[0].message, /CHAR\(8\).*CHAR\(3\)/);
+    assert.match(result.warnings[0]!.message, /CHAR\(8\).*CHAR\(3\)/);
 });
 
 test('no CHAR truncation warning for widening, equal lengths or BIT truncation', () => {
@@ -78,7 +74,7 @@ test('CHAR literals warn only when too long for the target', () => {
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.errors, []);
     assert.equal(r.warnings.length, 1);
-    assert.match(r.warnings[0].message, /CHAR\(4\).*CHAR\(3\)/);
+    assert.match(r.warnings[0]!.message, /CHAR\(4\).*CHAR\(3\)/);
 });
 
 test('CALL and function value parameters share the warning, but IDENT stays exact', () => {
@@ -99,7 +95,7 @@ test('CALL and function value parameters share the warning, but IDENT stays exac
     assert.ok(r.warnings.every(w => w.code === truncation));
     assert.ok(r.warnings.every(w => /Argument 1/.test(w.message)));
     assert.equal(r.errors.length, 1);
-    assert.match(r.errors[0].message, /IDENT|Argument/);
+    assert.match(r.errors[0]!.message, /IDENT|Argument/);
 });
 
 test('RETURN CHAR truncation warns but remains legal', () => {
@@ -107,7 +103,7 @@ test('RETURN CHAR truncation warns but remains legal', () => {
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.errors, []);
     assert.equal(r.warnings.length, 1);
-    assert.match(r.warnings[0].message, /RETURN/);
+    assert.match(r.warnings[0]!.message, /RETURN/);
 });
 
 test('nested source REF CHAR is dereferenced once for truncation warnings', () => {
@@ -118,18 +114,7 @@ test('nested source REF CHAR is dereferenced once for truncation warnings', () =
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.errors, []);
     assert.equal(r.warnings.length, 1);
-    assert.match(r.warnings[0].message, /CHAR\(9\).*CHAR\(3\)/);
-});
-
-test('warning disabled via semantic options suppresses only truncation diagnostics', () => {
-    const r = analyze(`R: PROC;
-        DCL Short CHAR(3), Long CHAR(8), B4 BIT(4), B8 BIT(8);
-        Short := Long;
-        B4 := B8;
-    END;`, false);
-    assert.deepEqual(r.syntax, []);
-    assert.deepEqual(r.warnings, []);
-    assert.deepEqual(r.errors, []);
+    assert.match(r.warnings[0]!.message, /CHAR\(9\).*CHAR\(3\)/);
 });
 
 test('real-world CHAR(128)/CHAR(255) and literal argument examples', () => {
@@ -145,6 +130,6 @@ test('real-world CHAR(128)/CHAR(255) and literal argument examples', () => {
     assert.deepEqual(r.syntax, []);
     assert.deepEqual(r.errors, []);
     assert.equal(r.warnings.length, 2);
-    assert.match(r.warnings[0].message, /CHAR\(255\).*CHAR\(128\)/);
-    assert.match(r.warnings[1].message, /CHAR\(4\).*CHAR\(3\)/);
+    assert.match(r.warnings[0]!.message, /CHAR\(255\).*CHAR\(128\)/);
+    assert.match(r.warnings[1]!.message, /CHAR\(4\).*CHAR\(3\)/);
 });

@@ -51,7 +51,7 @@ export class SystemPartParser extends ParserBase {
                 break;
             }
 
-            const declaration = this.declarationParser.parse();
+            const declaration = this.captureSourceSyntax(() => this.declarationParser.parse());
             if (declaration) {
                 node.addChild(declaration);
                 this.context.semanticEvents?.processNode(declaration);

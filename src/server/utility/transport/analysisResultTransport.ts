@@ -25,10 +25,12 @@ import {
     SemanticGraphEncoder, decodeSemanticGraphBundle,
     type SemanticGraphWire, type SemanticGraphContextEntryWire
 } from './semanticGraphTransport';
+import type { SourceSyntaxSite } from '../../source/sourceSyntaxSite';
+import { FileSource } from '../../source/fileSource';
 import type { SourceLocationWire } from './sourceGraphTransport';
 
 /** All IDs are local to one AnalysisResultWire; do not reuse them across jobs. */
-export const ANALYSIS_RESULT_TRANSPORT_VERSION = 10 as const;
+export const ANALYSIS_RESULT_TRANSPORT_VERSION = 11 as const;
 
 interface ProblemWire {
     readonly id: number;
@@ -122,6 +124,7 @@ interface AnalysisWire {
     readonly sourceHighlights: readonly HighlightWire[];
     readonly compilerInactiveRegions: readonly CompilerInactiveRegionWire[];
     readonly compilerControls: readonly CompilerControlWire[];
+    readonly sourceSyntax: readonly { readonly kind: SourceSyntaxSite['kind']; readonly location: SourceLocationWire }[];
 }
 
 /** Data-only boundary: safe for structuredClone and Worker.postMessage. */
@@ -288,7 +291,7 @@ export function encodeAnalysisResult(result: AnalysisResult): AnalysisResultWire
             'preprocessorConditionalBlocks','semanticContext','symbolReferences',
             'symbolReferenceResolutions','symbolOccurrences','macroDefinitions','macroOccurrences',
             'activeBlockComments','sourceHighlights','compilerInactiveRegions','compilerControls','cachedCallSignatureIndex',
-            'cachedCallSignatureHelp','cachedBlockComments'], 'Analysis');
+            'cachedCallSignatureHelp','cachedBlockComments','sourceSyntax'], 'Analysis');
         return {
         sourceId: sources.encodeSource(analysis.source),
         tokens: analysis.tokens.map(encodeToken),
@@ -299,7 +302,8 @@ export function encodeAnalysisResult(result: AnalysisResult): AnalysisResultWire
         comments: analysis.activeBlockComments.map(encodeToken),
         highlights: analysis.sourceHighlights.map(encodeHighlight),
         inactiveRegions: analysis.compilerInactiveRegions.map(encodeInactiveRegion),
-        controls: analysis.compilerControls.map(encodeControl)
+        controls: analysis.compilerControls.map(encodeControl),
+        syntax: analysis.sourceSyntax.map(site => ({ kind: site.kind, location: loc(site.location) }))
         };
     });
     const allProblems = [...result.problems].map(encodeProblem);
@@ -327,7 +331,8 @@ export function encodeAnalysisResult(result: AnalysisResult): AnalysisResultWire
             activeBlockComments: extra.comments,
             sourceHighlights: extra.highlights,
             compilerInactiveRegions: extra.inactiveRegions,
-            compilerControls: extra.controls
+            compilerControls: extra.controls,
+            sourceSyntax: extra.syntax
         });
     }
     if (!graph) throw new Error('AnalysisResult must contain a root analysis');
@@ -465,6 +470,17 @@ export function decodeAnalysisResult(wire: AnalysisResultWire): AnalysisResult {
         });
         if (!Array.isArray(a.compilerControls)) throw new Error('Missing compiler controls at transport boundary');
         const controls = a.compilerControls.map(decodeControl);
+        if (!Array.isArray(a.sourceSyntax)) throw new Error('Missing source syntax at transport boundary');
+        const syntax = a.sourceSyntax.map((site): SourceSyntaxSite => {
+            if (!site || !['comment', 'construct', 'directive'].includes(site.kind)) {
+                throw new Error('Invalid source syntax kind');
+            }
+            const at = location(site.location);
+            if (!(at.source instanceof FileSource) || at.span.start >= at.span.end) {
+                throw new Error('Invalid physical source syntax location');
+            }
+            return { kind: site.kind, location: at };
+        });
         const blocks = new PreprocessorConditionalBlockCollection();
         for (const block of a.preprocessorConditionalBlocks) blocks.add(decodeConditional(block));
         const refs = a.macroReferences.map((id: number) => resolve(references,id,'macro reference'));
@@ -487,7 +503,7 @@ export function decodeAnalysisResult(wire: AnalysisResultWire): AnalysisResult {
             decoded.ast.resolve(a.astId), collection(a.problems), refs, blocks,
             a.hasSemanticContext ? entry.context : undefined,
             entry.references, entry.resolutions, entry.occurrences,
-            defs, new MacroOccurrenceIndex(defs,refs), comments, highlights, inactiveRegions, controls
+            defs, new MacroOccurrenceIndex(defs,refs), comments, highlights, inactiveRegions, controls, syntax
         );
     });
     const root = resolve(decodedAnalyses,wire.rootIndex,'root analysis');

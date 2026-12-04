@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { SourceValue } from '../../../core/sourceValue';
 
 import {
@@ -35,7 +36,8 @@ export class DurationConstantTailParser extends TailParser {
         if (!first.integer && firstUnit.value !== 'SEC') {
             this.problems.error(
                 first.value.location ?? this.location(),
-                `${firstUnit.value} requires an integer value in a DURATION constant.`
+                `${firstUnit.value} requires an integer value in a DURATION constant.`,
+                { code: ParserDiagnosticCode.InvalidDurationUnitValue }
             );
             return undefined;
         }
@@ -69,7 +71,8 @@ export class DurationConstantTailParser extends TailParser {
             if (!unit) {
                 this.problems.error(
                     this.location(),
-                    "Expected 'MIN' or 'SEC' after DURATION value."
+                    "Expected 'MIN' or 'SEC' after DURATION value.",
+                    { code: ParserDiagnosticCode.ExpectedDurationUnit }
                 );
                 return undefined;
             }
@@ -77,7 +80,8 @@ export class DurationConstantTailParser extends TailParser {
             if (!this.isFollowingUnit(previousUnit, unit.value)) {
                 this.problems.error(
                     unit.location ?? this.location(),
-                    `DURATION units must occur in HRS - MIN - SEC order.`
+                    `DURATION units must occur in HRS - MIN - SEC order.`,
+                    { code: ParserDiagnosticCode.InvalidDurationUnitOrder }
                 );
                 return undefined;
             }
@@ -85,7 +89,8 @@ export class DurationConstantTailParser extends TailParser {
             if (floatingPoint && unit.value !== 'SEC') {
                 this.problems.error(
                     value.location ?? this.location(),
-                    `${unit.value} requires an integer value in a DURATION constant.`
+                    `${unit.value} requires an integer value in a DURATION constant.`,
+                    { code: ParserDiagnosticCode.InvalidDurationUnitValue }
                 );
                 return undefined;
             }

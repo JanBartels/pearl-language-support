@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { AstKind } from "../../../ast/astKind";
 import { SpcDeclarationSentenceNode } from "../../../ast/problem/specifications/spcDeclarationSentenceNode";
 import { ParserBase } from "../../parserBase";
@@ -35,7 +36,8 @@ export class SpcDeclarationSentenceParser extends ParserBase {
             if (!this.hasProblemsSince(checkpoint)) {
                 this.problems.error(
                     this.location(),
-                    "Expected a specification attribute."
+                    "Expected a specification attribute.",
+                    { code: ParserDiagnosticCode.ExpectedSpecificationAttribute }
                 );
             }
 
@@ -55,7 +57,8 @@ export class SpcDeclarationSentenceParser extends ParserBase {
         )) {
             this.problems.error(
                 virtualDimensionLocation,
-                "Virtual dimensions are not allowed for this SPC attribute."
+                "Virtual dimensions are not allowed for this SPC attribute.",
+                { code: ParserDiagnosticCode.InvalidVirtualDimensions }
             );
 
             virtualDimensions = undefined;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ParserBase } from '../../parserBase';
 import { GlobalAttributeNode } from '../../../ast/problem/declarations/globalAttributeNode';
 
@@ -18,7 +19,8 @@ export class GlobalAttributeParser extends ParserBase {
         if (this.acceptLeftParenthesis()) {
             this.context.problems.error(
                 this.location(),
-                "RTOS-UH supports only GLOBAL without a module name."
+                "RTOS-UH supports only GLOBAL without a module name.",
+                { code: ParserDiagnosticCode.GlobalModuleNameNotSupported }
             );
             this.synchronizeGlobalModuleName();
             this.acceptRightParenthesis();

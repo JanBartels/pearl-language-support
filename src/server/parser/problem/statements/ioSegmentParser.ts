@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { isLookaheadBoundary } from '../../../lexer/tokenStream';
 import { IoSegmentNode } from '../../../ast/problem/statements/ioSegmentNode';
 import { NameExpressionNode } from '../../../ast/problem/expressions/nameExpressionNode';
@@ -62,7 +63,7 @@ export class IoSegmentParser extends ParserBase {
             this.skipTrivia();
             const next = this.acceptIdentifier() ?? this.acceptKeyword(['BIT', 'CHAR', 'CHARACTER']);
             if (!next) {
-                this.problems.error(this.location(), "Expected a structure component name after '.'.");
+                this.problems.error(this.location(), "Expected a structure component name after '.'.", { code: ParserDiagnosticCode.ExpectedStructureComponentName });
                 break;
             }
             segments.push(new NameSegmentNode(this.tokenValue(next), this.tokenValue(dot)));
@@ -79,7 +80,7 @@ export class IoSegmentParser extends ParserBase {
             this.skipTrivia();
             const value = new ExpressionParser(this.context).parse();
             if (!value) {
-                this.problems.error(this.location(), 'Expected a FIXED expression in the I/O segment.');
+                this.problems.error(this.location(), 'Expected a FIXED expression in the I/O segment.', { code: ParserDiagnosticCode.ExpectedIoSegmentIndex });
                 break;
             }
             this.skipTrivia();
@@ -94,16 +95,16 @@ export class IoSegmentParser extends ParserBase {
                 lower = value;
                 colon = this.tokenValue(separator);
                 upper = new ExpressionParser(this.context).parse();
-                if (!upper) this.problems.error(this.location(), "Expected an upper index after ':'.");
+                if (!upper) this.problems.error(this.location(), "Expected an upper index after ':'.", { code: ParserDiagnosticCode.ExpectedIoSegmentUpperIndex });
             } else {
-                this.problems.error(this.location(), "Expected ':' in the last dimension of I/O segment.");
+                this.problems.error(this.location(), "Expected ':' in the last dimension of I/O segment.", { code: ParserDiagnosticCode.ExpectedIoSegmentColon });
             }
             break;
         }
         this.skipTrivia();
         let closing = this.acceptOperator(')');
         if (!closing) {
-            this.problems.error(this.location(), "Expected ')' after I/O segment.");
+            this.problems.error(this.location(), "Expected ')' after I/O segment.", { code: ParserDiagnosticCode.ExpectedClosingParenthesis });
             this.synchronize([')', ';', 'FROM', 'TO', 'BY']);
             closing = this.acceptOperator(')');
         }

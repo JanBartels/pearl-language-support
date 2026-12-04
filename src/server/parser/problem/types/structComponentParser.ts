@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ParserBase } from "../../parserBase";
 
 import { StructComponentNode } from "../../../ast/problem/types/structComponentNode";
@@ -39,7 +40,8 @@ export class StructComponentParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                "Expected a structure component type."
+                "Expected a structure component type.",
+                { code: ParserDiagnosticCode.ExpectedStructureComponentType }
             );
 
             this.synchronize([

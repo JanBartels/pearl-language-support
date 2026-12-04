@@ -24,7 +24,7 @@ import { AstKind } from '../../../ast/astKind';
 import { AstGraphEncoder, decodeAstGraph, encodeAstGraph, AST_GRAPH_TRANSPORT_VERSION, type AstGraphWire } from '../astGraphTransport';
 
 const settings: PearlSettings = {
-    traceServer: 'off', maxNumberOfProblems: 100, warnOnCharTruncation: true, macros: {}
+    traceServer: 'off', maxNumberOfProblems: 100, macros: {}
 };
 
 function preorder(n: AstNode): readonly string[] {

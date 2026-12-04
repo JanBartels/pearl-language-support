@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { LexerDiagnosticCode } from './lexerDiagnosticCode';
 import {
     Token,
     TokenKind,
@@ -267,7 +268,7 @@ export class Lexer {
         while (!this.stream.eof() && this.stream.peek() !== 10 && this.stream.peek() !== 13) {
           this.stream.next();
         }
-        this.problems.error(this.location(start), 'Compiler directives are not permitted in the active text of a switched comment.');
+        this.problems.error(this.location(start), 'Compiler directives are not permitted in the active text of a switched comment.', { code: LexerDiagnosticCode.CompilerDirectiveInSwitchedComment });
         return this.nextToken();
       }
       return this.lexPreprocessorDirective();
@@ -498,7 +499,7 @@ export class Lexer {
     }
 
     if (!terminated) {
-      this.problems.error(this.location(start),"Unterminated block comment.");
+      this.problems.error(this.location(start),"Unterminated block comment.", { code: LexerDiagnosticCode.UnterminatedBlockComment });
     }
 
     return this.createCommentTokenFromSpan( CommentKind.Block, start );
@@ -604,7 +605,8 @@ export class Lexer {
 
             this.problems.error(
                 this.location(exponentStart),
-                "Expected exponent digits."
+                "Expected exponent digits.",
+                { code: LexerDiagnosticCode.ExpectedExponentDigits }
             );
 
         } else {
@@ -623,7 +625,8 @@ export class Lexer {
 
         this.problems.error(
             this.location(start),
-            "Invalid numeric literal."
+            "Invalid numeric literal.",
+            { code: LexerDiagnosticCode.InvalidNumericLiteral }
         );
     }
 
@@ -657,7 +660,8 @@ export class Lexer {
 
                 this.problems.error(
                     this.location(start),
-                    "Invalid hexadecimal digit sequence."
+                    "Invalid hexadecimal digit sequence.",
+                    { code: LexerDiagnosticCode.InvalidHexDigitSequence }
                 );
 
                 while (isIdentifierPart(this.stream.peek())) {
@@ -680,7 +684,8 @@ export class Lexer {
 
         this.problems.error(
             this.location(start),
-            "Invalid numeric literal."
+            "Invalid numeric literal.",
+            { code: LexerDiagnosticCode.InvalidNumericLiteral }
         );
 
         while (isIdentifierPart(this.stream.peek())) {
@@ -720,7 +725,8 @@ export class Lexer {
       if (!hasDigits) {
           this.problems.error(
               this.location(start),
-              "Expected a hexadecimal literal."
+              "Expected a hexadecimal literal.",
+              { code: LexerDiagnosticCode.ExpectedHexLiteral }
           );
       }
 
@@ -729,7 +735,8 @@ export class Lexer {
 
           this.problems.error(
               this.location(start),
-              "Invalid hexadecimal literal."
+              "Invalid hexadecimal literal.",
+              { code: LexerDiagnosticCode.InvalidHexLiteral }
           );
 
           this.consumeMalformedIdentifierSuffix();
@@ -809,7 +816,7 @@ export class Lexer {
       }
 
       if (!terminated) {
-        this.problems.error(this.location(start), "Unterminated string literal.");
+        this.problems.error(this.location(start), "Unterminated string literal.", { code: LexerDiagnosticCode.UnterminatedStringLiteral });
       }
 
       const afterQuote = this.stream.peek();
@@ -957,7 +964,8 @@ export class Lexer {
 
       this.problems.error(
           this.location(start),
-          `Unexpected character '${this.stream.getText({ start, end: start + 1 })}'.`
+          `Unexpected character '${this.stream.getText({ start, end: start + 1 })}'.`,
+          { code: LexerDiagnosticCode.UnexpectedCharacter }
       );
 
       return this.createTokenFromSpan(

@@ -5,6 +5,8 @@ import { DiagnosticSeverity, DiagnosticTag, type Diagnostic } from 'vscode-langu
 import type { IncludeOccurrence } from '../preproc/includeOccurrence';
 import type { MappedDiagnostic } from './diagnosticMapper';
 import { SemanticDiagnosticCode } from '../semantic/semanticDiagnostic';
+import { PreprocDiagnosticCode } from '../preproc/preprocDiagnosticCode';
+import { DiagnosticSuppressionPolicy } from './diagnosticSuppressionPolicy';
 import { UNUSED_MACRO_DIAGNOSTIC_CODE } from '../preproc/unusedMacroAnalyzer';
 import { unusedDiagnosticSite, type CrossUnitUnusedFact } from './crossUnitUnusedFacts';
 
@@ -18,6 +20,8 @@ interface UnitDiagnostics {
     /** Immutable presentation evidence for known physical declarations. */
     readonly unusedFacts: readonly CrossUnitUnusedFact[];
     readonly identitiesByWarningSite: ReadonlyMap<string, ReadonlySet<string>>;
+    /** Source rules belong to this committed analysis, never to editor selection. */
+    readonly sourceSuppressionPolicy: DiagnosticSuppressionPolicy | undefined;
 }
 
 interface DiagnosticContribution {
@@ -47,6 +51,7 @@ export class DiagnosticPublicationManager {
     private readonly selectedOccurrenceBySource = new Map<string, string>();
     private readonly lastSent = new Map<string, readonly Diagnostic[]>();
     private readonly usedIdentitiesBySource = new Map<string, ReadonlySet<string>>();
+    private suppressionPolicy = new DiagnosticSuppressionPolicy();
 
     constructor(
         private readonly send: (uri: string, diagnostics: Diagnostic[]) => void
@@ -58,7 +63,8 @@ export class DiagnosticPublicationManager {
         diagnostics: ReadonlyMap<string, readonly MappedDiagnostic[]>,
         sourceUris: Iterable<string> = [],
         includeOccurrences: readonly IncludeOccurrence[] = [],
-        unusedFacts: readonly CrossUnitUnusedFact[] = []
+        unusedFacts: readonly CrossUnitUnusedFact[] = [],
+        sourceSuppressionPolicy?: DiagnosticSuppressionPolicy
     ): void {
         const previous = this.units.get(unitUri);
         const sources = new Set<string>([unitUri, ...sourceUris]);
@@ -92,13 +98,30 @@ export class DiagnosticPublicationManager {
             identities.add(fact.identity);
         }
         this.units.set(unitUri, { sources, diagnostics: snapshot, occurrences, occurrenceOrder,
-            unusedFacts: [...unusedFacts], identitiesByWarningSite });
+            unusedFacts: [...unusedFacts], identitiesByWarningSite, sourceSuppressionPolicy });
 
         // A removed include is still affected, even if no current unit owns it.
         const affected = new Set<string>([...(previous?.sources ?? []), ...sources]);
         for (const sourceUri of affected) {
             this.updateUsedIdentities(sourceUri);
             this.refreshSource(sourceUri, unitUri);
+        }
+    }
+
+    /** All physical sources in committed unit results, including those without diagnostics. */
+    getKnownSourceUris(): string[] {
+        const sources = new Set<string>();
+        for (const unit of this.units.values()) for (const uri of unit.sources) sources.add(uri);
+        return [...sources];
+    }
+
+    /** Replace project/file rules and republish retained results, without analysis. */
+    setSuppressionPolicy(policy: DiagnosticSuppressionPolicy): void {
+        const changed = policy.changedSourcesFrom(this.suppressionPolicy);
+        this.suppressionPolicy = policy;
+        if (changed.size === 0) return;
+        for (const sourceUri of this.getKnownSourceUris()) {
+            if (changed.has(sourceUri)) this.refreshSource(sourceUri);
         }
     }
 
@@ -140,7 +163,28 @@ export class DiagnosticPublicationManager {
             .filter(diagnostic => !this.isProjectUsedDeclaration(sourceUri, unitUri, diagnostic))
             .filter(diagnostic => diagnostic.includeOccurrenceId === undefined
                 || diagnostic.includeOccurrenceId === currentOccurrence)
-            .map(({ includeOccurrenceId: _unused, ...diagnostic }) => diagnostic);
+            .flatMap(diagnostic => {
+                const plain = this.presentContribution(sourceUri, unitUri, diagnostic, true);
+                return plain ? [plain] : [];
+            });
+    }
+
+    /** A replacement Hint is created only after the existing Used/selection
+     * checks, and only in a view which previously retained Unnecessary.
+     * It never becomes a stored contribution or a project-wide warning origin.
+     */
+    private presentContribution(
+        sourceUri: string, unitUri: string, mapped: MappedDiagnostic, preserveDimming: boolean
+    ): Diagnostic | undefined {
+        const { includeOccurrenceId: _unused, ...diagnostic } = mapped;
+        const context = { sourceUri, unitUri };
+        if (!this.suppressionPolicy.suppresses(context, mapped)
+            && !this.units.get(unitUri)?.sourceSuppressionPolicy?.suppresses(context, mapped)) {
+            return diagnostic;
+        }
+        return preserveDimming && diagnostic.tags?.includes(DiagnosticTag.Unnecessary)
+            ? { ...diagnostic, severity: DiagnosticSeverity.Hint }
+            : undefined;
     }
 
     /**
@@ -163,7 +207,8 @@ export class DiagnosticPublicationManager {
                 // project overview. Actual warnings tagged Unnecessary are
                 // still useful there, but without that visual dimming tag.
                 if (diagnostic.severity === DiagnosticSeverity.Hint
-                    && diagnostic.tags?.includes(DiagnosticTag.Unnecessary)) continue;
+                    && (diagnostic.code === PreprocDiagnosticCode.InactiveCode
+                        || diagnostic.code === PreprocDiagnosticCode.InactiveCompilerCode)) continue;
                 if (this.isProjectUsedDeclaration(sourceUri, unitUri, diagnostic)) continue;
                 const contribution = { diagnostic, unitUri, occurrenceId: diagnostic.includeOccurrenceId };
                 if (accept(contribution)) contributions.push(contribution);
@@ -172,7 +217,9 @@ export class DiagnosticPublicationManager {
         const multipleContexts = this.contextCount(sourceUri) > 1;
         const groups = new Map<string, { diagnostic: Diagnostic; origins: Set<string> }>();
         for (const contribution of contributions) {
-            const { includeOccurrenceId: _unused, ...unscoped } = contribution.diagnostic;
+            const unscoped = this.presentContribution(sourceUri, contribution.unitUri,
+                contribution.diagnostic, false);
+            if (!unscoped) continue;
             let plain: Diagnostic = unscoped;
             if (unscoped.tags?.includes(DiagnosticTag.Unnecessary)) {
                 const { tags: _unusedTags, ...withoutTags } = unscoped;
@@ -276,7 +323,7 @@ export class DiagnosticPublicationManager {
 
         // A user-selected execution remains authoritative while it exists.
         if (this.explicitSelections.has(sourceUri)) {
-            const unit = previousSelection && this.units.get(previousSelection);
+            const unit = previousSelection === undefined ? undefined : this.units.get(previousSelection);
             const preferred = this.selectedOccurrenceBySource.get(sourceUri);
             if (unit?.sources.has(sourceUri)
                 && (preferred === undefined || unit.occurrences.get(sourceUri)?.has(preferred))) {

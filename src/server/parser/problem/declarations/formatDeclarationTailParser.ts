@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { FormatDeclarationNode } from '../../../ast/problem/declarations/formatDeclarationNode';
 import type { SourceValue } from '../../../core/sourceValue';
 import { ParserBase } from '../../parserBase';
@@ -20,7 +21,7 @@ export class FormatDeclarationTailParser extends ParserBase {
         this.skipTrivia();
         const semicolon = this.acceptOperator(';');
         if (!semicolon) {
-            this.problems.error(this.location(), "Expected ';' after FORMAT declaration.");
+            this.problems.error(this.location(), "Expected ';' after FORMAT declaration.", { code: ParserDiagnosticCode.ExpectedSemicolon });
             this.synchronize([';', 'DCL', 'TYPE', 'SPC', 'END', 'MODEND']);
             this.acceptOperator(';');
         }

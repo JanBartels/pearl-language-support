@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ParserBase } from "../../parserBase";
 
 import { SemaAttributeNode } from "../../../ast/problem/declarations/semaAttributeNode";
@@ -58,7 +59,8 @@ export class SemaAttributeParser extends ParserBase {
         if (!first) {
             this.problems.error(
                 this.location(),
-                "Expected a constant FIXED expression in PRESET."
+                "Expected a constant FIXED expression in PRESET.",
+                { code: ParserDiagnosticCode.ExpectedConstantFixedExpression }
             );
 
             this.synchronize([
@@ -86,7 +88,8 @@ export class SemaAttributeParser extends ParserBase {
             if (!value) {
                 this.problems.error(
                     this.location(),
-                    "Expected a constant FIXED expression after ','."
+                    "Expected a constant FIXED expression after ','.",
+                    { code: ParserDiagnosticCode.ExpectedConstantFixedExpression }
                 );
 
                 this.synchronize([

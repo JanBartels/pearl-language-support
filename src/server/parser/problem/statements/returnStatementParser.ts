@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ReturnStatementNode } from '../../../ast/problem/statements/returnStatementNode';
 import { ExpressionNode } from '../../../ast/problem/expressions/expressionNode';
 import type { Token } from '../../../lexer/token';
@@ -20,7 +21,8 @@ export class ReturnStatementParser extends ParserBase {
             'END', 'MODEND', 'FIN', 'ELSE', 'ALT', 'OUT'
         ])) {
             this.problems.error(this.location(),
-                "Expected '(' before the RETURN expression. Use 'RETURN(<expression>);'.");
+                "Expected '(' before the RETURN expression. Use 'RETURN(<expression>);'.",
+                { code: ParserDiagnosticCode.ExpectedOpeningParenthesis });
             this.synchronize([';', 'END', 'MODEND', 'FIN', 'ELSE', 'ALT', 'OUT']);
             this.acceptSemicolon();
             return new ReturnStatementNode(this.tokenValue(keyword));
@@ -32,12 +34,12 @@ export class ReturnStatementParser extends ParserBase {
         if (opening) {
             expression = new ExpressionParser(this.context).parse();
             if (!expression) {
-                this.problems.error(this.location(), 'Expected an expression in RETURN.');
+                this.problems.error(this.location(), 'Expected an expression in RETURN.', { code: ParserDiagnosticCode.ExpectedExpression });
             }
             this.skipTrivia();
             closing = this.acceptOperator(')');
             if (!closing) {
-                this.problems.error(this.location(), "Expected ')' after RETURN expression.");
+                this.problems.error(this.location(), "Expected ')' after RETURN expression.", { code: ParserDiagnosticCode.ExpectedClosingParenthesis });
                 // Keep the enclosing statement/block intact, even when an
                 // expression contains currently unsupported syntax.
                 this.synchronize([';', 'END', 'MODEND', 'FIN', 'ELSE', 'ALT', 'OUT']);

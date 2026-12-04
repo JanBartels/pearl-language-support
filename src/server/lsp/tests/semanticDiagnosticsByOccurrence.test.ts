@@ -8,6 +8,8 @@ import { encodeAnalysisResult, decodeAnalysisResult } from '../../utility/transp
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { Validator } from '../../validation/validator';
 import { defaultSettings } from '../../settings/pearlSettings';
+import { PreprocDiagnosticCode } from '../../preproc/preprocDiagnosticCode';
+import { SemanticDiagnosticCode } from '../../semantic/semanticDiagnostic';
 import { mapDiagnostics } from '../diagnosticMapper';
 import { DiagnosticPublicationManager } from '../diagnosticPublicationManager';
 import type { DocumentRegistry } from '../../utility/documentRegistry';
@@ -44,7 +46,8 @@ test('real semantic warning is scoped to the first executed include guard', asyn
             name === 'testinc.h' ? docs.get(includeUri) ?? null : null
     } as unknown as DocumentRegistry;
     const validator = new Validator({} as WorkspaceManager, registry, quiet);
-    const result = await validator.analyze(docs.get(unitUri)!, defaultSettings);
+    const original = await validator.analyze(docs.get(unitUri)!, defaultSettings);
+    const result = decodeAnalysisResult(structuredClone(encodeAnalysisResult(original)));
     const occurrences = result.includeOccurrences.filter(o => o.sourceUri === includeUri)
         .sort((a, b) => a.expandedSpan.start - b.expandedSpan.start);
     assert.equal(occurrences.length, 2);
@@ -53,11 +56,16 @@ test('real semantic warning is scoped to the first executed include guard', asyn
         problem.message === "Variable 'ExtVar' is read but never written.");
     assert.ok(warning, 'Missing read-but-never-written warning');
     assert.equal(warning.includeOccurrenceId, occurrences[0]!.id);
+    assert.equal(warning.code, SemanticDiagnosticCode.ReadButNeverWritten);
 
     const mapped = mapDiagnostics(result.problems, registry);
+    assert.equal(mapped.get(includeUri)?.find(d => d.message === warning.message)?.code,
+        SemanticDiagnosticCode.ReadButNeverWritten);
     const messages: Array<{ uri: string; messages: string[] }> = [];
+    const latest = new Map<string, Diagnostic[]>();
     const publisher = new DiagnosticPublicationManager((uri, diagnostics) => {
         messages.push({ uri, messages: diagnostics.map(d => d.message) });
+        latest.set(uri, diagnostics);
     });
     publisher.publish(unitUri, mapped,
         [...result.files.keys(), ...(result.includedSourceUris ?? [])],
@@ -67,12 +75,17 @@ test('real semantic warning is scoped to the first executed include guard', asyn
     assert.ok(messages.some(item => item.uri === includeUri &&
         item.messages.some(message => message.includes(warning.message))));
 
+    assert.equal(latest.get(includeUri)?.find(d => d.message.includes(warning.message))?.code,
+        SemanticDiagnosticCode.ReadButNeverWritten);
     assert.equal(publisher.selectContext(includeUri, unitUri, occurrences[0]!.id), true);
     assert.deepEqual(messages.at(-1), { uri: includeUri, messages: [warning.message] });
+    assert.equal(latest.get(includeUri)?.[0]?.code, SemanticDiagnosticCode.ReadButNeverWritten);
+    assert.equal('includeOccurrenceId' in latest.get(includeUri)![0]!, false);
     assert.equal(publisher.selectContext(includeUri, unitUri, occurrences[1]!.id), true);
     // The inactive-region hint is expected; the semantic warning is not.
     assert.equal(messages.at(-1)?.uri, includeUri);
     assert.ok(messages.at(-1)?.messages.includes('Inactive code (preprocessor).'));
+    assert.ok(latest.get(includeUri)?.some(d => d.code === PreprocDiagnosticCode.InactiveCode));
     assert.ok(!messages.at(-1)?.messages.includes(warning.message));
 });
 
@@ -100,14 +113,16 @@ MODEND;`;
         resolveInclude: (_uri: string, name: string) =>
             name === 'testinc.h' ? docs.get(includeUri) ?? null : null
     } as unknown as DocumentRegistry;
-    const result = await new Validator({} as WorkspaceManager, registry, quiet)
+    const original = await new Validator({} as WorkspaceManager, registry, quiet)
         .analyze(docs.get(unitUri)!, defaultSettings);
+    const result = decodeAnalysisResult(structuredClone(encodeAnalysisResult(original)));
     const diagnostics = mapDiagnostics(result.problems, registry);
     const expected = diagnostics.get(includeUri)?.filter(item => item.severity === 1) ?? [];
     assert.ok(expected.length >= 1, 'Expected a compiler error in the header');
-    const sent: Array<{ uri: string; diagnostics: string[] }> = [];
+    assert.ok(expected.some(d => d.code === SemanticDiagnosticCode.DuplicateDeclaration));
+    const sent: Array<{ uri: string; diagnostics: Diagnostic[] }> = [];
     const publisher = new DiagnosticPublicationManager((uri, items) => {
-        sent.push({ uri, diagnostics: items.map(item => item.message) });
+        sent.push({ uri, diagnostics: items });
     });
     publisher.publish(unitUri, diagnostics,
         [...result.files.keys(), ...(result.includedSourceUris ?? [])],
@@ -115,7 +130,8 @@ MODEND;`;
     const published = sent.filter(item => item.uri === includeUri).at(-1);
     assert.ok(published, 'Header errors should be published without CodeLens');
     for (const error of expected) {
-        assert.ok(published.diagnostics.some(msg => msg.includes(error.message)));
+        assert.ok(published.diagnostics.some(d => d.message.includes(error.message)
+            && d.code === error.code));
     }
 });
 
@@ -156,6 +172,7 @@ MODEND;`;
         assert.deepEqual(hints.map(h => docs.get(includeUri)!.getText(h.range).trim()),
             index === 0 ? ['DCL Left FIXED;', 'DCL Extra FIXED;'] : ['DCL Right FIXED;']);
         for (const hint of hints) {
+            assert.equal(hint.code, PreprocDiagnosticCode.InactiveCompilerCode);
             assert.equal(hint.severity, DiagnosticSeverity.Hint);
             assert.deepEqual(hint.tags, [DiagnosticTag.Unnecessary]);
             assert.equal('includeOccurrenceId' in hint, false);

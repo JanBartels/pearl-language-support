@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../parserDiagnosticCode';
 import { SourceValue } from '../../core/sourceValue';
 import { ModuleSizeSettingNode } from '../../ast/module/moduleSizeSettingNode';
 import { ParserBase } from '../parserBase';
@@ -71,7 +72,7 @@ export class ModuleSizeSettingParser extends ParserBase {
             this.next();
             return this.tokenValue(hexToken);
         }
-        this.problems.error(this.location(), 'Expected a hexadecimal number (e.g., $6500 or 6500).');
+        this.problems.error(this.location(), 'Expected a hexadecimal number (e.g., $6500 or 6500).', { code: ParserDiagnosticCode.ExpectedHexNumber });
         return undefined;
     }
 

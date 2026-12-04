@@ -46,11 +46,13 @@ import { buildIncludeContextUiState } from './lsp/includeContextUiState';
 import { filePathFromUri, uriFromFilePath } from './utility/uriUtils';
 import { WorkspaceManager } from './utility/workspace';
 import { FolderTranslationUnitIndex, type TranslationUnitDiscoveryFolder } from './utility/folderTranslationUnitIndex';
-import { PearlSettings, defaultSettings } from './settings/pearlSettings';
 import { SettingsManager } from './settings/settingsManager';
+import { ProjectDiagnosticSuppressionController } from './settings/projectDiagnosticSuppressionSettings';
+import { diagnosticSuppressionConfigurationChanged } from '../shared/diagnosticSuppressionConfigurationProtocol';
 import { resolveAnalysisExecutionSettings } from './settings/analysisExecutionSettings';
 import { Validator } from './validation/validator';
 import { mapDiagnostics } from './lsp/diagnosticMapper';
+import { resolveSourceDiagnosticSuppression } from './lsp/sourceDiagnosticSuppressionResolver';
 import { DiagnosticPublicationManager } from './lsp/diagnosticPublicationManager';
 import { collectCrossUnitUnusedFacts } from './lsp/crossUnitUnusedFacts';
 import { mapLspLocation } from './lsp/lspLocationMapper';
@@ -153,6 +155,18 @@ function queueAnalysis(
 const diagnosticPublicationManager = new DiagnosticPublicationManager(
   (uri, diagnostics) => connection.sendDiagnostics({ uri, diagnostics })
 );
+const projectDiagnosticSuppression = new ProjectDiagnosticSuppressionController(
+  folderUri => settingsManager.getDiagnosticSuppressionSettings(folderUri),
+  () => diagnosticPublicationManager.getKnownSourceUris(),
+  policy => diagnosticPublicationManager.setSuppressionPolicy(policy),
+  message => logger.warn(message),
+  folderUri => settingsManager.getDisableUnusedSymbol(folderUri),
+  folderUri => settingsManager.getDisableCharTruncation(folderUri)
+);
+function refreshDiagnosticSuppression(): void {
+  void projectDiagnosticSuppression.refresh(workspaceManager.getWorkspaceRoots());
+}
+
 
 /** Full snapshots let the client reconcile subscriptions after changed includes.
  * The revision also prevents a delayed initial snapshot from undoing an update. */
@@ -334,9 +348,13 @@ connection.onInitialized(() => {
     workers: analysisWorkerCount, source: analysisExecutionSettingsSource
   });
   workspaceManager.registerWorkspaceFolderListener(
-    connection, () => refreshFolderTranslationUnits('workspaceFoldersChanged')
+    connection, () => {
+      refreshDiagnosticSuppression();
+      refreshFolderTranslationUnits('workspaceFoldersChanged');
+    }
   );
   settingsManager.registerConfigurationListener();
+  refreshDiagnosticSuppression();
   refreshFolderTranslationUnits('initialized');
 
   // VS Code may not otherwise watch PEARL roots or headers. Register only
@@ -875,6 +893,7 @@ async function validateAndPublish(request: AnalysisRequest): Promise<void> {
     }
 
     const settingsWaitMs = Math.round(analysisTrace.now() - startedAt);
+    // SettingsManager returns only the declared analysis settings.
     const settingsSnapshot = { ...settings, macros: { ...settings.macros } };
     const captureStartedAt = analysisTrace.now();
     capturedSourceGeneration = snapshotRecovery.captureGeneration();
@@ -975,13 +994,23 @@ async function validateAndPublish(request: AnalysisRequest): Promise<void> {
     }
 
     const diagnosticsByUri = mapDiagnostics(result.problems, documentRegistry);
+    const sourceSuppression = resolveSourceDiagnosticSuppression(result);
+    for (const [uri, feedback] of sourceSuppression.diagnostics) {
+      const existing = diagnosticsByUri.get(uri);
+      if (existing) existing.push(...feedback);
+      else diagnosticsByUri.set(uri, [...feedback]);
+    }
+    const diagnosticSources = [...result.files.keys(), ...(result.includedSourceUris ?? [])];
+    projectDiagnosticSuppression.updateSources([snapshot.uri, ...diagnosticSources, ...diagnosticsByUri.keys()]);
     diagnosticPublicationManager.publish(
         snapshot.uri,
         diagnosticsByUri,
-        [...result.files.keys(), ...(result.includedSourceUris ?? [])],
+        diagnosticSources,
         result.includeOccurrences,
-        collectCrossUnitUnusedFacts(result, documentRegistry)
+        collectCrossUnitUnusedFacts(result, documentRegistry),
+        sourceSuppression.policy
     );
+    projectDiagnosticSuppression.updateSources();
     const changedOpenIncludes = [...new Set([...previousIncludes, ...(result.includedSourceUris ?? [])])]
       .filter(sourceUri => !!documents.get(sourceUri));
     analysisTrace.event('analysis.publish', {
@@ -1086,6 +1115,7 @@ async function reconcileFolderTranslationUnits(
       analysisScheduler.cancel(uri);
       documentRegistry.closeTranslationUnit(uri);
       diagnosticPublicationManager.removeUnit(uri);
+      projectDiagnosticSuppression.updateSources();
       publishIncludeWatchSnapshot();
       closedRoot = true;
     }
@@ -1212,6 +1242,7 @@ documents.onDidClose((event) => {
     analysisScheduler.cancel(uri);
     documentRegistry.closeTranslationUnit(uri);
     diagnosticPublicationManager.removeUnit(uri);
+    projectDiagnosticSuppression.updateSources();
     publishIncludeWatchSnapshot();
   }
   // The included source now comes from disk, not the editor buffer.
@@ -1246,9 +1277,13 @@ connection.onDidChangeWatchedFiles((event) => {
   }
 });
 
+// Only this presentation setting changed (VS Code middleware).
+connection.onNotification(diagnosticSuppressionConfigurationChanged, refreshDiagnosticSuppression);
+
 connection.onDidChangeConfiguration((event) => {
   const trigger = nextAnalysisTrigger('didChangeConfiguration');
   settingsManager.handleConfigurationChange(event.settings);
+  refreshDiagnosticSuppression();
   // The depth is resource-scoped; changing it must update the discovered set.
   refreshFolderTranslationUnits('configurationChanged');
   validator.handleConfigurationChanged();
@@ -1264,6 +1299,7 @@ connection.onDidChangeConfiguration((event) => {
 });
 
 connection.onShutdown(() => {
+  projectDiagnosticSuppression.dispose();
   folderDiscoveryStopped = true;
   folderRefreshGeneration++;
   analysisScheduler?.dispose();

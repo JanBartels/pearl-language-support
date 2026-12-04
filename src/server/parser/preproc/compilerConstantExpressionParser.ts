@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../parserDiagnosticCode';
 import { ParserBase } from '../parserBase';
 import { ConstantFixedExpressionParser } from '../problem/expressions/constantFixedExpressionParser';
 import { CompilerConstantExpressionNode } from '../../ast/preproc/compilerConstantExpressionNode';
@@ -30,7 +31,7 @@ export class CompilerConstantExpressionParser extends ParserBase {
         const checkpoint = this.problemCheckpoint();
         const expression = new ConstantFixedExpressionParser(this.context).parse();
         if (!expression) {
-            if (!this.hasProblemsSince(checkpoint)) this.problems.error(this.location(), 'Expected a compiler constant expression.');
+            if (!this.hasProblemsSince(checkpoint)) this.problems.error(this.location(), 'Expected a compiler constant expression.', { code: ParserDiagnosticCode.ExpectedCompilerConstantExpression });
             return undefined;
         }
         if (!this.hasProblemsSince(checkpoint)) this.validateArithmetic(expression);
@@ -41,12 +42,13 @@ export class CompilerConstantExpressionParser extends ParserBase {
         if (node instanceof ConstantFixedTermNode) {
             for (const tail of node.tails) {
                 if (tail.operator.value !== '*') this.problems.error(tail.operator.location!,
-                    `Operator '${tail.operator.value}' is not permitted in a compiler constant expression.`);
+                    `Operator '${tail.operator.value}' is not permitted in a compiler constant expression.`,
+                    { code: ParserDiagnosticCode.InvalidCompilerConstantOperator });
             }
         } else if (node instanceof ConstantFixedFactorNode) {
-            if (node.fit) this.problems.error(node.fit.keyword.location!, 'FIT is not permitted in a compiler constant expression.');
+            if (node.fit) this.problems.error(node.fit.keyword.location!, 'FIT is not permitted in a compiler constant expression.', { code: ParserDiagnosticCode.InvalidCompilerConstantOperator });
             if (node.operand.kind === 'toFixedCharacter' || node.operand.kind === 'toFixedBit') {
-                this.problems.error(node.operand.keyword.location!, 'TOFIXED is not permitted in a compiler constant expression.');
+                this.problems.error(node.operand.keyword.location!, 'TOFIXED is not permitted in a compiler constant expression.', { code: ParserDiagnosticCode.InvalidCompilerConstantOperator });
             }
         }
         for (const child of node.getChildren()) this.validateArithmetic(child);

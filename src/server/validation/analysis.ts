@@ -17,6 +17,7 @@ import { SymbolOccurrenceIndex } from '../semantic/symbolOccurrenceIndex';
 import { CallSignatureIndex } from '../semantic/callSignatureIndex';
 import { CallSignatureHelpIndex } from '../semantic/callSignatureHelpIndex';
 import type { SourceHighlight } from '../semantic/sourceHighlight';
+import type { SourceSyntaxSite } from '../source/sourceSyntaxSite';
 import type { CompilerControlMetadata } from '../preproc/compilerControlMetadata';
 import type { CompilerInactiveRegion } from '../preproc/compilerInactiveRegionCollector';
 
@@ -71,7 +72,10 @@ export class Analysis {
         readonly compilerInactiveRegions: readonly CompilerInactiveRegion[] = [],
 
         /** Executed compiler control frames and their first-pass results. */
-        readonly compilerControls: readonly CompilerControlMetadata[] = []
+        readonly compilerControls: readonly CompilerControlMetadata[] = [],
+
+        /** Active physical comments and complete grammar/directive ranges. */
+        readonly sourceSyntax: readonly SourceSyntaxSite[] = []
 
     ) {
     }

@@ -8326,3 +8326,804 @@ gezielte Pruefung der drei geaenderten Testsuiten: 74/74 bestanden.
 Der Testlauf verwendet den vorhandenen TypeScript-Transpilationshook,
 nicht die regulaer installierte npm-Umgebung; echte Worker-/Registry-
 Integration bleibt lokal zu bestaetigen.
+
+V0.5.8 (lokale Versionsfolge) - Paket 01: Diagnoseunterdrueckung
+================================================================
+
+Das urspruenglich als V0.5.7 geplante Vorhaben folgt nun auf die
+abgeschlossene Operatorueberarbeitung (in den bisherigen Paketen V0.5.8
+benannt). Die historischen Paketbezeichnungen und Messberichte bleiben
+unveraendert. Ab hier bezeichnet V0.5.8 die Diagnoseunterdrueckung.
+Arbeitsgrundlage ist der rekonstruierte Schlussstand der Operatorpakete.
+
+Bestandsaufnahme
+----------------
+
+- SemanticDiagnosticCode enthaelt 141 stabile, fachlich benannte Codes.
+  Validator.addSemanticDiagnostics uebernimmt nur UnusedSymbol und die
+  beiden CASE-Codes in Problem; weitere Related Locations werden dort
+  ebenfalls nicht uebernommen. Die vollstaendige Codeweitergabe ist
+  Voraussetzung, aber keine Aenderung der semantischen Pruefregeln.
+- Problem/ProblemCollection kennen bereits einen optionalen String-Code;
+  Problem.withIncludeOccurrenceId erhaelt ihn. AnalysisResultTransport
+  kodiert und dekodiert ihn bereits. DiagnosticMapper gibt ihn unveraendert
+  an LSP-Diagnostic weiter. Kein neues Transportfeld fuer Diagnosecodes
+  noetig. Die bestehenden Tags und Related Locations bleiben erhalten.
+- Der Makro-Unused-Code preproc.unused-macro ist bereits vorhanden. Fuer
+  viele Lexer-, Praeprozessor- und Parserprobleme sowie Inaktivitaetshinweise
+  fehlen stabile Codes. Die Codevergabe erfolgt an der Erzeugungsstelle
+  bzw. in den gemeinsamen Parser-Helfern, nicht anhand des fertigen Textes.
+- DiagnosticPublicationManager speichert die Diagnosen jeder Unit und
+  bildet daraus ausgewaehlte Kontexte bzw. eine projektweite Uebersicht.
+  Compilerfehler aus allen Units bleiben sichtbar. Die Gruppierung nutzt
+  das vollstaendige Diagnostic-Objekt; neu weitergegebene Codes koennen
+  bisher gleichlautende, fachlich verschiedene Meldungen unterscheiden.
+- CrossUnitUnusedFacts werden aus vollstaendigen Symbol-/Makroverwendungen
+  berechnet, nicht aus der Anzahl publizierter Warnungen. Diese Fakten
+  muessen auch bei ausgeblendeten Diagnosen vollstaendig erhalten bleiben.
+- SettingsManager besitzt ressourcenbezogene Einstellungen fuer die
+  Wurzel einer Analyse. Konfigurationsaenderungen invalidieren momentan
+  alle Analysen und planen sie neu ein. Das ist ein vorhandener sicherer
+  Aktualisierungspfad, keine Notwendigkeit fuer einen neuen Compilerlauf
+  allein aufgrund eines Unterdrueckungsfilters. Das bestehende
+  warnOnCharTruncation ist ein semantischer Schalter und bleibt aus
+  Kompatibilitaetsgruenden zunaechst unveraendert (historischer Stand;
+  durch Paket 05b aufgehoben).
+- Physische Lexer-Token werden bereits fuer Folding genutzt. Fuer
+  Unterdrueckungskommentare ist eine physische, versionsgebundene
+  Auswertung moeglich, ohne PEARL-Grammatik, Praeprozessorbedingungen
+  oder den AST zu veraendern.
+
+Verbindliche Architekturgrenze
+------------------------------
+
+Unterdrueckung ist eine Entscheidung ueber die Veroeffentlichung, keine
+Aenderung des Compilerergebnisses. Validator, SemanticContext,
+ProblemCollection, SymbolUsageIndex, MacroOccurrenceIndex, Call Hierarchy
+und weitere LSP-Funktionen behalten ihre vollstaendigen Informationen.
+Keine als verwendet markierten Symbole, keine deaktivierten Pruefregeln
+und kein Vergleich von Meldungstext, Symbolschreibweise oder blossen Tags.
+Originalcompilerproben laufen weiterhin ohne Publikationsfilter.
+
+Ein eigenstaendiger, rein darstellender Unterdrueckungspolicy-Baustein
+entscheidet ueber exakte stabile Codes, Schweregrad, physischen
+Primaerort und Ausfuehrungskontext. DiagnosticPublicationManager wendet
+ihn bei den einzelnen Unit-Beitraegen sowohl im ausgewaehlten Kontext als auch in der Uebersicht
+an, vor Gruppierung und Herkunftszusaetzen. Nicht die Related Locations
+oder die Include-Aufrufposition bestimmen den Geltungsbereich. Rohe
+Unit-Diagnosen und CrossUnitUnusedFacts bleiben erhalten; ein gefilterter
+Warnungsbeitrag zaehlt nicht als von dieser Warnung betroffener Kontext.
+Eine eventuell verbleibende optische Markierung ist davon getrennt zu
+behandeln. Unbekannte Codes und ungueltige Regeln duerfen keine anderen
+Diagnosen ausblenden.
+
+Abgestimmte Bedienung (Details vor Implementierung festlegen)
+------------------------------------------------------------
+
+Primaerer Anwendungsfall: API-Header mit absichtlich vollstaendigem
+Deklarationsumfang. Nur Unused-Warnungen der Symbole und optional der
+Makros aus diesem physischen Header ausblenden, nicht aus dem einbindenden
+Programm oder dessen weiteren Includes. Projekt-/Dateiregeln gelten
+fuer alle Ausfuehrungen dieses Headers im jeweiligen Konfigurationsbereich. Quelltextregeln sind dagegen
+ausfuehrungskontextabhaengig (siehe unten).
+
+Vorgesehene VS-Code-Einstellung (historischer Entwurf; seit Paket 05b
+pearl.diagnostics.disable): pearl.diagnostics.suppress als Liste
+von Regeln mit codes (exakte Codes) und optional files (Dateimuster,
+bezogen auf die physische Datei im zustaendigen Workspace-Ordner).
+Ohne files gilt die Regel projektweit im betreffenden Konfigurations-
+bereich. Beispiel: {"files":["Include/API/**"],"codes":["semantic.unused-symbol",
+"preproc.unused-macro"]}. Damit sind auch fremde, nicht zu aendernde
+Header konfigurierbar. Multi-Root, externe Dateien, Pfadnormalisierung,
+Konfigurationsfehler und Settings-Aktualisierung sind vor Implementierung
+explizit zu testen. Keine stillschweigende Ausdehnung eines relativen
+Dateimusters auf Dateien ausserhalb des Workspace. Der genaue Name und
+die Mustersyntax sind Entwurfsentscheidungen, noch keine vorhandene API.
+
+Vorgesehene optionale Quelltextsteuerung ueber normale PEARL-Kommentare:
+
+    ! pearl-lsp: disable semantic.unused-symbol
+    DCL ErrorNone INV FIXED INIT(0);
+    DCL ErrorTimeout INV FIXED INIT(1);
+    ! pearl-lsp: enable semantic.unused-symbol
+
+Ein disable am Dateianfang ohne enable erfasst den Rest dieser physischen
+Datei. Ein disable-next-line kann eine einzelne Diagnosezeile
+abdecken, ist aber keine AST-basierte Deklarationsunterdrueckung.
+Nur echte, physische Kommentar-Token erkennen; keine Direktiven in
+Zeichenliteralen, Makroersetzungen, schaltbaren Kommentaren oder
+Compileroptionen. Die physische Erkennung wird von der Wirksamkeit im
+Ausfuehrungskontext getrennt. Nur in der jeweiligen Ausfuehrung aktive
+Kommentare wirken als disable, enable, disable-next oder disable-next-line; inaktive
+Kommentare des externen oder internen Praeprozessors bleiben wirkungslos.
+Bei mehrfacher Einbindung derselben Datei kann die Wirksamkeit folglich
+je Ausfuehrung verschieden sein. Kein Zustand wird zwischen physischen
+Dateien oder getrennten Include-Ausfuehrungen vererbt. Die Publikation
+verwendet die zur Analyse gehoerenden, versionsgebundenen Kontextdaten,
+nicht den aktuell im Editor gewaehlten Kontext als Ersatz fuer Provenienz.
+Details zur Zeilengrenze, Verschachtelung, Mehrfachcodes, Fehlerfeedback
+und zur Behandlung nicht eindeutig zuordenbarer Diagnosen vor der
+Implementierung festlegen. Quelltextregeln koennen Projektregeln
+nicht implizit aufheben. Unterdrueckung gilt nicht fuer weitere Includes.
+
+Verbindlicher Umfang: nur explizit ausgewaehlte Warnungen sind
+unterdrueckbar. Error, Information und Hint sind nicht unterdrueckbar.
+Insbesondere bleiben Inaktivitaetsmarkierungen nach den bisherigen
+Kontextregeln erhalten. Kein pauschales Ausschalten aller Diagnosen und
+kein implizites Wildcard-Matching fuer Codes. Unbekannte Codes und
+fehlerhafte Direktiven werden diagnostiziert; die Entscheidung ueber
+zulaessige Schweregrade liegt zentral in der Policy.
+Eine AST-basierte Einzeldeklarationsregel war nicht Voraussetzung fuer den
+API-Header-Anwendungsfall; die in Paket 05b abgestimmte Erweiterung
+disable-next wird in Paket 06 umgesetzt.
+
+Warnungsunterdrueckung und optische Darstellung
+-----------------------------------------------
+
+Ein absichtlich nicht verwendeter API-Bestandteil bleibt semantisch
+ungenutzt und soll weiterhin als solcher optisch erkennbar sein. Die
+Unterdrueckung einer Unused-Warnung beseitigt die Warnung, nicht die
+bisherige Abdunkelung. Gleiches gilt fuer die aus einer unterdrueckten
+Warnung stammende Unnecessary-Markierung, soweit sie nach den bisherigen
+Kontextregeln sichtbar waere. Die projektweite Used-Konsolidierung
+bleibt unabhaengig und geht der Erzeugung einer Ersatzmarkierung voraus;
+projektweit als verwendet erkannte Symbole erhalten keine neue Markierung.
+Die bestehende Uebersicht ohne gewaehlten Kontext bleibt ohne potentiell
+irrefuehrende Unnecessary-Abdunkelung.
+
+Vorgesehener technischer Ansatz (in Paket 04 praktisch zu pruefen): eine
+rein publizierte Ersatzdiagnose mit Hint und Unnecessary anstelle der
+unterdrueckten Warnung, mit demselben Code und Primaerort. Sie ist keine
+neue Compilerdiagnose und darf nicht als Warnung oder als Inaktivitaets-
+markierung in die Kontextzusammenfuehrung eingehen. Der bisherige Test
+auf Hint + Unnecessary allein identifiziert Inaktivitaet nicht mehr
+eindeutig; Paket 03 liefert dafuer stabile Codes, Paket 04 trennt die
+beiden Kategorien. Verhalten in Problems-Ansicht und Hover sowie
+Abdunkelung muessen im echten VS-Code-Client geprueft werden. Falls der
+Ansatz dort nicht genuegt, bleibt das Darstellungsziel verbindlich und
+die technische Umsetzung ist entsprechend anzupassen.
+
+Paketplanung
+------------
+
+01. Bestandsaufnahme und Architekturgrenze (dieses reine Dokumentationspaket).
+02. Vollstaendige Weitergabe bestehender semantischer Diagnosecodes;
+    Paritaet bis LSP, Absicherung der bisherigen CrossUnit-Logik und
+    Dokumentation der abgestimmten Entscheidungen.
+03. Stabile Codes fuer bisher unbenannte lexikalische, syntaktische,
+    Praeprozessor- und sonstige Diagnosen; Codekatalog und Tests.
+04. Unterdrueckungspolicy und Integration in DiagnosticPublicationManager,
+    einschliesslich Erhaltung der optischen Kennzeichnung, Kontextwechsel,
+    Herkunftszaehlung und Entfernen von Units.
+05. Projekt-/Dateikonfiguration mit validierten Regeln, Workspace-Grenzen
+    und Aktualisierung ohne Verlust der vollstaendigen Diagnosedaten.
+05a. Komfortschalter fuer Unused-Symbole.
+05b. Konsolidierung der drei Diagnoseeinstellungen und Entfernung des
+     alten CHAR-Truncation-Compilerschalters.
+06. Kontextabhaengige Quelltextsteuerung; echte physische Kommentar-Token,
+    Geltungsbereiche, disable-next fuer syntaktische Sprachkonstruktionen
+    und Praeprozessordirektiven, versionsgebundene Aktualisierung.
+07. Gesamtpruefung, Dokumentation der Codes und Bedienung, HTTP-Server
+    und praktische Abnahme. Keine Unterdrueckung als Compileroption.
+
+Regression: Ohne Regeln unveraenderte Texte, Schweregrade, Positionen,
+Tags, Related Locations und semantische Fakten; neue Codes als ausdruecklich
+beabsichtigte Erweiterung (eventuelle Gruppierungsunterschiede gesondert
+pruefen). HTTP-Hauptmodul: 0 Fehler, 195 Warnungen, 150 Hinweise vor
+Publikationsfilter; das ist nicht der projektweit konsolidierte Bestand.
+173 Originalcompilerproben weiterhin entsprechend dem Abschluss der
+Operatorueberarbeitung. Testen: unbenutzte API-Symbole vs. normale lokale
+Symbole, mehrfach inkludierte Header, projektweite Used-Fakten, unbekannte
+Codes, aktive/inaktive Direktiven in unterschiedlichen Include-Ausfuehrungen,
+Erhaltung der Abdunkelung ohne Warnung, Konfigurationswechsel, Entfernen von Regeln und Unit-Wechsel,
+Transport-Paritaet und vollstaendige Navigation trotz Unterdrueckung.
+
+Paket 01: ausschliesslich ARCHITECTURE.md ergaenzt. Keine produktive
+Aenderung, keine Transportversions- oder package.json-Aenderung, kein
+neuer Testlauf. Die damals offenen Bedienungsentwuerfe wurden mit den
+in Paket 02 dokumentierten Entscheidungen abgestimmt.
+
+
+V0.5.8 - Paket 02: Vollstaendige semantische Diagnosecodeweitergabe
+-----------------------------------------------------------------
+
+Validator.addSemanticDiagnostics uebernimmt nun diagnostic.code fuer
+jede semantische Diagnose unveraendert in ProblemOptions. Alle 141
+bestehenden Codes sind damit auf diesem Pfad weitergabefaehig. Es gibt
+keine textbasierte Zuordnung, keine neuen Codes und keine Aenderung der
+semantischen Pruefregeln. Schweregrade, Tags, Primaerpositionen,
+Include-Provenienz und die bisherige CASE-spezifische Weitergabe von
+Related Locations bleiben unveraendert. Andere semantische Related
+Locations verbleiben wie zuvor im SemanticContext; deren generelle
+Publikation ist nicht Bestandteil dieses Pakets.
+
+ProblemCollection, AnalysisResultTransport und DiagnosticMapper besitzen
+bereits die erforderlichen Felder. Keine Aenderung des Wire-Formats,
+keine Transportversionsaenderung, keine Anpassung von package.json.
+DiagnosticPublicationManager konsolidiert unveraendert nur UnusedSymbol
+und preproc.unused-macro bei nachgewiesener projektweiter Verwendung.
+Gleichlautende Diagnosen mit verschiedenen Codes bleiben in der Uebersicht
+getrennt, gleiche Codes mit sonst identischer Darstellung werden wie
+bisher gruppiert. Noch keine Benutzer-Unterdrueckung, keine Ersatz-Hints.
+
+Regressionen: Diagnosepraesentation prueft explizite Codes und die
+Paritaet aller in den Testprogrammen auftretenden semantischen Diagnosen
+vor und nach dem Transport. Originalcompilerproben pruefen zusaetzlich
+den Code publizierbarer semantischer Warnungen auf Problem-Ebene.
+Include-Kontext-Tests pruefen Fehler- und Warnungscodes nach Transport,
+Mapping und Publikation; ein Gruppierungstest unterscheidet fachliche
+Codes bei identischer Meldung und Position.
+
+Pruefung im bereitgestellten Arbeitsstand: 187/187 Tests der
+Diagnosepraesentation und RTOS-UH-Compiler-/Operatorproben bestanden
+(mit globalem ts-node im Transpile-only-Modus). 50/50 Tests der vier
+LSP-Diagnosesuiten bestanden mit temporaeren Test-Doubles fuer die
+fehlenden LSP-Konstanten und TextDocument; diese Hilfen werden nicht
+mitgeliefert. npm ci scheiterte an EAI_AGAIN beim Registry-Zugriff.
+Regulaerer Typecheck, Build, vollstaendiger Testlauf und echter
+VS-Code-/Worker-Betrieb sind nicht verifiziert. HTTP-Server nicht
+bearbeitet und in diesem Paket nicht erneut analysiert.
+
+
+V0.5.8 - Paket 03: Stabile nichtsemantische Diagnosecodes
+--------------------------------------------------------
+
+LexerDiagnosticCode (9), ParserDiagnosticCode (150) und
+PreprocDiagnosticCode (32) sind nach dem Vorbild von
+SemanticDiagnosticCode eigene String-Enums in den verantwortlichen
+Phasen. Zusammen mit den unveraenderten 141 semantischen Codes stehen
+332 stabile Identitaeten zur Verfuegung, davon 190 neu in Paket 03.
+Der bestehende Wert preproc.unused-macro bleibt erhalten; die bisherige
+Exportkonstante verweist auf PreprocDiagnosticCode.UnusedMacro.
+DIAGNOSTIC_CODES.md dokumentiert alle Codes, die Schweregrade der
+nichtsemantischen Codes und die jeweiligen autoritativen Enum-Dateien.
+
+Die Codes werden an den fachlichen Erzeugungsstellen gesetzt. Es gibt
+keine Klassifikation anhand von Meldungstext, Datei-/Zeilennummern oder
+nachtraeglicher Inspektion der fertigen ProblemCollection. Wiederholte
+fachlich gleiche Pruefungen teilen sich einen Code. Die allgemeinen
+ParserBase-Erwartungen klassifizieren die erwartete Tokenart; bei einem
+einzelnen Trennzeichen unterscheidet expectOperator dieses anhand der
+Grammatikanforderung (z.B. expected-semicolon). Frei formulierte
+Meldungen koennen den Code nicht aendern. Direktiven-Syntax im Parser
+und Ausfuehrungsdiagnosen des Praeprozessors behalten ihre jeweilige
+Phasenidentitaet. Fachlich spezifische Grammatikfehler haben eigene Codes.
+
+Auch die Makroexpansion (Callback transportiert den Code zusaetzlich zum
+bisherigen Ort und Text), die Compiler-INCLUDE-Ausfuehrung und die
+internen Compilerbedingungen reichen ihre Codes explizit weiter. Die
+Include-Provenienz bleibt erhalten. Der Validator kennzeichnet die
+beiden vorhandenen Inaktivitaets-Hints mit preproc.inactive-code bzw.
+preproc.inactive-compiler-code, unter Beibehaltung von Hint und
+Unnecessary. Die spaetere Publikationspolicy kann sie somit von reinen
+Darstellungsdiagnosen unterscheiden. Der DiagnosticPublicationManager
+selbst bleibt in diesem Paket unveraendert. Keine Aenderung von
+Analyseergebnissen, Meldungstexten, Schweregraden, Tags, Quelltextorten,
+Recovery, Transportformaten oder package.json; keine Unterdrueckung.
+ProblemOptions.code bleibt optional fuer Infrastruktur und Testobjekte;
+die vorhandenen produktiven Diagnose-Erzeugungsstellen setzen es.
+
+Regressionen: Diagnosepraesentation prueft alle im Testkorpus
+auftretenden Codes gegen die vier Enums, Eindeutigkeit der Codes,
+Warnungs- und Hint-Identitaeten, Meldungen, Schweregrade, Positionen,
+Tags sowie Transport-Roundtrip. Makroexpansion prueft Zyklus- und
+Tiefenfehler getrennt. LSP-Tests pruefen die Codes der Inaktivitaets-
+markierungen nach Mapping und Kontextauswahl.
+
+Pruefung im bereitgestellten Arbeitsstand: 780/780 Tests der ausgefuehrten
+Lexer-, Parser-, Preproc-, Validator- und LSP-Suiten bestanden (globales
+TypeScript/ts-node transpile-only; fuer fehlende LSP-Konstanten und
+TextDocument die temporaeren Test-Doubles aus Paket 02). Eine zusaetzliche
+LSP-Suite (analysisResultProviderParity.test.ts) konnte wegen des fehlenden
+Moduls vscode-languageserver nicht geladen werden. Der regulaere
+Typecheck und Build bleiben wegen fehlender Projektabhaengigkeiten
+unverifiziert; der versuchte globale Typecheck meldet Fehler, insbesondere
+fehlende LSP-/VS-Code-Typen und Folgefehler. Keine Test-Doubles im Paket.
+HTTP-Server weder veraendert noch erneut analysiert.
+
+
+V0.5.8 - Paket 04: Unterdrueckungspolicy und Publikationsintegration
+-----------------------------------------------------------------
+
+DiagnosticSuppressionPolicy ist ein eigenstaendiger LSP-Baustein. Seine
+normalisierten DiagnosticSuppressionRules enthalten genau einen stabilen
+Code und eine exakte physische Source-URI; optional eine Unit-URI,
+eine Include-Occurrence-ID und einen halb-offenen LSP-Quelltextbereich.
+Entscheidend ist der Start der Primaerdiagnose, nicht ein Related Location,
+ein Include-Aufruf oder eine Ueberlappung am Ende der Diagnose. Ein
+fehlender Occurrence-Filter gilt fuer alle passenden Ausfuehrungen;
+null bezeichnet explizit die Root-Ausfuehrung (nur bei gleicher Source-
+und Unit-URI). Ein nicht eindeutig einer Include-Ausfuehrung zugeordneter
+Diagnosebeitrag erfuellt keine Regel fuer eine konkrete Occurrence-ID.
+Es gibt kein implizites Wildcard-Matching. Die spaeteren Adapter muessen
+Dateimuster bzw. Quelltextdirektiven in diesen physischen Geltungsbereich
+aufloesen; sie sind noch nicht Bestandteil dieses Pakets.
+
+Die Policy indiziert gueltige Regeln nach Source-URI und kopiert deren
+Bereiche. Sie kennt die stabilen Codes aus den vier autoritativen Enums
+und stellt isKnownDiagnosticCode fuer die Adapter bereit. Unbekannte
+Codes und ungueltige normalisierte Regeln werden einzeln verworfen und
+mit Index und Grund in rejectedRules gemeldet. Die Rueckmeldung an den
+Anwender erfolgt erst in den Settings-/Quelltextadaptern (Pakete 05/06).
+Der Schweregrad der tatsaechlichen Diagnose wird bei jeder Entscheidung
+geprueft: ausschliesslich Warning ist unterdrueckbar. Ein passender Code
+allein reicht nicht aus; Error, Information, Hint und Diagnosen ohne
+bekannten String-Code werden durch keine Regel unterdrueckt.
+
+DiagnosticPublicationManager.setSuppressionPolicy ersetzt die globale
+Policy fuer Projekt-/Dateiregeln und publiziert die gespeicherten Unit-
+Ergebnisse erneut, ohne Analyse, ohne Wechsel der Kontextauswahl und
+unter Beachtung von lastSent. Der optionale sechste publish-Parameter
+sourceSuppressionPolicy wird zusammen mit der jeweiligen Unit gespeichert
+und bei deren Ersetzung oder Entfernung ebenfalls ersetzt bzw. entfernt.
+Das ist der Anschluss fuer spaetere versionsgebundene Quelltextregeln;
+die Erkennung und Auswertung aktiver Kommentare bleibt Paket 06.
+Projekt- und Quelltextregeln wirken additiv, ohne gegenseitiges Aufheben.
+Standardmaessig ist die globale Policy leer und keine Unit-Policy gesetzt;
+der bestehende Aufruf in server.ts bleibt unveraendert. Paket 04 bietet
+also noch keine Anwenderkonfiguration. Paket 05 muss die Projektpolicy
+auch bei Aenderung der bekannten physischen Quellen aktualisieren.
+
+Die bisherigen Project-Used-Nachweise und die Auswahl der tatsaechlichen
+Include-Ausfuehrung werden vor der Darstellung beruecksichtigt.
+Unterdrueckte Beitraege werden vor Gruppierung/Herkunftszaehlung aus der
+Uebersicht entfernt. Dort entsteht keine neue Abdunkelung. In einer
+bisher abdunkelnden Darstellung (gewaehlter bzw. eindeutiger Kontext)
+wird eine unterdrueckte Warning mit Unnecessary als reine LSP-Ersatz-
+Diagnose mit Hint veroeffentlicht. Code, Text, Range und Tags bleiben
+identisch; eine Warning ohne Unnecessary entfaellt vollstaendig.
+Die Ersatzdiagnose wird nie als Unit-Beitrag gespeichert und nimmt
+nicht an der kontextuebergreifenden Gruppierung teil. Inaktivitaets-Hints
+werden in der Uebersicht anhand der beiden PreprocDiagnosticCode-Werte
+identifiziert, nicht allein anhand von Hint + Unnecessary. Die
+bestehende Sichtbarkeit echter Fehler aus allen Units bleibt unveraendert.
+Andere (zukuenftige) Hints werden nicht als Inaktivitaet fehlklassifiziert.
+
+Keine Aenderung der Analyse, Symbol-/Makroverwendungen, Compilerpruefungen,
+Transportformate, Transportversionen oder package.json. Die lokale
+Typverengung beim Zugriff auf previousSelection wurde in der bereits
+geaenderten Publikationsklasse explizit formuliert, um die bisherige
+Union mit dem leeren String zu vermeiden.
+
+Regressionen: 12 neue Tests fuer exakte Codes/Schweregrade, Primaerort,
+halb-offene Bereiche, ungueltige Regeln, Policy-Snapshots, Occurrence-
+Geltung, Wiederpublikation, additive Policies, Inaktivitaet, Kontext-
+Herkunft und Unit-Wechsel. Ein echter Validator-/Transport-Test prueft
+zusaetzlich die unveraenderten Analyseergebnisse und Document Highlights
+bei Unterdrueckung und Wiederherstellung. Bestehende Inaktivitaets-
+Testobjekte verwenden nun den in Paket 03 eingefuehrten Code.
+Pruefung: 792/792 ausgefuehrte Tests in Lexer-, Parser-, Preproc-,
+Validator- und LSP-Suiten (globales ts-node, transpile-only; temporaere
+LSP-Test-Doubles wie in Paket 02/03). Der erste breitere Testlauf mit
+separaten Prozessen wurde wegen Zeitlimits abgebrochen; die genannten
+792 stammen aus dem vollstaendig beendeten gemeinsamen Testprozess.
+analysisResultProviderParity.test.ts und weitere nicht ausgefuehrte
+Suiten sind darin nicht enthalten. npm run typecheck bleibt wegen
+fehlender Projektabhaengigkeiten (LSP-/VS-Code-/Node-Typen und Folgefehler)
+unverifiziert; kein regulaerer Build oder echter VS-Code-Client-Test.
+Die Darstellung von Hint + Unnecessary (Problems, Hover, Abdunkelung)
+ist lokal praktisch zu bestaetigen; das LSP-Ergebnis allein beweist
+nicht das Verhalten des Editors. Keine Test-Doubles im Paket.
+HTTP-Server weder veraendert noch erneut analysiert.
+
+
+V0.5.8 - Paket 05: Projekt- und dateibezogene Diagnoseunterdrueckung
+-----------------------------------------------------------------
+
+Die ressourcenbezogene VS-Code-Einstellung pearl.diagnostics.suppress
+ist jetzt in package.json als Array von Objekten mit verpflichtendem,
+nicht leerem codes-Array und optionalem, nicht leerem files-Array
+registriert; Default ist []. Es gibt keine neuen Paketabhaengigkeiten
+und keine Versionsaenderung. README.md beschreibt die Bedienung.
+Beispiel:
+
+    {"pearl.diagnostics.suppress": [
+        {"files": ["Include/API/**"],
+         "codes": ["semantic.unused-symbol", "preproc.unused-macro"]}
+    ]}
+
+SettingsManager fragt diese Einstellung getrennt von den
+Compiler-/Worker-Einstellungen und pro physischem Workspace-Ordner ab.
+Die effektive Konfiguration des tiefsten enthaltenden Workspace-Ordners
+ist massgeblich, nicht der Workspace der einbindenden Unit. Regeln ohne
+files gelten im ganzen betreffenden Ordner. Ausserhalb aller Workspace-
+Ordner greift in einem Folder-Workspace keine Projektregel, auch keine
+Regel ohne files. Im Open-File-Modus ohne Workspace wird die ungebundene
+Konfiguration abgefragt; nur Regeln ohne files koennen dort wirken.
+Diese konservative Behandlung externer Dateien ist eine konkrete
+Entscheidung dieses Pakets. Es wird keine implizite Wurzel aus dem Pfad
+der geoeffneten oder einbindenden Datei abgeleitet.
+
+ProjectDiagnosticSuppressionSettings validiert unbekannte Eingaben und
+loest die Muster nur fuer bekannte physische Source-URIs in exakte
+DiagnosticSuppressionRules auf. Die Pfade werden mit den bestehenden
+URI-Hilfen dekodiert und mit path.relative relativ zum Workspace
+bestimmt. Das Matching ist lexikalisch (kein realpath und kein
+Dateisystemscan) und nutzt / als plattformunabhaengiges Trennzeichen.
+Muster sind gross-/kleinschreibungssensitiv; * und ? gelten innerhalb
+von Segmenten, ** als vollstaendiges Segment fuer null oder mehr
+Segmente. Absolute Pfade, leere Segmente, . und .., Backslashes,
+Zeichenklassen und Brace-Expansion sind ausgeschlossen. Wildcards in
+Diagnosecodes werden nicht interpretiert. Ein ungueltiges files-Array
+verwirft die ganze Regel, niemals die Dateibeschraenkung allein.
+Unbekannte Codes werden einzeln verworfen; gueltige Geschwistercodes
+bleiben verwendbar. Unerwartete Eigenschaften oder strukturell
+ungueltige Regeln werden verworfen. Konfigurationsfehler werden mit
+Ordner und Regelnummer im LSP-Ausgabekanal gemeldet, nicht als PEARL-
+Compilerdiagnosen. Ob ein bekannter Code im konkreten Fall eine
+unterdrueckbare Warning bezeichnet, entscheidet unveraendert die
+DiagnosticSuppressionPolicy anhand des tatsaechlichen Schweregrades.
+Mehrfach passende Projektregeln wirken additiv, Duplikate werden
+zusammengefasst. Keine Vererbung ueber Include-Grenzen.
+
+ProjectDiagnosticSuppressionController verwaltet die geladenen
+Settings-Snapshots. Generationen verhindern, dass alte asynchrone
+Antworten neuere Settings ersetzen; fehlgeschlagene Abfragen lassen
+Diagnosen fuer den betroffenen Ordner sichtbar. Bei Aenderung der
+Workspace-Zugehoerigkeit werden alte Regeln sofort verworfen, bevor
+die neuen Ordnersettings geladen sind. Vor der ersten Publikation
+einer neuen Unit wird deren gesamter physischer Quellenbestand in die
+Policy einbezogen (auch Sources ohne Diagnosen). Nach Unit-Ersetzung
+und Unit-Entfernung wird der Bestand bereinigt. Solange die asynchrone
+Konfiguration noch nicht vorliegt, kann die urspruengliche Warnung
+sichtbar sein; eine erneute Publikation korrigiert die Darstellung.
+Unveraenderte Source-Mengen bzw. normalisierte Regel-Snapshots werden
+nicht erneut angewendet. DiagnosticSuppressionPolicy.changedSourcesFrom
+und DiagnosticPublicationManager.getKnownSourceUris erlauben die
+Wiederpublikation nur der von geaenderten Regeln betroffenen bekannten
+physischen Dateien. lastSent bleibt als weitere Publikationssicherung.
+
+Der VS-Code-Client nutzt weiterhin die bestehende Middleware und
+AnalysisWorkerConfigurationCoordinator fuer die Reihenfolge der
+Konfigurationsbenachrichtigungen. SettingsManager registriert die
+bisherigen sieben Einstellungen getrennt von
+pearl.diagnostics.suppress. Nur die separate Registrierung der
+Unterdrueckung wird von der Middleware in die interne Notification
+pearl/diagnosticSuppressionConfigurationChanged umgesetzt. Ihr Handler
+laedt die Projektpolicy neu, ohne Validator-Invalidierung, Analyse-
+Scheduling, Folder-Discovery oder erzwungenen Worker-Neustart. Bei
+Aenderung anderer Einstellungen bleibt der bisherige Pfad erhalten;
+bei allgemeinen LSP-Notifications ohne eindeutige Kategorie wird
+konservativ auch wie bisher neu analysiert. Bei mehreren gleichzeitig
+geaenderten Kategorien gilt dies ebenfalls. Die gemeinsame Konstante
+und Erkennung befinden sich in diagnosticSuppressionConfigurationProtocol.
+Der Compiler-Settings-Snapshot wird explizit ohne diagnostics an den
+Executor uebergeben; keine Erweiterung von PearlSettings oder Transport.
+Der Quelltextkommentar-Adapter bleibt Paket 06.
+
+Regressionen: 13 neue Tests pruefen Mustersyntax, exakte Dateigrenzen,
+Multi-Root und externe Quellen, Open-File-Modus, Fehlerbehandlung,
+Duplikate, spaet entdeckte Quellen, Wiederpublikation, Scope-Aenderungen,
+veraltete Antworten, Shutdown, getrennte Abfragen und Registrierung.
+829/829 ausgefuehrte Tests bestanden: der gemeinsame Testlauf aus
+Paket 04 sowie die neuen Settings-Tests, bestehende Settings-Tests
+und Client-Tests des AnalysisWorkerConfigurationCoordinator. Globales
+ts-node im Transpile-only-Modus; temporaere LSP-Test-Doubles wie in
+Paket 04, ergaenzt um die Konfigurationsnotification-Konstante. Der
+regulaere Typecheck bleibt wegen fehlender VS-Code-/LSP-Typen und
+weiterer Ausgangsfehler unverifiziert. Kein regulaerer Build oder
+realer VS-Code-Test; insbesondere dynamische Registrierung, tatsaechliche
+Konfigurationszustellung und die optische Hint-Darstellung muessen lokal
+bestaetigt werden. Keine Test-Doubles im Paket. HTTP-Server nicht
+bearbeitet; nur die Archiv-Dateiliste fuer ein Anwendungsbeispiel
+eingesehen.
+
+
+V0.5.8 - Paket 05a: Globaler Unused-Warnungsschalter
+--------------------------------------------------
+
+pearl.warnOnCharTruncation (Default true) bleibt aus Kompatibilitaets-
+gruenden unveraendert ein semantischer Schalter. Neu ist die ressourcen-
+bezogene boolesche Einstellung pearl.warnUnusedSymbol (Default true).
+Nur ein explizites false erzeugt eine zusaetzliche Projektregel ohne
+Dateimuster fuer semantic.unused-symbol. Die Einstellung verwendet die
+physische Workspace-Zuordnung, die additive Regelkomposition und die
+bisherigen Dimming-Regeln aus Paket 05. Externe Dateien ausserhalb des
+Workspace bleiben ausgenommen; ohne Workspace gelten ungebundene
+Settings. true hebt keine anderweitige Unterdrueckungsregel auf.
+WrittenButNeverRead, ReadButNeverWritten und UnusedMacro bleiben separat
+steuerbar. Keine Aenderung der Analyse oder der CrossUnitUnusedFacts.
+
+SettingsManager fragt beide reinen Publikationseinstellungen getrennt
+ab, registriert sie aber gemeinsam in einer von den Compiler-Settings
+getrennten LSP-Konfigurationsregistrierung. Die bestehende interne
+Notification gilt fuer jede nichtleere Teilmenge dieser beiden Keys.
+Projektregeln und Unused-Schalter werden unabhaengig geladen; ein Fehler
+einer Abfrage verwirft nicht die gueltigen Regeln der anderen. Ungueltige
+Schalterwerte werden gemeldet und nicht als false interpretiert.
+Der neue Schalter ist nicht Teil von PearlSettings und wird wie diagnostics
+vor Uebergabe des Settings-Snapshots an den Executor entfernt.
+
+Gezielte Tests: bestehende CHAR-Truncation-Tests, Settings-/Policy-Tests,
+auch fuer erneute Publikation, Scope, unabhaengige Ladefehler und
+unveraenderte sonstige Warnungen. Transpile-only mit temporaeren
+LSP-Test-Doubles wie in Paket 05. Kein regulaerer Typecheck, Build oder
+realer VS-Code-Test in dieser Umgebung. HTTP-Server nicht geaendert.
+
+
+V0.5.8 - Paket 05b: Einheitliche Diagnosekonfiguration
+-----------------------------------------------------
+
+Dieser Abschnitt revidiert die historischen Entscheidungen aus Paket 01,
+05 und 05a zur Beibehaltung des semantischen CHAR-Truncation-Schalters
+und zu den bisherigen Einstellungsnamen. Verbindlich sind jetzt:
+
+    pearl.diagnostics.disableCharTruncation (boolean, Default false)
+    pearl.diagnostics.disableUnusedSymbol (boolean, Default false)
+    pearl.diagnostics.disable (Array, Default [])
+
+Vor dem ersten offiziellen Release bewusst keine Kompatibilitaetsaliasse,
+Fallbacks oder automatische Migration. Nur explizites true eines
+booleschen Schalters erzeugt eine zusaetzliche Projektregel ohne files:
+semantic.possible-character-truncation bzw. semantic.unused-symbol.
+Alle drei Einstellungen sind ressourcenbezogen; dieselben Scope-Grenzen,
+Validierung, additive Regelkomposition und Publikationsregeln gelten.
+false hebt keine andere Regel auf. Die Abfragen sind unabhaengig;
+ungueltige Werte oder fehlgeschlagene Abfragen werden gemeldet und
+verwerfen nicht die gueltigen Regeln der anderen Einstellungen.
+
+Der Compiler liefert CHAR-Truncation-Diagnosen immer. PearlSettings,
+defaultSettings, CompilerFirstPass, SemanticAnalysisOptions und
+SemanticAnalysisState besitzen keinen Warnungsschalter mehr. Zuweisung,
+Argument- und RETURN-Pruefungen bleiben unveraendert. SettingsManager
+projiziert den gesamten pearl-Settings-Abschnitt explizit auf die in
+PearlSettings deklarierten Analysefelder; auch alte oder unbekannte
+Publikationseinstellungen gelangen nicht zum Executor. Keine neue
+Transportstruktur und keine Aenderung der Analyseergebnisversion.
+
+Alle drei Publikationseinstellungen werden zusammen getrennt von den
+Analyse-Settings registriert; jede nichtleere Teilmenge dieser Keys
+verwendet die bestehende interne Notification. Aenderungen erfordern
+keine erneute Analyse oder einen Worker-Neustart. Der normale Fallback
+fuer allgemeine LSP-Konfigurationsbenachrichtigungen bleibt erhalten.
+Die physische Workspace-Zuordnung gilt nun auch fuer CHAR-Truncation:
+anders als beim alten Unit-bezogenen Schalter bleiben externe Dateien
+in einem Folder-Workspace von Projektregeln ausgenommen. Im Einzeldatei-
+betrieb gelten weiterhin die ungebundenen Settings.
+
+Praktischer Zwischenstand laut Anwender am HTTP-Server: der alte
+warnUnusedSymbol-Schalter reduzierte die Zahl der Warnungen von 275 auf
+112; die extern ueber eine Speicherkennung ausgewertete modulglobale
+Variable Version blieb trotz unterdrueckter Warnung abgedunkelt. Die
+gewuenschte Hint+Unnecessary-Darstellung ist damit im echten VS-Code-
+Client fuer diesen Fall bestaetigt. Keine Aenderung am HTTP-Server.
+
+Abgestimmter Direktivenumfang fuer Paket 06 (noch nicht implementiert):
+
+    disable           code [, code ...]
+    enable            code [, code ...]
+    disable-next      code [, code ...]
+    disable-next-line code [, code ...]
+
+Jeder Code wirkt unabhaengig; unbekannte Codes werden diagnostiziert,
+ohne die gueltigen Geschwistercodes aufzuheben. disable/enable wirken
+bereichsbezogen pro Code. disable-next-line meint exakt die unmittelbar
+folgende physische Zeile, auch wenn sie leer ist oder einen Kommentar
+enthaelt. disable-next ist der bevorzugte strukturbezogene Fall: die
+naechste vollstaendige syntaktische Konstruktion (z.B. DCL, SPC, TYPE,
+PUT/GET samt mehrzeiliger Formatliste, BEGIN, IF, CASE, TASK, PROC) oder
+eine einzelne Praeprozessordirektive (z.B. #IF, #INCLUDE, #DEFINE).
+#IF erfasst nicht den gesamten bedingten Block, #INCLUDE erfasst nicht
+die eingebundene Datei. Kein Semikolon-Textscan: AST und vorhandene
+Praeprozessorstrukturen liefern die Grenzen. Die ausschliesslich physische
+Dateigueltigkeit, Kontextaktivitaet, Include-Provenienz und Bindung an
+das Analyseergebnis bleiben verbindlich. Zielknotenauswahl, Recovery,
+ueber Include-Grenzen verteilte Konstruktionen und eindeutige Provenienz
+sind in Paket 06 praezise festzulegen. Die Policy selbst bleibt gemeinsam.
+
+Regressionen: 1834/1834 ausgefuehrte Tests bestanden (Lexer, Parser,
+Praeprozessor, Validierung, LSP ohne AnalysisResultProviderParity,
+Semantik, Settings, AnalysisResult- und Graph-Transport, Client-Worker-
+Konfigurationskoordination, lokale Executor-/Snapshot-Tests). Vier
+zusaetzliche Settings-Tests pruefen identische Scope-/Publikationsregeln,
+additive Wirkung und Ladefehler, Ausschluss alter Settings aus den
+Analyse-Snapshots sowie eine echte CHAR-Diagnose durch Analyse,
+Transport, Unterdrueckung und Wiederpublikation ohne erneute Analyse.
+Die bisherigen semantischen Tests pruefen jetzt bedingungslose
+Diagnoseerzeugung. Testdaten fuer Worker und Transport wurden an
+PearlSettings angepasst. Globales ts-node, Transpile-only und temporaere
+LSP-Test-Doubles; keine echten Worker-Builds und kein regulaerer
+VS-Code-Client-Test dieses Pakets. Der regulaere Typecheck bleibt wegen
+fehlender Projektabhaengigkeiten und bestehender Ausgangsfehler offen.
+
+
+### V0.5.8 Paket 06 – Quelltextbezogene Diagnoseunterdrueckung
+
+Die in Paket 05b vereinbarten vier Direktiven sind implementiert. Die
+Unterdrueckung verbleibt in der LSP-Publikation; der Compiler kennt weder
+pearl-lsp-Kommentarsyntax noch Diagnosecodes als Unterdrueckungsvorschrift.
+
+**Neutrale Quellsyntax-Metadaten.** SourceSyntaxSite beschreibt einen
+aktiven physischen Kommentar, eine vollstaendige Parserproduktion oder
+einen einzelnen Praeprozessor-Direktivenrahmen. Die Quelldatei ist dabei
+die konkrete Source-Instanz der Ausfuehrung, nicht nur deren URI.
+SourceSyntaxCollector zeichnet an bestehenden Parser-Dispatchpunkten
+konsumierte Token-Grenzen auf. Er ergaenzt die AST-Struktur, weil die
+AST-Knoten nicht allgemein den abschliessenden Trenner repraesentieren.
+Keine zweite Grammatik, kein Semikolon-Textscan. Lookahead allein erfasst
+keine Produktion. Nur erfolgreich gelieferte, mit Semikolon abgeschlossene
+Produktionen ohne neu gemeldete Parserfehler werden als Konstruktion
+registriert. Parser-Recovery darf kein spaeteres Ziel ersatzweise waehlen.
+Gleich beginnende vollstaendige Konstruktionen werden nach der aeussersten
+Grenze ausgewertet; ein Direktivenrahmen hat bei gleichem Start Vorrang.
+Externe Direktiven werden mit ihren physischen Zeilengrenzen aufgezeichnet,
+interne mit ihren vorhandenen CompilerDirectiveSyntax-Grenzen. Sie erfassen
+nie automatisch den bedingten Block oder die inkludierte Datei.
+
+SourceSyntaxProjector projiziert erst nach Abschluss des Compiler-Eingangs
+ueber dessen Source-Fragmente in physische Bereiche. Ein indexierter
+Fragmentzugriff vermeidet wiederholtes Durchlaufen der Expansion.
+Konstruktionen mit wechselnder Source-Instanz, nicht monotoner Zuordnung
+oder angeschnittenem generiertem Fragment werden nicht als Ziele geliefert.
+Kommentare erfordern exakte, nicht generierte Projektion. Bei extern
+praeprozessierten Dateien muss derselbe physische Kommentar in beiden
+aktiven lexikalischen Phasen vorhanden sein. Intern inkludierte Dateien
+werden direkt ueber die Compilerphase erfasst. Switched-Comment-Payloads
+sind keine physischen Suppression-Kommentare. Die Snapshot-Discovery braucht
+keine Syntaxprojektion; die regulaere Validierung erfasst sie. AST und
+semantische Analysestrukturen bleiben unveraendert. Analysis.sourceSyntax
+wird mit dem regulaeren Analyseergebnis transportiert; die
+ANALYSIS_RESULT_TRANSPORT_VERSION steigt von 10 auf 11. Die Source-Identitaet
+und der physische Bereich werden im bestehenden Source-Graph transportiert.
+
+**LSP-Resolver.** SourceDiagnosticSuppressionResolver arbeitet ausschliesslich
+auf dem abgeschlossenen Analyseergebnis. Keine erneute Lexik/Grammatik,
+kein Dateizugriff und kein Zugriff auf den momentan selektierten Editor.
+Regeln werden pro Source-Instanz und eindeutiger Unit-/Occurrence-Provenienz
+gebildet. Bei nicht eindeutiger Provenienz bleiben Warnungen sichtbar.
+Regelbereiche sind halboffen und beziehen sich auf den primaeren Startort.
+Disable ist idempotent pro Code; enable schliesst genau den offenen Bereich.
+Next ueberspringt nur Leerraum und nachweislich aktive physische Kommentare;
+kein Ueberspringen ungueltiger Token, inaktiver Direktiven oder Scope-Enden.
+Next-line meint die physische Folgezeile nach dem Kommentarende, mit LF,
+CRLF und CR. Eine fehlende Folgezeile ist wirkungslos. Ein fehlendes Next-Ziel
+ist ein lokaler LSP-Fehler. Bei mehrzeiligen Blockkommentaren ist das Ende
+des Kommentars massgeblich. Alle Regeln werden additiv normalisiert. Der
+Resolver erzeugt separate LSP-Fehler fuer fehlerhafte Syntax, unbekannte
+Codes, fehlendes Next-Ziel und enable ohne disable. Sie werden an der
+Publikationsschnittstelle zusammen mit den gemappten Compilerdiagnosen
+uebergeben, aber niemals im Compiler-ProblemCollection gespeichert. Die
+vier LSP-Codes gehoeren zum gemeinsamen bekannten Codebestand; ihre
+Error-Severity verhindert jede Unterdrueckung.
+
+**Makro-Provenienz.** Die Warnungen MacroRedefined und MacroNotDefined
+tragen jetzt bei externer Include-Ausfuehrung die Occurrence-ID. Die
+bestehende UnusedMacro-Aggregation pro physischer Definitionsstelle bleibt
+bestehen. Eine Source-Regel darf deren ungebundenen Warnungsbeitrag nur dann
+unterdruecken, wenn alle ausgefuehrten Definitionen der Stelle nachweislich
+von passenden lokalen Regeln erfasst sind. Teilweise Unterdrueckung einer
+solchen Sammelwarnung fuehrt nicht zu deren Verschwinden. Projektregeln
+bleiben hiervon unabhaengig. Bei Ersetzung/Entfernung einer Unit werden
+Source-Regeln und Feedback zusammen mit den Diagnosen ersetzt/entfernt.
+
+Praktische Bestaetigung von Paket 05b durch den Anwender am HTTP-Server:
+275, 260 und 112 Warnungen je nach Konfiguration; Unused-Abdunkelung bereits
+in echtem VS Code bestaetigt. Paket 06 veraendert den HTTP-Server nicht.
+
+Regressionen: 21 neue Integrationstests mit echter Analyse und Transport,
+1976/1976 ausgefuehrte Tests insgesamt. Geprueft: Bereichsregeln,
+Next-Line mit LF/CRLF/CR, Next mit DCL, PROC, PUT/GET und Praeprozessor,
+externe/interne Includes, mehrfache Ausfuehrung, inaktive Bereiche,
+Makro-generierte Kommentare, fehlerhafte und dateiuebergreifende Ziele,
+Makro-Aggregation, nicht unterdrueckbare Fehler, Dimming und Ersetzung der
+Regeln. Globales ts-node, Transpile-only und temporaere LSP-Test-Doubles.
+Regulaerer Typecheck/Build und echte Worker-/VS-Code-Integration bleiben
+lokal zu bestaetigen; fehlende Projektabhaengigkeiten und vorbestehende
+Typecheck-Fehler im FormatListParser. Keine Test-Doubles im Lieferarchiv.
+
+### V0.5.8 Paket 07 - Gesamtpruefung und Abschluss
+
+Die einheitliche Diagnoseunterdrueckung ist funktional abgeschlossen.
+Paket 07 aendert keine produktiven Sprachregeln, Policy, Settings,
+Transportstrukturen oder Versionsnummer. Die README beschreibt die
+endgueltigen drei Settings, die manuelle Umstellung frueherer Test-
+installationen und alle vier Kommentardirektiven. Ein offener disable-
+Bereich in der einbindenden Datei bleibt nach einem INCLUDE bis enable
+oder Dateiende wirksam; in der inkludierten Datei gilt ausschliesslich
+deren eigener Kontext. Eine weitere Integration prueft diesen Fall
+zusammen mit der additiven Projektunterdrueckung und Wiederpublikation.
+
+Der Diagnosecode-Katalog dokumentiert exakt die 336 Enum-Werte (9 Lexer,
+150 Parser, 32 Praeprozessor, 141 Semantik, 4 LSP). 27 Codes besitzen
+im aktuellen produktiven Quelltext Warning-Erzeugungsstellen (1 Parser,
+3 Praeprozessor, 23 Semantik). Die Kennzeichnung im Katalog ist eine
+Quelltextinventur, keine zweite Laufzeitklassifikation. Entscheidend
+bleibt ausschliesslich die tatsaechliche Severity in der gemeinsamen
+Policy. Insbesondere TimeResolutionLoss ist ein Error. Zwei weitere
+Tests vergleichen alle fuenf Enums mit dem Katalog und der Policy und
+pruefen die Schweregradgrenze fuer jeden bekannten Code. Kein Wildcard-
+Code und keine Unterdrueckung von Error, Information oder Hint.
+
+**HTTP-Referenzanalyse.** Unveraendertes separates Anwenderarchiv
+HTTPSERV.tar(4).gz, alle 35 Dateien bytegenau gegen das Archiv geprueft.
+Drei Uebersetzungseinheiten, defaultSettings (PowerPC, keine externen
+Makros), Dateiaufloesung im externen Linux-Testadapter case-insensitiv
+wie fuer die Windows-Pfade des Projekts erforderlich; keine Aenderung
+am produktiven Include-Resolver. Keine Kopie von HTTP-Quelltexten im
+Repository. Der Testadapter las die Dateien und verwendete Validator,
+AnalysisResult-Transport, DiagnosticMapper, CrossUnitUnusedFacts,
+SourceDiagnosticSuppressionResolver, DiagnosticPublicationManager und
+ProjectDiagnosticSuppressionController. Alle drei Analyseergebnisse
+vor/nach Transport identisch (jeweils innerhalb ihrer Transportversion).
+
+Ungefilterte gemappte Diagnosen (Error / Warning / Hint):
+
+    Server/HTTPSERV.P   0 / 195 / 150
+    Server/HTTP_INI.P  48 /  11 /   5
+    Include/HTTPLIB.P   6 /  24 /  36
+    Summe              54 / 230 / 191
+
+Alle 475 Diagnosen des Ausgangsstands (Paket 01) und des aktuellen
+Stands stimmen als Multimengen in Meldung, Schweregrad, physischer
+URI und Position, Tags und Related Information ueberein. Vergleich
+ignoriert nur Diagnosecode und interne Include-Occurrence-ID (bewusst
+ergaenzte Metadaten). Alle 475 aktuellen Diagnosen tragen Codes. Die
+54 Fehler der beiden weiteren Module sind bereits im Ausgangsstand
+vorhanden; sie werden nicht unterdrueckt und sind kein neuer Fehler
+der Diagnoseinfrastruktur. Dies ist keine Aussage zur Ursache oder
+zur tatsaechlichen RTOS-UH-Kompilierbarkeit dieser beiden Module.
+
+Nach gemeinsamer projektweiter Publikation (ohne explizite Kontextwahl):
+
+    Einstellung                Error  Warning  Hint  Error+Warning
+    keine                         54      221   189        275
+    disableCharTruncation         54      206   189        260
+    disableUnusedSymbol           54       58   350        112
+    beide                         54       43   350         97
+    Include/** Unused/Makro       54      141   267        195
+    alle Regeln entfernt          54      221   189        275
+    nur disable-next Version      54      220   190        274
+
+Die Anwenderzahlen 275, 260 und 112 sind damit exakt reproduziert: sie
+bezeichnen Fehler plus Warnungen, nicht ausschliesslich Warnungen.
+Das korrigiert die diesbezueglich unpraezise Formulierung in den
+vorherigen Paketberichten. Die 464 publizierten Diagnosen ohne Regeln
+sind gegen Paket 01 als Multimenge identisch (ausser den bewusst neuen
+Codes). 15 CHAR- und 163 Unused-Symbol-Warnungen entfallen entsprechend
+den Schaltern. 161 der 163 Unused-Symbol-Warnungen werden im eindeutigen
+Kontext als Hint mit Unnecessary erhalten; die verbleibenden zwei
+liegen in der Uebersicht ohne Abdunkelung. Die Analyseergebnisse bleiben
+bei allen Settings-Wechseln exakt unveraendert. Nach Ruecksetzen der
+Settings wird die gesamte urspruengliche Publikation wiederhergestellt.
+
+Der einzelne Kommentar vor der bestehenden DCL Version wurde nur in
+einer In-Memory-Dokumentversion eingefuegt; keine Datei wurde editiert.
+Genau eine Warnung entfaellt, Version behaelt denselben Code und das
+Unnecessary-Tag als Hint; Document Highlights und Referenzsuche
+liefern weiterhin je einen Treffer. Entfernen des Kommentars stellt
+auch hier die gesamte vorherige Publikation wieder her. Physische
+Zeilenpositionen verschieben sich beim Einfuegen naturgemaess. Die
+visuelle Hint-Abdunkelung und die drei Konfigurationszahlen wurden
+bereits vom Anwender im echten VS Code bestaetigt (Pakete 05a/05b).
+
+**Regression und Grenzen der Abnahme.** Abschliessender Lauf ueber
+224 Testdateien (227 vorhanden, drei Worker-Integrationsdateien
+separat): 2136/2136 bestandene Testfaelle einschliesslich aller 173
+Originalcompilerproben und der drei neuen Abschlussregressionen.
+Die Originalproben behalten ihre bisherigen expliziten Erwartungen;
+keine Verallgemeinerung zu vollstaendiger Sprachkompatibilitaet.
+Die Provider-Paritaet (Hover, Definition, Referenzen, Highlights,
+Folding, Signaturhilfe, Kontextwahl, semantische Tokens) ist enthalten.
+Globales ts-node / Transpile-only, externe minimale LSP-Konstanten und
+TextDocument-Testadapter; keine regulaeren Projektabhaengigkeiten.
+Ein frueherer Gesamtlauf mit unvollstaendigen Adaptern hatte 2124
+bestandene und acht durch fehlende Abhaengigkeiten/Adapter blockierte
+Testfaelle, eine nicht geladene Provider-Suite. Mit ergaenzten Adaptern
+bestanden auch die Konfigurationsregistrierung und die Provider-Suite.
+In diesem zweiten Lauf bestanden fuenf echte Worker-Szenarien mit
+externen Adaptern, einschliesslich Closed-World-Analyse, Fehlererholung,
+interner Includes, paralleler Requests und vier Workern beim Oeffnen
+eines Includes. Der Lauf wurde im weiteren Vier-Worker-Pool-Test durch
+das Umgebungslimit beendet; der nachfolgende Acht-Worker-Pool-Test
+wurde damit nicht abschliessend geprueft. Keine Addition ueberlappender
+Testlaeufe. Die regulaere Worker-Bundle-/VS-Code-Abnahme bleibt lokal.
+
+Vergleichender globaler TypeScript-Check gegen Paket 01: 1118 gegen
+1114 Ausgabezeilen; alle elf neu hinzukommenden Meldungszeilen sind
+fehlende LSP-Moduldeklarationen an neuen Importstellen (TS2307), 15
+bisherige Meldungszeilen entfallen. Kein regulaerer erfolgreicher
+Typecheck oder Build; vorbestehende Fehler und fehlende npm-Module
+bleiben offen. Die externe Testinfrastruktur ist nicht im Lieferarchiv.
+
+Der funktionale Entwicklungsumfang von V0.5.8 ist damit abgeschlossen;
+die lokale Freigabe mit den Originalabhaengigkeiten bleibt vorbehalten.

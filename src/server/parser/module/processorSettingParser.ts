@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../parserDiagnosticCode';
 import { SourceValue } from '../../core/sourceValue';
 import { ProcessorSettingNode } from '../../ast/module/processorSettingNode';
 import { ParserBase } from '../parserBase';
@@ -22,7 +23,7 @@ export class ProcessorSettingParser extends ParserBase {
         this.skipTrivia();
         const name = this.acceptIntegerLiteral() ?? this.acceptIdentifier();
         if (!name) {
-            this.problems.error(this.location(), 'Expected a processor designation after P=.');
+            this.problems.error(this.location(), 'Expected a processor designation after P=.', { code: ParserDiagnosticCode.ExpectedProcessorDesignation });
             this.synchronizeSetting();
             return new ProcessorSettingNode(keywordValue, error);
         }

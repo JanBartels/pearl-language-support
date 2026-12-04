@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { SourceValue } from "../../../core/sourceValue";
 import { RepetitionNode } from "../../../ast/problem/statements/repetitionNode";
 import { RepetitionForClauseNode } from "../../../ast/problem/statements/repetitionForClauseNode";
@@ -51,13 +52,14 @@ export class RepetitionParser extends ParserBase {
             }
 
             if (this.eof() || this.isHeaderBoundary()) {
-                this.problems.error(this.location(), "Expected 'REPEAT' in repetition.");
+                this.problems.error(this.location(), "Expected 'REPEAT' in repetition.", { code: ParserDiagnosticCode.ExpectedRepeat });
                 return undefined;
             }
 
             if (!this.isKeyword(HEADER_KEYWORDS)) {
                 this.problems.error(this.location(),
-                    `Unexpected '${this.tokenText()}' in repetition header.`);
+                    `Unexpected '${this.tokenText()}' in repetition header.`,
+                    { code: ParserDiagnosticCode.UnexpectedRepetitionHeaderToken });
                 header.push(this.tokenValue(this.current()));
                 this.next();
                 continue;
@@ -69,7 +71,8 @@ export class RepetitionParser extends ParserBase {
 
             if (order <= lastOrder) {
                 this.problems.error(this.location(),
-                    `Repetition clause '${keyword}' is repeated or out of order.`);
+                    `Repetition clause '${keyword}' is repeated or out of order.`,
+                    { code: ParserDiagnosticCode.InvalidRepetitionClauseOrder });
             }
             lastOrder = Math.max(lastOrder, order);
             this.next();
@@ -80,7 +83,7 @@ export class RepetitionParser extends ParserBase {
                 this.skipTrivia();
                 const variable = this.acceptIdentifier();
                 if (!variable) {
-                    this.problems.error(this.location(), "Expected a control variable after 'FOR'.");
+                    this.problems.error(this.location(), "Expected a control variable after 'FOR'.", { code: ParserDiagnosticCode.ExpectedControlVariable });
                 } else {
                     header.push(this.tokenValue(variable));
                 }
@@ -120,7 +123,7 @@ export class RepetitionParser extends ParserBase {
         }
 
         if (!repeatKeyword) {
-            this.problems.error(this.location(), "Expected 'REPEAT' in repetition.");
+            this.problems.error(this.location(), "Expected 'REPEAT' in repetition.", { code: ParserDiagnosticCode.ExpectedRepeat });
             return undefined;
         }
 
@@ -130,7 +133,7 @@ export class RepetitionParser extends ParserBase {
         const end = this.acceptKeyword("END");
 
         if (!end) {
-            this.problems.error(this.location(), "Expected 'END' after REPEAT body.");
+            this.problems.error(this.location(), "Expected 'END' after REPEAT body.", { code: ParserDiagnosticCode.ExpectedBodyEnd });
         }
 
         this.skipTrivia();

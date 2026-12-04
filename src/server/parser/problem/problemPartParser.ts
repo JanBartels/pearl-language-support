@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../parserDiagnosticCode';
 import { ParserBase } from "../parserBase";
 
 import { AstKind } from "../../ast/astKind";
@@ -59,9 +60,7 @@ export class ProblemPartParser extends ParserBase {
             }
 
             const typeDeclaration =
-                new TypeDeclarationParser(
-                    this.context
-                ).parse();
+                this.captureSourceSyntax(() => new TypeDeclarationParser(this.context).parse());
 
             if (typeDeclaration) {
                 node.addChild(typeDeclaration);
@@ -70,9 +69,7 @@ export class ProblemPartParser extends ParserBase {
             }
 
             const dclDeclaration =
-                new DclDeclarationParser(
-                    this.context
-                ).parse();
+                this.captureSourceSyntax(() => new DclDeclarationParser(this.context).parse());
 
             if (dclDeclaration) {
                 node.addChild(dclDeclaration);
@@ -81,9 +78,7 @@ export class ProblemPartParser extends ParserBase {
             }
 
             const spcDeclaration =
-                new SpcDeclarationParser(
-                    this.context
-                ).parse();
+                this.captureSourceSyntax(() => new SpcDeclarationParser(this.context).parse());
 
             if (spcDeclaration) {
                 node.addChild(spcDeclaration);
@@ -91,7 +86,7 @@ export class ProblemPartParser extends ParserBase {
                 continue;
             }
 
-            const operator = new OperatorDeclarationParser(this.context).parse();
+            const operator = this.captureSourceSyntax(() => new OperatorDeclarationParser(this.context).parse());
             if (operator) {
                 node.addChild(operator);
                 continue;
@@ -99,9 +94,7 @@ export class ProblemPartParser extends ParserBase {
 
             if (this.isIdentifier()) {
                 const namedDeclaration =
-                    new ProblemNamedDeclarationParser(
-                        this.context
-                    ).parse();
+                    this.captureSourceSyntax(() => new ProblemNamedDeclarationParser(this.context).parse());
 
                 if (namedDeclaration) {
                     node.addChild(namedDeclaration);
@@ -115,7 +108,8 @@ export class ProblemPartParser extends ParserBase {
 
             this.problems.error(
                 this.location(),
-                `Unsupported PROBLEM declaration '${this.tokenText()}'.`
+                `Unsupported PROBLEM declaration '${this.tokenText()}'.`,
+                { code: ParserDiagnosticCode.UnsupportedProblemDeclaration }
             );
 
             /*

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { TailParser } from '../../tailParser';
 import {
     ConstantFixedExpressionNode,
@@ -27,7 +28,8 @@ export class ConstantFixedExpressionTailParser extends TailParser {
             if (!term) {
                 this.problems.error(
                     this.location(),
-                    `Expected a constant FIXED term after '${this.tokenText(operator)}'.`
+                    `Expected a constant FIXED term after '${this.tokenText(operator)}'.`,
+                    { code: ParserDiagnosticCode.ExpectedConstantFixedTerm }
                 );
                 break;
             }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ParserBase } from '../../parserBase';
 
 import { SpcSemaAttributeNode } from '../../../ast/problem/specifications/spcSemaAttributeNode';
@@ -22,7 +23,7 @@ export class SpcSemaAttributeParser extends ParserBase {
         this.skipTrivia();
         const preset = this.acceptKeyword('PRESET');
         if (preset) {
-            this.problems.error(this.location(preset), 'The PRESET attribute is not allowed in SPC.');
+            this.problems.error(this.location(preset), 'The PRESET attribute is not allowed in SPC.', { code: ParserDiagnosticCode.PresetNotAllowedInSpecification });
             this.consumePresetValues();
 
             if (!global) {
@@ -40,7 +41,7 @@ export class SpcSemaAttributeParser extends ParserBase {
 
         const first = new ConstantFixedExpressionParser(this.context).parse();
         if (!first) {
-            this.problems.error(this.location(), 'Expected a constant FIXED expression in PRESET.');
+            this.problems.error(this.location(), 'Expected a constant FIXED expression in PRESET.', { code: ParserDiagnosticCode.ExpectedConstantFixedExpression });
             this.synchronize([')', 'GLOBAL', ';', 'TYPE', 'DCL', 'DECLARE', 'SPC', 'SPECIFY', 'MODEND']);
             this.acceptRightParenthesis();
             return;
@@ -51,7 +52,7 @@ export class SpcSemaAttributeParser extends ParserBase {
                 continue;
             }
 
-            this.problems.error(this.location(), "Expected a constant FIXED expression after ','.");
+            this.problems.error(this.location(), "Expected a constant FIXED expression after ','.", { code: ParserDiagnosticCode.ExpectedConstantFixedExpression });
             this.synchronize([')', 'GLOBAL', ';', 'TYPE', 'DCL', 'DECLARE', 'SPC', 'SPECIFY', 'MODEND']);
             break;
         }

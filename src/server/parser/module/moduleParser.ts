@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../parserDiagnosticCode';
 import { SourceValue } from '../../core/sourceValue';
 import { ParserBase } from '../parserBase';
 import { ModuleNode } from '../../ast/module/moduleNode';
@@ -56,7 +57,7 @@ export class ModuleParser extends ParserBase {
                 if (directives.process('module', definition => module.addHeaderChild(definition))) continue;
 
                 const command =
-                    new ShellCommandParser(this.context).parse();
+                    this.captureSourceSyntax(() => new ShellCommandParser(this.context).parse());
 
                 if (!command) {
                     break;
@@ -73,7 +74,7 @@ export class ModuleParser extends ParserBase {
                 if (directives.process('module', definition => module.addHeaderChild(definition))) continue;
 
                 const command =
-                    new ShellCommandParser(this.context).parse();
+                    this.captureSourceSyntax(() => new ShellCommandParser(this.context).parse());
 
                 if (!command) {
                     break;
@@ -81,7 +82,8 @@ export class ModuleParser extends ParserBase {
 
                 this.problems.error(
                     command.procedureName.location!,
-                    "Shell command declarations are only permitted in SHELLMODULE."
+                    "Shell command declarations are only permitted in SHELLMODULE.",
+                    { code: ParserDiagnosticCode.ShellCommandOutsideShellmodule }
                 );
             }
         }
@@ -126,7 +128,8 @@ export class ModuleParser extends ParserBase {
 
                 this.problems.error(
                     this.location(debug),
-                    "Expected DEBUG or ';' after MODEND."
+                    "Expected DEBUG or ';' after MODEND.",
+                    { code: ParserDiagnosticCode.ExpectedModendTerminator }
                 );
             }
         }

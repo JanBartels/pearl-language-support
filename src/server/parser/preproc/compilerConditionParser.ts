@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../parserDiagnosticCode';
 import type { CompilerConstantExpressionNode } from '../../ast/preproc/compilerConstantExpressionNode';
 import type { ProblemCollection } from '../../core/problemCollection';
 import type { SourceValue } from '../../core/sourceValue';
@@ -45,10 +46,10 @@ export class CompilerConditionParser extends ParserBase {
         }
         this.skipTrivia();
         if (!this.eof() && !this.hasProblemsSince(checkpoint)) {
-            this.problems.error(this.location(), `Unexpected token '${this.tokenText()}' in ${keyword.value}.`);
+            this.problems.error(this.location(), `Unexpected token '${this.tokenText()}' in ${keyword.value}.`, { code: ParserDiagnosticCode.UnexpectedCompilerDirectiveToken });
         }
         if (this.syntax.termination === 'next-directive' && !this.hasProblemsSince(checkpoint)) {
-            this.problems.error(this.location(), `Expected semicolon or newline after ${keyword.value}.`);
+            this.problems.error(this.location(), `Expected semicolon or newline after ${keyword.value}.`, { code: ParserDiagnosticCode.ExpectedCompilerDirectiveTerminator });
         }
         return this.hasProblemsSince(checkpoint) ? undefined : result;
     }

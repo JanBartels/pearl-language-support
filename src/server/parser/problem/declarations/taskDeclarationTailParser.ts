@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { TaskDeclarationNode } from "../../../ast/problem/declarations/taskDeclarationNode";
 import { ConstantFixedExpressionNode } from "../../../ast/problem/expressions/constantFixedExpressionNode";
 import { SourceValue } from "../../../core/sourceValue";
@@ -43,7 +44,8 @@ export class TaskDeclarationTailParser extends TailParser {
             if (!priority && !this.hasProblemsSince(checkpoint)) {
                 this.problems.error(
                     this.location(),
-                    `Expected a constant FIXED expression after '${this.tokenText(priorityKeywordToken)}'.`
+                    `Expected a constant FIXED expression after '${this.tokenText(priorityKeywordToken)}'.`,
+                    { code: ParserDiagnosticCode.ExpectedConstantFixedExpression }
                 );
             }
 
@@ -73,7 +75,8 @@ export class TaskDeclarationTailParser extends TailParser {
         if (!endToken) {
             this.problems.error(
                 this.location(),
-                "Expected 'END' after TASK body."
+                "Expected 'END' after TASK body.",
+                { code: ParserDiagnosticCode.ExpectedBodyEnd }
             );
         } else {
             this.expectSemicolon("Expected ';' after TASK END.");

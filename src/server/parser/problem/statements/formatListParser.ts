@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { FormatListNode } from '../../../ast/problem/statements/formatListNode';
 import { FormatItemNode } from '../../../ast/problem/statements/formatItemNode';
 import { FormatReferenceNode } from '../../../ast/problem/statements/formatReferenceNode';
@@ -37,7 +38,7 @@ export class FormatListParser extends ParserBase {
     parseParenthesized(): FormatListNode {
         this.skipTrivia();
         const open = this.acceptOperator('(');
-        if (!open) this.problems.error(this.location(), "Expected '(' before format list.");
+        if (!open) this.problems.error(this.location(), "Expected '(' before format list.", { code: ParserDiagnosticCode.ExpectedOpeningParenthesis });
         return this.parseList(!!open, open ? this.tokenValue(open) : undefined);
     }
 
@@ -49,14 +50,14 @@ export class FormatListParser extends ParserBase {
             this.skipTrivia();
             if (this.isOperator(';') || this.isKeyword(IO_BOUNDARIES)
                 || (parenthesized && this.isOperator(')'))) {
-                if (needItem) this.problems.error(this.location(), "Expected a format after BY, '(', or ','.");
+                if (needItem) this.problems.error(this.location(), "Expected a format after BY, '(', or ','.", { code: ParserDiagnosticCode.ExpectedFormat });
                 break;
             }
             // A missing ')' must not consume the next statement.
             if (parenthesized && this.isKeyword('BY')) break;
             const item = this.parseItem();
             if (!item) {
-                this.problems.error(this.location(), 'Expected an RTOS-UH format.');
+                this.problems.error(this.location(), 'Expected an RTOS-UH format.', { code: ParserDiagnosticCode.ExpectedFormat });
                 this.synchronize([',', ')', ';', ...IO_BOUNDARIES]);
             } else {
                 items.push(item);
@@ -70,7 +71,7 @@ export class FormatListParser extends ParserBase {
         }
         this.skipTrivia();
         const close = parenthesized ? this.acceptOperator(')') : undefined;
-        if (parenthesized && !close) this.problems.error(this.location(), "Expected ')' after format group.");
+        if (parenthesized && !close) this.problems.error(this.location(), "Expected ')' after format group.", { code: ParserDiagnosticCode.ExpectedClosingParenthesis });
         return new FormatListNode(opening, items, commas, close ? this.tokenValue(close) : undefined);
     }
 
@@ -83,10 +84,10 @@ export class FormatListParser extends ParserBase {
             const opening = this.acceptOperator('(')!;
             repeatOpening = this.tokenValue(opening);
             repeatCount = new ExpressionParser(this.context).parse();
-            if (!repeatCount) this.problems.error(this.location(), 'Expected a repetition count in the format list.');
+            if (!repeatCount) this.problems.error(this.location(), 'Expected a repetition count in the format list.', { code: ParserDiagnosticCode.ExpectedFormatRepetitionCount });
             this.skipTrivia();
             const closing = this.acceptOperator(')');
-            if (!closing) this.problems.error(this.location(), "Expected ')' after format repetition count.");
+            if (!closing) this.problems.error(this.location(), "Expected ')' after format repetition count.", { code: ParserDiagnosticCode.ExpectedClosingParenthesis });
             repeatClosing = closing ? this.tokenValue(closing) : undefined;
         }
         this.skipTrivia();
@@ -108,25 +109,25 @@ export class FormatListParser extends ParserBase {
             this.skipTrivia();
             if (name === 'R') {
                 const identifier = this.acceptIdentifier();
-                if (!identifier) this.problems.error(this.location(), 'Expected a FORMAT declaration name in R(...).');
+                if (!identifier) this.problems.error(this.location(), 'Expected a FORMAT declaration name in R(...).', { code: ParserDiagnosticCode.ExpectedFormatName });
                 else reference = new FormatReferenceNode(this.tokenValue(identifier));
             } else if (name === 'RST' || name === 'S') {
                 const variable = new NameExpressionParser(this.context).parse();
                 if (variable) argumentsList.push(variable);
-                else this.problems.error(this.location(), `Expected a variable in ${name}(...).`);
+                else this.problems.error(this.location(), `Expected a variable in ${name}(...).`, { code: ParserDiagnosticCode.ExpectedFormatVariable });
             } else {
                 if (!this.isOperator(')')) {
                     while (!this.eof()) {
                         const arg = new ExpressionParser(this.context).parse();
                         if (arg) argumentsList.push(arg);
-                        else this.problems.error(this.location(), `Expected an expression in ${name}(...).`);
+                        else this.problems.error(this.location(), `Expected an expression in ${name}(...).`, { code: ParserDiagnosticCode.ExpectedFormatExpression });
                         this.skipTrivia();
                         const comma = this.acceptOperator(',');
                         if (!comma) break;
                         argumentCommas.push(this.tokenValue(comma));
                         this.skipTrivia();
                         if (this.isOperator(')') || this.isOperator(';')) {
-                            this.problems.error(this.location(), "Expected an expression after ',' in the format list.");
+                            this.problems.error(this.location(), "Expected an expression after ',' in the format list.", { code: ParserDiagnosticCode.ExpectedFormatExpression });
                             break;
                         }
                     }
@@ -135,13 +136,13 @@ export class FormatListParser extends ParserBase {
             this.skipTrivia();
             const closing = this.acceptOperator(')');
             if (!closing) {
-                this.problems.error(this.location(), `Expected ')' after ${name} format.`);
+                this.problems.error(this.location(), `Expected ')' after ${name} format.`, { code: ParserDiagnosticCode.ExpectedClosingParenthesis });
                 this.synchronize([')', ',', ';', ...IO_BOUNDARIES]);
                 const recovered = this.acceptOperator(')');
                 close = recovered ? this.tokenValue(recovered) : undefined;
             } else close = this.tokenValue(closing);
         } else if (['F','E','T','D','R','RST','S'].includes(name)) {
-            this.problems.error(this.location(), `Expected '(' after ${name} format.`);
+            this.problems.error(this.location(), `Expected '(' after ${name} format.`, { code: ParserDiagnosticCode.ExpectedOpeningParenthesis });
         }
         const count = argumentsList.length;
         const bounds = name === 'F' || name === 'E' ? [1, 3]
@@ -151,12 +152,14 @@ export class FormatListParser extends ParserBase {
         if (open && (name === 'LIST' ||
             (count === 0 && ['A', 'B', 'B1', 'B3', 'B4', 'X', 'SKIP', 'PAGE'].includes(name)))) {
             this.problems.error(this.location(keyword),
-                `${name} does not permit an empty argument list.`);
+                `${name} does not permit an empty argument list.`,
+                { code: ParserDiagnosticCode.EmptyFormatArguments });
         }
         const actualCount = name === 'R' && reference ? 1 : count;
         if (actualCount < bounds[0] || actualCount > bounds[1]) {
             this.problems.error(this.location(keyword),
-                `${name} expects ${bounds[0]}..${bounds[1]} format argument(s).`);
+                `${name} expects ${bounds[0]}..${bounds[1]} format argument(s).`,
+                { code: ParserDiagnosticCode.InvalidFormatArgumentCount });
         }
         return new FormatItemNode(this.tokenValue(keyword), open ? this.tokenValue(open) : undefined,
             argumentsList, argumentCommas, close, reference, undefined,

@@ -7,6 +7,8 @@ import { Diagnostic, DiagnosticSeverity, DiagnosticTag } from 'vscode-languagese
 import { DiagnosticPublicationManager } from '../diagnosticPublicationManager';
 import type { IncludeOccurrence } from '../../preproc/includeOccurrence';
 import { includeOccurrenceId } from '../../preproc/includeOccurrence';
+import { PreprocDiagnosticCode } from '../../preproc/preprocDiagnosticCode';
+import { SemanticDiagnosticCode } from '../../semantic/semanticDiagnostic';
 
 const moduleA = 'file:///project/Module1.P';
 const moduleB = 'file:///project/Module2.P';
@@ -189,7 +191,7 @@ const scopedOccurrences: IncludeOccurrence[] = [10, 20].map((directiveOffset, in
 
 function inactiveHint(occurrenceId: string): Diagnostic & { includeOccurrenceId: string } {
     return { ...diagnostic('Inactive code (preprocessor).', DiagnosticSeverity.Hint),
-        tags: [DiagnosticTag.Unnecessary], includeOccurrenceId: occurrenceId };
+        code: PreprocDiagnosticCode.InactiveCode, tags: [DiagnosticTag.Unnecessary], includeOccurrenceId: occurrenceId };
 }
 
 test('include guard hint belongs to the second execution, not the first', () => {
@@ -213,7 +215,7 @@ test('include guard hint belongs to the second execution, not the first', () => 
     assert.deepEqual(sent, [{ uri: include, diagnostics: [
         contextDiagnostic('Real compiler diagnostic', ['Module1.P']),
         { ...diagnostic(disabled.message, DiagnosticSeverity.Hint),
-            tags: [DiagnosticTag.Unnecessary] }] }]);
+            code: PreprocDiagnosticCode.InactiveCode, tags: [DiagnosticTag.Unnecessary] }] }]);
     assert.equal('includeOccurrenceId' in sent[0]!.diagnostics[1]!, false);
 });
 
@@ -227,7 +229,7 @@ test('chosen execution is retained across reanalysis, and stale scope does not l
     publisher.publish(moduleA, new Map([[include, [inactiveHint(second)]]]),
         [include], scopedOccurrences);
     assert.deepEqual(sent.at(-1), { uri: include, diagnostics: [{ ...diagnostic('Inactive code (preprocessor).', DiagnosticSeverity.Hint),
-        tags: [DiagnosticTag.Unnecessary] }] });
+        code: PreprocDiagnosticCode.InactiveCode, tags: [DiagnosticTag.Unnecessary] }] });
     sent.length = 0;
     publisher.publish(moduleA, new Map([[include, [diagnostic('Other')]]]),
         [include], scopedOccurrences.slice(0, 1));
@@ -413,7 +415,7 @@ test('global errors stay deduplicated without leaking warnings or inactive hints
         uri: include,
         diagnostics: [
             contextDiagnostic('Duplicate declaration', ['Module1.P, Include 1', 'Module1.P, Include 2']),
-            { ...diagnostic(hint.message, DiagnosticSeverity.Hint), tags: [DiagnosticTag.Unnecessary] }
+            { ...diagnostic(hint.message, DiagnosticSeverity.Hint), code: PreprocDiagnosticCode.InactiveCode, tags: [DiagnosticTag.Unnecessary] }
         ]
     });
 });
@@ -468,4 +470,21 @@ test('context presentation keeps pre-existing related diagnostic information', (
     assert.deepEqual(last?.diagnostics[0]?.relatedInformation?.[0], extra);
     assert.equal(last?.diagnostics[0]?.relatedInformation?.[1]?.message,
         'Affected contexts: Module1.P, Module2.P');
+});
+
+
+test('overview groups equal diagnostics only when their stable codes also agree', () => {
+    const { publisher, sent } = fixture();
+    const first = { ...diagnostic('Same presentation', DiagnosticSeverity.Warning),
+        code: SemanticDiagnosticCode.ReadButNeverWritten };
+    const second = { ...first, code: SemanticDiagnosticCode.WrittenButNeverRead };
+    publisher.publish(moduleA, new Map([[include, [first, second]]]), [include]);
+    publisher.publish(moduleB, new Map([[include, [first]]]), [include]);
+    const overview = sent.filter(item => item.uri === include).at(-1)?.diagnostics;
+    assert.deepEqual(overview, [
+        { ...contextDiagnostic(first.message, ['Module1.P', 'Module2.P'], DiagnosticSeverity.Warning), code: first.code },
+        { ...contextDiagnostic(second.message, ['Module1.P'], DiagnosticSeverity.Warning), code: second.code }
+    ]);
+    assert.equal(publisher.selectContext(include, moduleB), true);
+    assert.deepEqual(sent.at(-1)?.diagnostics, [first]);
 });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { ProcedureSignatureNode } from '../../../ast/problem/procedures/procedureSignatureNode';
 import { ProcedureSpecificationParameterNode }
     from '../../../ast/problem/procedures/procedureSpecificationParameterNode';
@@ -22,7 +23,7 @@ export class ProcedureSignatureParser extends ParserBase {
         if (returns) {
             this.expectLeftParenthesis("Expected '(' after RETURNS.");
             resultType = new ProblemDataTypeParser(this.context).parse();
-            if (!resultType) this.problems.error(this.location(), 'Expected a procedure result type.');
+            if (!resultType) this.problems.error(this.location(), 'Expected a procedure result type.', { code: ParserDiagnosticCode.ExpectedProcedureResultType });
             if (!this.expectRightParenthesis("Expected ')' after procedure result type.")) {
                 this.synchronize([')', 'GLOBAL', ',', ';', 'END', 'MODEND']);
                 this.acceptRightParenthesis();
@@ -45,14 +46,14 @@ export class ProcedureSignatureParser extends ParserBase {
             if (parameter) parameters.push(parameter);
             else {
                 if (!this.hasProblemsSince(checkpoint)) {
-                    this.problems.error(this.location(), 'Expected a parameter in the procedure signature.');
+                    this.problems.error(this.location(), 'Expected a parameter in the procedure signature.', { code: ParserDiagnosticCode.ExpectedSignatureParameter });
                 }
                 this.synchronize([',', ')', ';', 'GLOBAL', 'RETURNS', 'END', 'MODEND']);
             }
             this.skipTrivia();
             if (this.acceptComma()) continue;
             if (this.acceptRightParenthesis()) return parameters;
-            this.problems.error(this.location(), "Expected ',' or ')' in procedure signature.");
+            this.problems.error(this.location(), "Expected ',' or ')' in procedure signature.", { code: ParserDiagnosticCode.ExpectedSignatureParameterSeparator });
             this.synchronize([',', ')', ';', 'GLOBAL', 'RETURNS', 'END', 'MODEND']);
             if (this.acceptComma()) continue;
             this.acceptRightParenthesis();

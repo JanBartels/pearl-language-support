@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { PreprocDiagnosticCode } from '../preproc/preprocDiagnosticCode';
 import { AnalysisResult } from './analysisResult';
 import { Analysis } from './analysis';
 import { preprocessCompilerInput, runCompilerFirstPass } from './compilerFirstPass';
@@ -100,11 +101,13 @@ export class Validator {
         const inactiveRegions = new PreprocessorInactiveRegionCollector().collectWithOrigins(
             preprocessorConditionalBlocks
         );
-        this.addInactiveRegionHints(problems, inactiveRegions, 'Inactive code (preprocessor).');
+        this.addInactiveRegionHints(problems, inactiveRegions, 'Inactive code (preprocessor).',
+            PreprocDiagnosticCode.InactiveCode);
 
-        const first = runCompilerFirstPass(input, settings, resolver, this.logger);
+        const first = runCompilerFirstPass(input, settings, resolver, this.logger, true);
         const { ast, compilerBlockComments, metadata, compilerInactiveRegions, compilerControls: compilerControlMetadata } = first;
-        this.addInactiveRegionHints(problems, compilerInactiveRegions, 'Inactive code (compiler).');
+        this.addInactiveRegionHints(problems, compilerInactiveRegions, 'Inactive code (compiler).',
+            PreprocDiagnosticCode.InactiveCompilerCode);
         this.addCompilerProblems(problems, first.lexicalProblems, metadata.includeOccurrences);
         this.addCompilerProblems(problems, first.parserProblems, metadata.includeOccurrences);
 
@@ -194,7 +197,8 @@ export class Validator {
             compilerBlockComments,
             sourceHighlights,
             compilerInactiveRegions,
-            compilerControlMetadata
+            compilerControlMetadata,
+            first.sourceSyntax
         );
 
         return AnalysisResult.create(
@@ -209,9 +213,10 @@ export class Validator {
 
     /** Both phases use the same presentation contract; retain the collector's
      * occurrence identity rather than guessing it again from the URI. */
-    private addInactiveRegionHints(problems: ProblemCollection, regions: readonly InactiveSourceRegion[], message: string): void {
+    private addInactiveRegionHints(problems: ProblemCollection, regions: readonly InactiveSourceRegion[], message: string, code: PreprocDiagnosticCode): void {
         for (const region of regions) {
             problems.hint(region.location, message, {
+                code,
                 tags: [ProblemTag.Unnecessary],
                 ...(region.includeOccurrenceId === undefined ? {} : {
                     includeOccurrenceId: region.includeOccurrenceId
@@ -261,9 +266,9 @@ export class Validator {
                 ...(caseOverlap && diagnostic.relatedLocations !== undefined
                     && { relatedLocations: diagnostic.relatedLocations }),
                 ...(diagnostic.tags !== undefined && { tags: diagnostic.tags }),
-                // The LSP publisher may consolidate only this precise category.
-                // Do not infer unused declarations from localized message text.
-                ...((diagnostic.code === SemanticDiagnosticCode.UnusedSymbol || caseOverlap) && { code: diagnostic.code }),
+                // Preserve the stable semantic identity for every diagnostic.
+                // The publisher independently selects codes eligible for consolidation.
+                code: diagnostic.code,
                 ...(occurrenceId !== undefined && { includeOccurrenceId: occurrenceId })
             };
 

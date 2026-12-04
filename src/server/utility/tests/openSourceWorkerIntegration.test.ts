@@ -12,7 +12,7 @@ import type { AnalysisSourceSnapshot } from '../analysisSourceSnapshot';
 import type { PearlSettings } from '../../settings/pearlSettings';
 
 const settings: PearlSettings = {
-    maxNumberOfProblems: 100, warnOnCharTruncation: true,
+    maxNumberOfProblems: 100,
     traceServer: 'off', macros: {}
 };
 const logger = { info() {}, warn() {}, error() {} };

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { FormattedIoStatementNode } from '../../../ast/problem/statements/formattedIoStatementNode';
 import type { ExpressionNode } from '../../../ast/problem/expressions/expressionNode';
 import type { SourceValue } from '../../../core/sourceValue';
@@ -44,7 +45,7 @@ export class FormattedIoStatementParser extends ParserBase {
                     : new ExpressionParser(this.context).parse());
                 if (value) objects.push(value);
                 else {
-                    this.problems.error(this.location(), `Expected ${input ? 'a variable' : 'an expression'} in ${name} data list.`);
+                    this.problems.error(this.location(), `Expected ${input ? 'a variable' : 'an expression'} in ${name} data list.`, { code: ParserDiagnosticCode.ExpectedIoDataObject });
                     this.synchronize([',', 'TO', 'FROM', ';', ...BOUNDARIES]);
                 }
                 this.skipTrivia();
@@ -53,7 +54,7 @@ export class FormattedIoStatementParser extends ParserBase {
                 commas.push(this.tokenValue(comma));
                 this.skipTrivia();
                 if (this.isKeyword(['TO', 'FROM']) || this.isOperator(';') || this.isKeyword(BOUNDARIES)) {
-                    this.problems.error(this.location(), "Expected a data object after ','.");
+                    this.problems.error(this.location(), "Expected a data object after ','.", { code: ParserDiagnosticCode.ExpectedIoDataObject });
                     break;
                 }
             }
@@ -61,7 +62,7 @@ export class FormattedIoStatementParser extends ParserBase {
         this.skipTrivia();
         const direction = this.acceptKeyword(requiredDirection ?? ['FROM','TO']);
         if (!direction) {
-            this.problems.error(this.location(), `Expected ${requiredDirection ?? "'FROM' or 'TO'"} in ${name} statement.`);
+            this.problems.error(this.location(), `Expected ${requiredDirection ?? "'FROM' or 'TO'"} in ${name} statement.`, { code: ParserDiagnosticCode.ExpectedIoDirection });
             this.synchronize(['TO', 'FROM', ';', ...BOUNDARIES]);
         }
         const recovered = direction ?? this.acceptKeyword(requiredDirection ?? ['FROM','TO']);
@@ -71,14 +72,14 @@ export class FormattedIoStatementParser extends ParserBase {
             : name === 'CONVERT'
                 ? new ExpressionParser(this.context).parse()
                 : new NameExpressionParser(this.context).parse()) : undefined;
-        if (recovered && !target) this.problems.error(this.location(), `Expected a ${name === 'CONVERT' ? 'CHARACTER' : 'DATION'} after ${this.tokenText(recovered)}.`);
+        if (recovered && !target) this.problems.error(this.location(), `Expected a ${name === 'CONVERT' ? 'CHARACTER' : 'DATION'} after ${this.tokenText(recovered)}.`, { code: ParserDiagnosticCode.ExpectedIoDestination });
         this.skipTrivia();
         const by = this.acceptKeyword('BY');
         const formats = by ? new FormatListParser(this.context, name === 'CONVERT').parse() : undefined;
         this.skipTrivia();
         const semicolon = this.acceptOperator(';');
         if (!semicolon) {
-            this.problems.error(this.location(), `Expected ';' after ${name} statement.`);
+            this.problems.error(this.location(), `Expected ';' after ${name} statement.`, { code: ParserDiagnosticCode.ExpectedSemicolon });
             this.synchronize([';', ...BOUNDARIES]);
             this.acceptOperator(';');
         }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jan Bartels
 
+import { ParserDiagnosticCode } from '../../parserDiagnosticCode';
 import { isLookaheadBoundary } from '../../../lexer/tokenStream';
 import { AssignmentNode } from '../../../ast/problem/statements/assignmentNode';
 import { Token, TokenKind } from '../../../lexer/token';
@@ -35,7 +36,7 @@ export class AssignmentParser extends ParserBase {
         this.skipTrivia();
         const identifier = this.acceptIdentifier();
         if (!identifier) {
-            this.problems.error(this.location(), "Expected an assignment target after CONT.");
+            this.problems.error(this.location(), "Expected an assignment target after CONT.", { code: ParserDiagnosticCode.ExpectedAssignmentTarget });
             this.synchronize([';', 'END', 'MODEND', 'FIN', 'ELSE', 'ALT', 'OUT']);
             this.acceptSemicolon();
             return undefined;
@@ -58,7 +59,7 @@ export class AssignmentParser extends ParserBase {
         this.skipProductionTrivia();
         const semicolon = this.acceptOperator(';');
         if (!semicolon) {
-            this.problems.error(this.location(), "Expected ';' after assignment.");
+            this.problems.error(this.location(), "Expected ';' after assignment.", { code: ParserDiagnosticCode.ExpectedSemicolon });
             this.synchronize([';', 'END', 'MODEND', 'FIN', 'ELSE', 'ALT', 'OUT']);
             this.acceptSemicolon();
         }

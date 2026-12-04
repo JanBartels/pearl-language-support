@@ -102,8 +102,6 @@ import {
 } from './timeConstantEvaluator';
 
 export interface SemanticAnalysisOptions {
-    /** Enabled by default. Warn only when a CHAR value is copied to a shorter target. */
-    readonly warnOnCharTruncation?: boolean;
     /** Family of the compiler executable, not the module target P= setting. */
     readonly compilerFamily?: CompilerFamily;
 }
@@ -117,7 +115,6 @@ export class SemanticAnalysisState implements
     private parameterNames: ProcedureParameterNameIndex | undefined;
 
     constructor(options: SemanticAnalysisOptions = {}) {
-        this.warnOnCharTruncation = options.warnOnCharTruncation !== false;
         let environment = createEnvironment(this.translationUnitScope, undefined);
         if (options.compilerFamily) {
             const { symbol, value } = compilerFamilyConstant(options.compilerFamily);
@@ -134,7 +131,6 @@ export class SemanticAnalysisState implements
         this.parameterNames = index;
     }
 
-    readonly warnOnCharTruncation: boolean;
     readonly translationUnitScope = createScope(ScopeKind.TranslationUnit, undefined);
     /** Seed of both passes. Source-ordered DEFINE replay will extend it later. */
     readonly initialTranslationUnitEnvironment: Environment;
@@ -535,7 +531,6 @@ export class SemanticAnalysisState implements
         source: SourceValue<string>, targetLength: number, sourceLength: number,
         context: CharacterTransferDiagnosticContext
     ): void {
-        if (!this.warnOnCharTruncation) return;
         let label: string;
         switch (context.kind) {
             case 'assignment': label = 'Assignment'; break;

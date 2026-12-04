@@ -9,7 +9,7 @@ import { AnalysisSnapshotCollector, type SnapshotSourceDocument, type SnapshotSo
 import { OpenSourceSnapshotVersionBridge } from '../openSourceSnapshotVersionBridge';
 
 const settings: PearlSettings = {
-    maxNumberOfProblems: 100, warnOnCharTruncation: true,
+    maxNumberOfProblems: 100,
     traceServer: 'off', macros: {}
 };
 const logger = { info() {}, warn() {}, error() {} };
